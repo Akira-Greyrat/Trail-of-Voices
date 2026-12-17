@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>声の軌跡（完全免费）</title><link rel="stylesheet" href="/studio.css">
+<link rel="stylesheet" href="/workspace.css">
+<link rel="stylesheet" href="/settings.css">
+<body class="compact">
+<div id="titlebar">
+<button id="hamburger" title="展开侧栏" aria-label="展开侧栏" data-icon="menu"></button>
+<div id="drag"><svg width="24" height="24" viewBox="0 0 256 256" aria-hidden="true"><rect width="256" height="256" rx="58" fill="#142e2b"/><g stroke-width="16" stroke-linecap="round"><path stroke="#83e8bd" d="M50 115v26M76 92v72M102 59v138M128 87v82M154 106v44M206 109v38"/><path stroke="#ffc579" d="M180 78v100"/></g></svg><span>声の軌跡</span><small>（完全免费）</small></div>
+<button id="toggleTree" data-icon="panel" title="展开右侧项目栏" aria-label="展开右侧项目栏" aria-controls="tree" aria-expanded="false"></button>
+<button id="min" title="最小化" data-icon="min"></button><button id="max" title="最大化" data-icon="max"></button><button id="quit" title="关闭" data-icon="close"></button>
+</div>
+<aside id="rail">
+<button id="home" title="首页" data-icon="home"><span>首页</span></button>
+<button id="extract" title="分离提取" data-icon="separate"><span>分离提取</span></button>
+<button id="sys" title="设置" data-icon="settings"><span>设置</span></button>
+</aside>
+<div id="surface"><main id="main"></main>
+<div id="tree" inert aria-hidden="true"><div class="treeInside"><div class="line treehead"><b>项目目录</b><button id="new" title="新建项目" data-icon="plus"></button></div>
+<div class="searchbox"><input id="filter" placeholder="搜索项目" type="search"></div>
+<nav id="history"></nav><div class="treefoot" id="num"></div></div></div>
+<div id="statusbar"><div><i></i><span id="state">检查环境中</span></div><span id="statusText"></span></div></div>
+<dialog id="info"></dialog><div id="toast" hidden></div>
+<template id="form">
+<header><div><h1>分离提取</h1><p>从视频或音频中提取对白，按角色整理训练素材。</p></div><span class="chip">本地处理</span></header>
+<section class="panel">
+<div class="sectionhead"><b>音视频来源</b><small id="duration">支持视频与常见音频格式</small></div>
+<button id="pick" class="source">
+<svg width="42" height="42" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="4" y="4" width="32" height="32" rx="10"/><path d="M11 18v4m4-9v14m5-18v22m5-16v10m4-7v4"/></svg>
+<span><b id="filename">选择视频或音频</b><small id="filepath">MKV、MP4、WAV、FLAC、MP3 等</small></span><em>浏览文件</em><svg id="stripe" preserveAspectRatio="none" viewBox="0 0 500 90"></svg>
+</button>
+<div id="details" hidden>
+<div class="grid detail"><label>项目名称<input id="name" maxlength="90"></label><label>音轨<div class="line"><select id="track"></select><button id="sample">试听</button></div></label></div>
+<audio id="sampleAudio" controls hidden></audio>
+</div>
+</section>
+<section class="panel">
+<div class="sectionhead"><b>处理方式</b></div>
+<div class="grid modes">
+<label><input type="radio" name="mode" value="track"><span><b>仅提取人声</b><small>保留整条单声道人声 WAV</small></span></label>
+<label><input type="radio" name="mode" value="roles" checked><span><b>提取并按角色切句</b><small>检测语音、比对声纹、校对与导出</small></span></label>
+</div>
+<div class="modelPick">
+<label for="separator">分离模型</label><select id="separator"></select><small id="modelHint"></small>
+</div>
+<div id="roles">
+<div class="grid">
+<label>字幕文件 <small>可选</small><div class="line"><input id="sub" placeholder="无字幕时使用 Silero VAD"><button data-pick="sub">选择</button></div></label>
+<label>角色参考库 <small>可选</small><div class="line"><input id="refs" placeholder="选择含角色子目录的文件夹"><button data-pick="refs">选择</button></div></label>
+</div>
+<div class="checks"><label><input type="checkbox" id="asr" checked>Whisper 日语转写</label><label><input type="checkbox" id="japanese">使用字幕作为日文原文</label></div>
+</div>
+<details id="options"><summary>音轨与时间设置 <small id="optlabel">自动选择设备 · 整段处理</small></summary>
+<div class="grid three">
+<label>计算设备<select id="device"><option value="auto">自动 · 优先 CUDA</option><option value="cuda">CUDA</option><option value="cpu">CPU</option></select></label>
+<label>原片起点（秒）<input type="number" min="0" step="0.01" id="start" value="0"></label>
+<label>处理时长（秒，0 为到结尾）<input type="number" min="0" step="0.01" id="length" value="0"></label>
+<label class="subopt">ASS 样式<input id="style" placeholder="留空读取所有样式"></label>
+<label class="subopt">字幕偏移（秒）<input type="number" id="offset" step="0.01" value="0"></label>
+<label class="check"><input type="checkbox" id="clean">已是纯对白，跳过分离</label>
+</div></details>
+</section>
+<footer><small id="tip">建议每集预留 2–3 GB 空间，首次可先试跑 30 秒。</small><button id="run" class="primary">开始处理　→</button></footer>
+</template>
+<script src="/studio.js"></script><script src="/settings.js"></script><script src="/workspace.js"></script></body></html>

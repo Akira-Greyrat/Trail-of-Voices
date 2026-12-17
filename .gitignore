@@ -1,0 +1,36 @@
+# Local projects, test fixtures, dependency downloads and machine-specific paths
+/data/
+/work/
+/resources/
+/models/
+/runtime/
+/python.txt
+/vendor/*
+!/vendor/bandit_v2/
+.env
+.env.*
+.venv/
+__pycache__/
+*.py[cod]
+*.log
+# Desktop builds and portable archives
+/shell/target/
+/shell/gen/
+*.exe
+*.dll
+*.pyd
+*.zip
+*.part
+*.whl
+# Model weights and media
+*.onnx
+*.pt
+*.th
+*.ckpt
+*.safetensors
+*.npy
+*.wav
+*.mp3
+*.flac
+*.mp4
+*.mkv

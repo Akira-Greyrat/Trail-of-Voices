@@ -1,0 +1,8 @@
+Bandit v2 by Karn N. Watcharasupat, Chih-Wei Wu and Iroro Orife.
+https://github.com/kwatcharasupat/bandit-v2 (d5563d9031e95fdaa3e5a73d5020b9a0df61adb6)
+Model code distributed under Apache License 2.0 (LICENSE).
+Inference subset adapted for 声の軌跡. Lightning replaced by torch.nn.Module.
+MIDI conversions implemented with NumPy. Training and dataset code omitted.
+Original checkpoint (separate optional download), unchanged, CC BY-SA 4.0.
+https://zenodo.org/records/12701995
+https://creativecommons.org/licenses/by-sa/4.0/

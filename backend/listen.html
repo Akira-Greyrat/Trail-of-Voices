@@ -1,0 +1,31 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>试听与筛选</title>
+<style>body{font:15px/1.6 "Microsoft YaHei";max-width:1000px;margin:auto;color:#183934;background:#f4f8f7}header{position:sticky;top:0;background:#f4f8f7;padding:16px 0}select,button,input{font:inherit;padding:6px;border:1px solid #cee0db;border-radius:6px;background:white;color:inherit}button{cursor:pointer}audio{width:100%;height:40px;margin-top:12px}article{background:white;padding:12px;border-bottom:1px solid #dfebe6;display:flex;align-items:center;gap:10px}article.on{background:#d4f2e9}article input[type=text]{flex:1}small{color:#637c74}</style>
+<header><h2>试听与筛选</h2><select id="role"><option value="">全部角色</option></select>
+<select id="group"><option value="">全部片段</option><option>训练候选</option><option>待复核</option></select>
+<button id="next">下一条</button> <label><input id="auto" type="checkbox">连续播放</label>
+<button id="download">下载已选清单</button> <span id="stat"></span>
+<audio controls id="player"></audio><small>仅训练候选可选。这里改字只影响下载清单，永久修订请回到声の軌跡。移动目录后请在新位置打开此页。</small></header><main></main>
+<script>
+const data=/*DATA*/, $=s=>document.getElementById(s), a=$('player')
+let current,shown=[]
+for(let v of new Set(data.map(r=>r.角色))) $('role').add(new Option(v,v))
+function count(){$('stat').textContent='显示 '+shown.length+' · 已选 '+data.filter(r=>r.sel).length}
+function play(r){if(!r)return;current?.el.classList.remove('on');current=r;r.el.classList.add('on');a.src=r.路径.split('/').map(encodeURIComponent).join('/');a.play()}
+for(const r of data){
+const el=r.el=document.createElement('article')
+el.innerHTML='<input type="checkbox"><button>▶</button><span></span><input type="text"><small></small>'
+const [c,b,s,t,h]=el.children
+c.checked=r.sel=r.分组==='训练候选';c.disabled=!r.sel;c.onchange=()=>{r.sel=c.checked;count()}
+s.textContent=r.角色+' · '+r.原片开始+'s';t.value=r.日文;t.oninput=()=>r.日文=t.value;h.textContent=r.分组;el.title=r.提示+' '+r.字幕;b.onclick=()=>play(r)
+document.querySelector('main').append(el)}
+function filter(){shown=data.filter(r=>(!$('role').value||r.角色===$('role').value)&&(!$('group').value||r.分组===$('group').value));for(const r of data)r.el.style.display=shown.includes(r)?'':'none';count()}
+$('role').onchange=$('group').onchange=filter;filter()
+$('next').onclick=()=>play(shown[shown.indexOf(current)+1]);a.onended=()=>{if($('auto').checked)$('next').click()}
+$('download').onclick=()=>{
+const base=decodeURIComponent(location.pathname).replace(/^\/([A-Za-z]:)/,'$1').replace(/[^/]+$/,'')
+let list=''
+for(let r of data.filter(r=>r.sel)){
+if(!r.日文.trim()||r.日文.includes('|'))return alert('请补齐日文并去掉竖线')
+list+=[(base+r.路径).replaceAll('/','\\'),r.角色,'JA',r.日文].join('|')+'\n'}
+let link=document.createElement('a');link.href=URL.createObjectURL(new Blob([list],{type:'text/plain'}));link.download='已选.list';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000)}
+</script></html>

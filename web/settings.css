@@ -1,0 +1,93 @@
+/* Window chrome and paired sidebar transitions */
+:root{--rail-time:.16s;--tree-width:clamp(220px,19vw,320px);--brand:#087664;--highlight:#dcefe7;--line:#ebedec;--surface:#fff;--soft:#f7f8f8;--ground:#fbfbfb}
+:root[data-accent=ocean]{--brand:#0e6fa4;--highlight:#d9eefb}
+:root[data-accent=indigo]{--brand:#6752b1;--highlight:#eee9ff}
+:root[data-accent=amber]{--brand:#9c580f;--highlight:#fcead1}
+#drag small{font-size:13px;font-weight:400;color:#4a5452;margin-left:-7px;white-space:nowrap}
+body,#surface{transition:grid-template-columns var(--rail-time) ease}
+#surface{grid-template-columns:minmax(0,1fr) 0px}
+#surface.split{grid-template-columns:minmax(0,1fr) var(--tree-width)}
+#tree{border:0;min-width:0;overflow:hidden;visibility:hidden;transition:visibility 0s linear var(--rail-time)}
+.split #tree{visibility:visible;transition-delay:0s}
+.treeInside{width:var(--tree-width);display:flex;flex:1;min-height:0;flex-direction:column;border-left:1px solid var(--border)}
+.reduced{--rail-time:0s}
+.reduced *,.reduced *::after,.reduced *::before{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+.settings h1{font-size:21px}
+.settings header{margin-bottom:14px}
+.settingsGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.settingsGrid>div{display:grid;gap:16px;min-width:0}
+@container (max-width:900px){.settingsGrid{grid-template-columns:minmax(0,1fr)}}
+.settingsGrid .box{min-width:0;padding:14px 16px 16px;border-radius:9px}
+.settingsGrid .sect{display:flex;align-items:center;gap:10px;min-height:26px;margin-bottom:9px}
+.sect .actions{margin-left:auto;flex-wrap:nowrap}
+.sect h2{margin:0;font-size:15px;line-height:1.5;white-space:nowrap}
+.settingsGrid .ico{width:16px;height:16px}
+.settingsGrid .actions{gap:8px}
+.settingsGrid .box>.actions{margin-top:11px}
+.settingsGrid button{font-size:13px;padding:5px 10px;min-height:30px}
+.settingsGrid .pref{display:grid;grid-template-columns:clamp(115px,13cqw,157px) minmax(0,1fr);align-items:center;gap:8px;font-size:14px;font-weight:400;margin:0;min-height:40px}
+.settingsGrid .switchline{grid-template-columns:minmax(0,1fr) auto;cursor:pointer}
+.settingsGrid .pref select,.settingsGrid .pref input:not([role=switch]){margin:0;width:100%;font:inherit;padding:6px 10px;min-height:32px}
+.settingsGrid hr{border:0;border-top:1px solid var(--line);margin:6px 0}
+.settingsGrid .pref input[role=switch]{margin:0;appearance:none;width:40px;height:21px;border:1px solid #8b9492;background:#f2f4f3;border-radius:20px;position:relative;padding:0;cursor:pointer;transition:background .15s}
+.pref input[role=switch]:before{content:'';width:13px;height:13px;position:absolute;top:3px;left:3px;border-radius:50%;background:#67706e;transition:transform .16s ease}
+.settingsGrid .pref input[role=switch]:checked{background:var(--brand);border-color:var(--brand)}
+.pref input[role=switch]:checked:before{background:white;transform:translateX(19px)}
+.pref .pathbuttons{justify-content:end;min-width:0;gap:3px}
+.pref .truncate{text-overflow:ellipsis;white-space:nowrap;overflow:hidden;direction:rtl;text-align:right;font-size:13px;unicode-bidi:plaintext}
+.pref .pathbuttons button,.settingsGrid .modelrow .reveal{width:28px;padding:4px;min-height:28px;height:28px;border:0;background:transparent;color:var(--ink)}
+.pref .pathbuttons button:hover,.modelrow button.reveal:hover{background:var(--highlight)}
+.models{margin:6px 0 4px}
+.modelrow{display:grid;grid-template-columns:1fr auto 56px;align-items:center;gap:10px;min-height:37px;padding:3px 4px 3px 9px;border-radius:5px}
+.modelrow:nth-child(odd){background:var(--soft)}
+.modelrow button{justify-self:end}
+.modelName{font-size:13px}
+.modelstate{font-size:12px;color:var(--muted)}
+.installed{color:var(--brand)}
+.settingsGrid details{padding-top:12px;margin-top:12px}
+.settingsGrid details[open] .locations{margin-top:8px}
+#machine{font-size:13px;min-height:133px}
+#machine>div{display:grid;grid-template-columns:105px 1fr;gap:12px;line-height:1.5;padding:4px 0;overflow-wrap:anywhere}
+#machine>div>span:first-child,.diskhead{color:var(--muted)}
+.settingsGrid .diagnosis button{flex:1;padding:6px 7px}
+.diskhead,.diskrow{display:grid;grid-template-columns:1.2fr 1fr 81px 32px;align-items:center;gap:9px;min-height:38px;font-size:13px;border-bottom:1px solid var(--line)}
+.diskhead>span,.diskrow>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.diskhead>span:nth-child(3),.diskrow>span:nth-child(3){text-align:right;font-variant-numeric:tabular-nums}
+.diskrow:hover{background:var(--soft)}
+.scanEmpty{min-height:200px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:13px;text-align:center}
+#diskRows{max-height:460px;overflow-y:auto;scrollbar-width:thin}
+#diskRows button{padding:4px}
+#info pre{font:12px/1.5 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:50vh;overflow:auto;padding:12px;background:var(--soft)}
+@container (max-width:530px){.settingsGrid .pref{font-size:13px}.settingsGrid .box{padding:12px}.diskhead,.diskrow{grid-template-columns:1fr 1fr 68px 28px}.settingsGrid .diagnosis button{font-size:12px}#machine>div{grid-template-columns:84px 1fr}}
+/* The same accent applies to the home screen, editor and settings. */
+button.primary,.badge.ok,#rail button.chosen:before{background:var(--brand)}
+button.primary:hover{background:color-mix(in srgb,var(--brand) 86%,black)}
+#rail button.chosen,.assetActions .using,.row.active,.expanded .branchhead,.modes label:has(:checked),.chip{color:var(--brand);background:var(--highlight)}
+#titlebar #toggleTree[aria-expanded=true],.box button.reveal,#history .expanded .project b,.source,.steps li::marker{color:var(--brand)}
+#history .project .ico,#history .empty .ico{color:var(--brand);stroke:var(--brand)}
+#tree #new,.transport button.on{background:var(--highlight);color:var(--brand)}
+.modes label:has(:checked){border-color:var(--brand);box-shadow:0 0 0 1px var(--brand)}
+.row.active,.source{border-color:color-mix(in srgb,var(--brand) 55%,white)}
+input[type=checkbox],input[type=radio],#progressBox progress{accent-color:var(--brand)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline-color:var(--brand)}
+:root.night{color-scheme:dark;--ink:#e6ece9;--muted:#acb9b6;--border:#40504d;--line:#343d3b;--surface:#222b2a;--soft:#293332;--ground:#19201f;--edge:#343e3d;--highlight:color-mix(in srgb,var(--brand) 26%,#202927)}
+.night body{background:#151c1b}
+.night #surface,.night main.extract footer{background:var(--ground);border-color:var(--border);box-shadow:none}
+.night #progressBox,.night :is(.panel,.box,dialog,.row,.source em,input,select,textarea,button:not(.primary)){background:var(--surface);border-color:var(--border);color:var(--ink)}
+.night #tree,.night #statusbar{background:#18201f;border-color:var(--border)}
+.night #titlebar #toggleTree[aria-expanded],.night #rail button.chosen{color:color-mix(in srgb,var(--brand) 38%,white)}
+.night #rail button.chosen:before{background:currentColor}
+.night #rail button:not(.chosen),.night #titlebar button{background:transparent}
+.night .settingsGrid .pref input[role=switch]:not(:checked){background:#18201f;border-color:#758582}
+.night .settingsGrid .pref input[role=switch]:not(:checked):before{background:#a2b4b0}
+.night #drag span,.night #rail button,.night #statusbar>div,.night #titlebar button,.night .firstSteps,.night .firstSteps b,.night #drag small,.night #history *,.night .pref .pathbuttons button{color:var(--ink)}
+.night :is(.category,.description p,.pathline p,.footnote,.assetActions span,#history .project small,#history .empty p,#statusText){color:var(--muted)}
+.night #titlebar button:hover,.night #rail button:hover,.night button:not(.primary):hover,.night #history .branchhead:hover,.night #history .children button:hover{background:#35433f!important}
+.night #titlebar #quit:hover{background:#b21b20!important}
+.night #rail button.chosen{background:var(--highlight)}
+.night .modes label:has(:checked),.night .chip,.night .source,.night .row.active,.night .assetActions .using,.night #tree #new,.night .transport button.on{background:var(--highlight);color:var(--ink)}
+.night :is(.installed,.box button.reveal,#history .project .ico,#history .empty .ico){color:color-mix(in srgb,var(--brand) 50%,white);stroke:currentColor}
+.night #editor .actions{background:transparent}
+.night .warning{background:#422f1b;color:#f5d4af}
+.night .row em{color:#f5d4af}.night .row em.ok{color:#9be4c7}
+.night details{border-color:var(--border)}
