@@ -1,0 +1,131 @@
+/* Radix primitives use the existing desktop theme. */
+:root{--rx-focus:color-mix(in srgb,var(--brand) 18%,transparent);--rx-ink:var(--brand);--rx-shadow:0 1px 2px #13262308}
+:root.night{--rx-ink:color-mix(in srgb,var(--brand) 48%,white);--rx-focus:color-mix(in srgb,var(--rx-ink) 20%,transparent)}
+voice-control{display:block;min-width:0;font-weight:400}
+label>voice-control:not(.rxInline),.speakerField>voice-control{margin-top:6px}
+.settingsGrid .pref>voice-control{margin:0}
+.line>voice-control{flex:1 1 auto}
+.rxGlyph{width:16px;height:16px;color:var(--muted);flex-shrink:0;pointer-events:none}
+.rxText,.rxOption>span:not(.rxTick){overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.rxText{flex:1}
+.rxChevron,.rxTick{display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.rxChevron .rxGlyph{width:14px;height:14px;transition:transform .12s ease}
+[data-state=open]>.rxChevron svg,.rxSpeaker[data-open=true]>.rxChevron svg{transform:rotate(180deg)}
+.rxTick{margin-left:auto}
+.rxTick .rxGlyph{color:var(--rx-ink);stroke-width:2.4}
+.rxDot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--muted);opacity:.7}
+.rxDot[data-tone]{opacity:1}
+.rxDot[data-accent]{opacity:1;width:12px;height:12px;background:var(--brand)}
+.rxDivider{height:1px;background:var(--line);margin:4px 7px}
+.rxDot[data-tone=accept]{background:#15986f}
+.rxDot[data-tone=review]{background:#d88b1c}
+.rxDot[data-tone=skip]{background:#949aa2}
+.rxSpeaker,voice-control button.rxTrigger{
+ display:flex;align-items:center;gap:8px;width:100%;height:36px;padding:0 10px;
+ background:var(--surface);border:1px solid var(--border);border-radius:7px;
+ text-align:left;color:var(--ink);font-size:13px;font-weight:400;box-shadow:var(--rx-shadow);
+ transition:border-color .12s,box-shadow .12s
+}
+.settingsGrid .pref .rxTrigger{font-size:inherit;height:34px}
+.rxSpeaker:hover,voice-control .rxTrigger:hover{border-color:color-mix(in srgb,var(--muted) 55%,var(--surface))}
+.rxSpeaker:focus-within,voice-control .rxTrigger:is(:focus-visible,[data-state=open]){
+ outline:none;border-color:var(--rx-ink);box-shadow:0 0 0 3px var(--rx-focus)
+}
+.speakerField{min-width:0}
+.rxSpeaker{padding-right:2px}
+#editor .rxSpeaker input#speaker{
+ outline:0;box-shadow:none;border:0;padding:0;min-width:0;flex:1;height:100%;
+ font-size:13px;background:transparent;font-weight:400;border-radius:0
+}
+.rxSpeaker button.rxChevron{width:28px;height:28px;box-shadow:none;padding:0;background:none;border:none}
+.rxSpeaker button.rxChevron:hover{background:var(--soft)}
+[data-radix-popper-content-wrapper]{z-index:80!important}
+.rxMenu{
+ width:var(--radix-select-trigger-width);min-width:min(142px,90vw);max-width:calc(100vw - 22px);
+ border-radius:9px;background:var(--surface);color:var(--ink);border:1px solid var(--border);padding:4px;
+ box-shadow:0 3px 7px #192b2910,0 9px 24px #192b291a;outline:0;overflow:hidden;
+ transform-origin:var(--radix-select-content-transform-origin);animation:rxOpen .12s ease-out
+}
+.rxMenu.rxNames{width:var(--radix-popover-trigger-width);transform-origin:var(--radix-popover-content-transform-origin)}
+.night .rxMenu{box-shadow:0 5px 22px #0006}
+.rxMenu .rxViewport{max-height:min(285px,calc(var(--radix-select-content-available-height,300px) - 12px));overflow:auto}
+.rxNames .rxViewport{max-height:min(214px,calc(var(--radix-popover-content-available-height,240px) - 12px))}
+.rxOption{
+ display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:5px;min-height:33px;
+ outline:none;cursor:pointer;font-size:13px;line-height:1.45;user-select:none
+}
+.rxOption:is([data-state=checked],[aria-selected=true]){color:var(--rx-ink);font-weight:550;background:var(--highlight)}
+.rxOption[data-highlighted]{background:color-mix(in srgb,var(--brand) 10%,var(--surface));box-shadow:inset 0 0 0 1px var(--rx-focus)}
+.rxOption[data-disabled]{opacity:.46;cursor:default}
+.rxEmpty{padding:8px 9px;color:var(--muted);font-size:12px}
+@keyframes rxOpen{from{opacity:0;transform:scale(.985)}}
+.rxSearch{position:relative;grid-column:1/-1;display:flex;align-items:center}
+.rxSearch svg{position:absolute;left:10px;color:var(--muted)}
+.filters .rxSearch input{padding:7px 9px 7px 34px;height:36px;border-radius:7px}
+#editor input:not([type=checkbox]),#editor textarea,.grid input:not([type=radio],[type=checkbox]){border-radius:7px}
+main :is(input,textarea):not([type=range]):focus{outline:none;box-shadow:0 0 0 3px var(--rx-focus);border-color:var(--rx-ink)}
+#editor .rxSpeaker input#speaker:focus{box-shadow:none}
+voice-control.rxInline{display:inline-flex;align-items:center;flex:none;vertical-align:middle}
+voice-control.rxInline button:is(.rxSwitch,.rxCheck){min-height:0;box-shadow:none;padding:0}
+voice-control.rxInline button.rxCheck{background:var(--surface);border:1px solid var(--border);display:grid;place-items:center;width:16px;height:16px;border-radius:4px;margin:-2px 7px 0 0}
+#options .check .rxCheck{margin-top:0}
+voice-control.rxInline .rxCheck span{display:flex}
+.rxCheck .rxGlyph{width:13px;height:13px;stroke-width:3;color:white}
+voice-control.rxInline button.rxSwitch{display:flex;align-items:center;width:36px;height:20px;justify-content:flex-start;border-radius:20px;background:color-mix(in srgb,var(--muted) 77%,var(--surface));border:none}
+voice-control.rxInline button.rxCheck:not([data-state=checked]){border-color:color-mix(in srgb,var(--muted) 65%,var(--surface))}
+voice-control.rxInline button.rxCheck:not(:disabled):hover{border-color:var(--rx-ink)}
+.rxKnob{display:block;width:16px;height:16px;border-radius:50%;background:white;box-shadow:0 1px 3px #0003;transform:translateX(2px);transition:transform .16s ease}
+.rxSwitch[data-state=checked] .rxKnob{transform:translateX(18px)}
+voice-control.rxInline button:is(.rxCheck,.rxSwitch)[data-state=checked]{background:var(--brand);border-color:var(--brand)}
+.rxInline button:focus-visible,.rxThumb:focus-visible{outline:2px solid var(--rx-ink);outline-offset:2px}
+.rxVolume{position:relative;display:flex;align-items:center;touch-action:none;user-select:none;cursor:pointer;width:clamp(55px,8cqw,94px);height:28px}
+.rxVolumeTrack{position:relative;width:100%;height:4px;background:var(--levelBase);border-radius:4px}
+.rxVolumeRange{position:absolute;height:100%;background:var(--levelColor);border-radius:inherit}
+.rxThumb{display:block;width:12px;height:12px;border-radius:50%;background:var(--levelColor);box-shadow:0 0 0 2px var(--surface),0 1px 5px #0003}
+.player .rxThumb{box-shadow:0 0 0 2px #173d38}
+.rxVolume:hover .rxThumb{transform:scale(1.12)}
+.rxProgressLine{display:flex;align-items:center;gap:14px;margin:10px 0 6px}
+.rxTrack{height:8px;flex:1;overflow:hidden;border-radius:99px;background:color-mix(in srgb,var(--brand) 11%,var(--soft))}
+.rxBar{background:var(--brand);height:100%;border-radius:inherit;transition:transform .32s cubic-bezier(.2,.65,.25,1)}
+.rxBar[data-state=indeterminate]{width:35%;animation:rxBusy 1.3s ease-in-out infinite}
+@keyframes rxBusy{from{transform:translateX(-100%)}to{transform:translateX(290%)}}
+.rxPercent{min-width:4ch;text-align:right;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--rx-ink)}
+.panel:has(#progress) .sectionhead{margin-bottom:0;gap:16px}
+#msg,#transferMsg{font-weight:550;font-size:14px;overflow-wrap:anywhere}
+#stop,#cancelTransfer{font-size:13px;font-weight:400;border-radius:6px;padding:5px 12px}
+#stop:hover,#cancelTransfer:hover{color:#b14338;background:#fff2ef;border-color:#e8bbb2}
+@media(prefers-reduced-motion:reduce){.rxMenu,.rxBar,.rxKnob{animation:none;transition:none}}
+
+/* Keep a 12px drag target around the 4px rail in the desktop WebView. */
+@property --scroll-visibility{syntax:"<number>";inherits:true;initial-value:1}
+:root{--scroll-track:0 0 51;--scroll-thumb:0 8 48;--scroll-hover:0 5 29}
+:root.night{--scroll-track:214 229 255;--scroll-thumb:224 233 248;--scroll-hover:241 245 255}
+@media (forced-colors:none){
+  :is(main,nav,#list,#diskRows,dialog,dialog pre,textarea,.rxViewport){
+    scrollbar-width:auto;
+    --scroll-visibility:0;
+    transition:--scroll-visibility var(--scroll-duration,.12s) ease-out;
+  }
+  :is(main,nav,#list,#diskRows,dialog,dialog pre,textarea,.rxViewport):is(:hover,:focus-visible,:has(:focus-visible)){
+    --scroll-visibility:1;
+  }
+  ::-webkit-scrollbar{width:12px;height:12px;background:transparent}
+  .rxMenu .rxViewport::-webkit-scrollbar{display:block}
+  ::-webkit-scrollbar-button{display:none}
+  ::-webkit-scrollbar-corner{background:transparent}
+  ::-webkit-scrollbar-track,::-webkit-scrollbar-thumb{
+    border:4px solid transparent;
+    background-clip:padding-box;
+    border-radius:7px;
+  }
+  ::-webkit-scrollbar-track{
+    background-color:rgb(var(--scroll-track) / calc(.06 * var(--scroll-visibility)));
+  }
+  ::-webkit-scrollbar-thumb{
+    min-height:32px;min-width:32px;
+    background-color:rgb(var(--scroll-thumb) / calc(.275 * var(--scroll-visibility)));
+  }
+  ::-webkit-scrollbar-thumb:hover,::-webkit-scrollbar-thumb:active{background-color:rgb(var(--scroll-hover) / .455)}
+}
+@media (hover:none){:root :is(main,nav,#list,#diskRows,dialog,dialog pre,textarea,.rxViewport){--scroll-visibility:1}}
+@media (prefers-reduced-motion:reduce){:root{--scroll-duration:0s}}

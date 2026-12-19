@@ -1,0 +1,344 @@
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Button, Choice, Panel, Toggle, Line } from '../components/ui'
+import { api, choose, client, endpoint, invalidate, machine, size } from '../services/api'
+import type { General, Machine, Project } from '../services/types'
+import { go, notify, report } from '../stores/workspace'
+import {
+  Guide,
+  Imports,
+  Folder,
+  Transfer,
+  engines,
+  assets,
+  download,
+  separators,
+  pick,
+  setup,
+} from './Home'
+
+type Storage = { uid?: string; label: string; owner: string; bytes: number; location: string }
+const reportQuery = endpoint<{ machine: Record<string, string>; failure?: string }>('system')
+let prefWrites = Promise.resolve()
+export const flushSettings = () => prefWrites
+const policyQuery = endpoint<{ idleMinutes: number; guard: boolean }>('tasks/resources')
+function ModelPolicy() {
+  const { data, error } = useQuery(policyQuery)
+  const [saving, setSaving] = useState(false)
+  async function save(idleMinutes: number, guard: boolean) {
+    setSaving(true)
+    prefWrites = prefWrites
+      .then(async () => {
+        const updated = await api<{ idleMinutes: number; guard: boolean }>('tasks/policy', {
+          idleMinutes,
+          guard,
+        })
+        client.setQueryData(policyQuery.queryKey, updated)
+      })
+      .catch(report)
+    await prefWrites
+    setSaving(false)
+  }
+  return (
+    <Panel title="生成模型" tools={<small>改动自动保存</small>}>
+      {data ? (
+        <>
+          <div className="pref">
+            空闲释放
+            <Choice
+              id="idleTime"
+              label="空闲释放"
+              disabled={saving}
+              value={data.idleMinutes}
+              options={[2, 5, 10, 20, 30, 60].map((m) => [m, m + ' 分钟'])}
+              onChange={(m) => save(m, data.guard)}
+            />
+          </div>
+          <Toggle
+            label="显存保护"
+            value={data.guard}
+            disabled={saving}
+            onChange={(v) => save(data.idleMinutes, v)}
+          />
+          <small>开启后，显存不足时暂停加载，可用显存低于 512 MB 时释放空闲模型。</small>
+        </>
+      ) : (
+        <small>{error ? '读取设置失败' : '正在读取设置…'}</small>
+      )}
+    </Panel>
+  )
+}
+
+export function Settings({ v }: { v: Machine }) {
+  const [details, show] = useState(''),
+    [status, note] = useState('改动自动保存')
+  const { data: system, refetch } = useQuery(reportQuery)
+  const storage = useQuery({ ...endpoint<Storage[]>('storage'), enabled: false })
+  const g = v.general
+  function change<K extends keyof General>(key: K, value: General[K]) {
+    note('正在保存…')
+    client.setQueryData(machine.queryKey, { ...v, general: { ...g, [key]: value } })
+    prefWrites = prefWrites
+      .then(async () => {
+        await api('preferences', { key, value })
+        note('已保存')
+      })
+      .catch((e) => {
+        report(e)
+        note('保存失败')
+        invalidate('info')
+      })
+  }
+  function select<K extends keyof General>(
+    k: K,
+    label: string,
+    options: [General[K] & (string | number), string][],
+  ) {
+    return (
+      <div className="pref">
+        {label}
+        <Choice
+          value={g[k] as General[K] & (string | number)}
+          label={label}
+          onChange={(value) => change(k, value)}
+          options={options}
+        />
+      </div>
+    )
+  }
+  function path(k: string, label: string) {
+    return (
+      <Line title={label} info={k === 'projects' ? v.root : v.folder}>
+        <Folder item={k} />
+        <Button
+          onClick={async () => {
+            if (k === 'resources') return pick('folder')
+            const value = await choose('projects')
+            if (value) {
+              await api('preferences', { key: k, value })
+              await invalidate('info', 'projects')
+            }
+          }}
+        >
+          更改
+        </Button>
+      </Line>
+    )
+  }
+  return (
+    <>
+      <header>
+        <h1>设置</h1>
+        <Guide />
+      </header>
+      <Transfer />
+      <div className="settingsGrid">
+        <div>
+          <Panel title="常规" tools={<small role="status">{status}</small>}>
+            {select('theme', '外观', [
+              ['system', '跟随系统'],
+              ['dark', '深色'],
+              ['light', '浅色'],
+            ])}
+            {select('accent', '主题色', [
+              ['jade', '松石绿'],
+              ['ocean', '海蓝'],
+              ['indigo', '靛紫'],
+              ['amber', '琥珀'],
+            ])}
+            <Toggle label="减少动画" value={g.reduce} onChange={(n) => change('reduce', n)} />
+            {select('mode', '默认处理方式', [
+              ['roles', '提取并按角色切句'],
+              ['track', '仅提取人声'],
+            ])}
+            {select('device', '计算设备', [
+              ['auto', '自动 · 优先 CUDA'],
+              ['cuda', 'CUDA'],
+              ['cpu', 'CPU'],
+            ])}
+            {select('separator', '分离模型', separators)}
+            {select('shifts', '分离强度', [
+              [1, '标准 · 1 次偏移'],
+              [2, '2 次偏移'],
+              [4, '4 次偏移'],
+            ])}
+            <Toggle label="默认跳过人声分离" value={g.clean} onChange={(n) => change('clean', n)} />
+            {path('projects', '项目默认位置')}
+          </Panel>
+          <Panel title="计算环境与模型">
+            <div className="pref">
+              计算环境
+              <Choice
+                label="计算环境"
+                value={v.engine}
+                options={engines}
+                onChange={(n) => setup('engine', n)}
+              />
+            </div>
+            {[
+              ...assets.filter(([k], i) => i > 1 || v.engine === k),
+              ...Object.keys(v.bundled).map((k) => [k, k]),
+            ].map(([k, label]) => (
+              <Line key={k} title={label}>
+                <small>{v.locations[k] ? '已就绪' : '未安装'}</small>
+                {v.locations[k] ? (
+                  <Folder item={k} />
+                ) : v.sizes[k] ? (
+                  <Button onClick={() => download(v, [k])}>下载</Button>
+                ) : null}
+              </Line>
+            ))}
+            {path('resources', '资源目录')}
+            <Imports />
+            <div className="actions">
+              <Button
+                onClick={async () =>
+                  show(
+                    Object.entries(await api<Record<string, string>>('maintenance/verify', {}))
+                      .map(([k, t]) => k + '　' + t)
+                      .join('\n'),
+                  )
+                }
+              >
+                校验模型
+              </Button>
+              <Button
+                onClick={async () => {
+                  const folder = await choose('out')
+                  if (folder)
+                    notify((await api<{ path: string }>('maintenance/export', { folder })).path)
+                }}
+              >
+                导出权重
+              </Button>
+            </div>
+          </Panel>
+          <Panel title="自动转写">
+            <Toggle label="默认启用 Whisper 日语转写" value={g.asr} onChange={(n) => change('asr', n)} />
+            {select(
+              'batch',
+              '转写批量',
+              [1, 2, 4, 6, 8].map((n) => [n, String(n)]),
+            )}
+            {select(
+              'speech',
+              '最短有效语音',
+              [0.2, 0.35, 0.6, 1].map((n) => [n, n + ' 秒']),
+            )}
+            <label className="pref">
+              ASS 样式
+              <input
+                defaultValue={g.style}
+                maxLength={80}
+                onBlur={(e) => change('style', e.target.value)}
+              />
+            </label>
+          </Panel>
+        </div>
+        <div>
+          <Panel
+            title="运行环境"
+            tools={
+              <div className="actions">
+                <Button icon="refresh" onClick={() => Promise.all([refetch(), invalidate('info')])}>
+                  重新检测
+                </Button>
+                <Button
+                  icon="copy"
+                  aria-label="复制设备信息"
+                  onClick={() => navigator.clipboard.writeText(JSON.stringify(system?.machine, null, 2))}
+                />
+              </div>
+            }
+          >
+            <div id="machine">
+              {system
+                ? Object.entries(system.machine).map(([k, t]) => (
+                    <div key={k}>
+                      <span>{k}</span>
+                      <span>{t}</span>
+                    </div>
+                  ))
+                : '正在读取设备信息…'}
+            </div>
+          </Panel>
+          <ModelPolicy />
+          <Panel title="日志与诊断">
+            <div className="actions">
+              <Button
+                icon="file"
+                onClick={async () =>
+                  show((await api<{ text: string }>('maintenance/logs', {})).text || '暂无日志')
+                }
+              >
+                查看任务日志
+              </Button>
+              <Button
+                onClick={async () => {
+                  const result = await api<{ path: string }>('maintenance/diagnostics', {})
+                  notify(result.path)
+                  await api('locations/diagnostics', {})
+                }}
+              >
+                导出诊断包
+              </Button>
+              <Button
+                disabled={!system?.failure}
+                onClick={async () => {
+                  const result = await api<Project>('maintenance/retry', { uid: system?.failure })
+                  go('extract', { project: result.uid })
+                }}
+              >
+                重试失败任务
+              </Button>
+            </div>
+            <Toggle
+              label="诊断包附带日志（可能含路径和文本）"
+              value={g.logDetail}
+              onChange={(value) => change('logDetail', value)}
+            />
+          </Panel>
+          <Panel
+            title="存储"
+            tools={
+              <Button icon="scan" onClick={() => storage.refetch()}>
+                扫描
+              </Button>
+            }
+          >
+            {storage.data ? (
+              <>
+                <small>合计 {size(storage.data.reduce((n, r) => n + r.bytes, 0))}</small>
+                {storage.data.map((r, i) => (
+                  <Line key={i} title={r.label} info={r.owner}>
+                    {size(r.bytes)}
+                    <Button
+                      icon="folder"
+                      aria-label="打开文件夹"
+                      onClick={() =>
+                        api(r.uid ? 'projects/' + r.uid + '/folder' : 'locations/' + r.location, {})
+                      }
+                    />
+                  </Line>
+                ))}
+              </>
+            ) : (
+              <p>点击扫描，查看项目和模型占用的空间。</p>
+            )}
+          </Panel>
+        </div>
+      </div>
+      {details && (
+        <div className="overlay">
+          <section className="box" role="dialog">
+            <div className="sectionhead">
+              <b>检测与日志</b>
+              <Button icon="close" aria-label="关闭" onClick={() => show('')} />
+            </div>
+            <pre>{details}</pre>
+          </section>
+        </div>
+      )}
+    </>
+  )
+}

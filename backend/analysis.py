@@ -160,7 +160,7 @@ def compare(rows,f,refs,progress,job):
                       and all(any(a['ends'][i]==v[0]['role'] for a in v) for i in (0,1)))
             r['role']=v[0]['role'] if agreed and not r['overlap'] and not r['collision'] else ''
 
-def analyze(job,cfg,rows,progress):
+def analyze(job,cfg,rows,progress,checkpoint=None):
     import torch, torchaudio
     torch.set_num_threads(4)
     if rows is None:
@@ -174,6 +174,8 @@ def analyze(job,cfg,rows,progress):
         f=fbank(x)
         for name,array in [('x',x),('e',e),('vad',v),('f',f)]: np.save(job/f'{name}.npy',array)
         save(job/'cuts.json',rows)
+        if checkpoint:
+            checkpoint.commit('cuts', ['cuts.json','f.npy','x.npy','vad.npy','e.npy'])
     else:
         x,e,v,f=[np.load(job/f'{name}.npy',mmap_mode='r') for name in ('x','e','vad','f')]
     for r in rows:

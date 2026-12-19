@@ -18,7 +18,7 @@ aside{background:#12332f;color:#fff;display:flex;flex-direction:column;padding:2
 #new{background:#a2ebcf;border:0;color:#113831;padding:12px}
 #new:hover{background:#c2f5df}
 .asidehead,.sys{display:flex;align-items:center;justify-content:space-between;color:#a8c7c0;font-size:12px;padding:0 8px;margin:30px 0 12px}
-nav{overflow:auto;flex:1;scrollbar-width:thin}
+nav{overflow:auto;flex:1}
 nav button,.sys{background:none;border:0;width:100%;color:#dbebe6;text-align:left;padding:12px 10px}
 nav button:hover,nav .selected,.sys:hover{background:#ffffff13}
 nav b,nav small{display:block;overflow:hidden;text-overflow:ellipsis;font-weight:400}
@@ -57,19 +57,42 @@ label small{margin-left:4px}
 #roles,.detail,.three{margin-top:20px}
 .checks{margin:17px 0 0;justify-content:flex-start;flex-wrap:wrap;gap:10px 24px}
 .checks label,.check{font-weight:400;cursor:pointer}
-.check{align-self:center}
+.check{align-self:end;display:flex;align-items:center;min-height:34px}
 details{margin-top:19px;border-top:1px solid #e6ece9;padding-top:16px}
 summary{cursor:pointer;font-size:13px;font-weight:550}
 summary small{float:right}
 footer{padding-top:3px}
-audio{width:100%;margin-top:12px;height:40px}
+#samplePlayer{margin-top:12px;display:grid;grid-template-columns:auto auto minmax(0,1fr) auto auto;align-items:center;gap:10px;min-height:50px;padding:6px 9px;background:var(--soft);border:1px solid var(--line);border-radius:9px;font-size:13px;font-variant-numeric:tabular-nums;user-select:none}
+#samplePlayer button{background:transparent;border:none;box-shadow:none;padding:5px;width:30px;height:30px;color:var(--ink)}
+#samplePlayer button:hover{background:var(--highlight)}
+#samplePlayer button svg{width:20px;height:20px}
+#samplePlay svg{fill:currentColor}
+#samplePlay.playing svg:first-child,#samplePlay:not(.playing) svg:last-child,#sampleMute.muted .audible,#sampleMute:not(.muted) .silent{display:none}
+.sampleTimeline{height:36px;position:relative;border-radius:4px}
+#sampleWave,#sampleSeek{position:absolute;inset:0;width:100%;height:100%;margin:0}
+#sampleWave .played{stop-color:var(--brand)}
+#sampleWave .unplayed{stop-color:color-mix(in srgb,var(--brand) 48%,var(--surface))}
+.night #sampleWave .played{stop-color:color-mix(in srgb,var(--brand) 50%,white)}
+.night #sampleWave .unplayed{stop-color:color-mix(in srgb,var(--brand) 83%,white)}
+#sampleSeek{appearance:none;opacity:0;padding:0;border:none;cursor:pointer;touch-action:none}
+#sampleSeek::-webkit-slider-thumb{appearance:none;width:1px;height:36px}
+.sampleTimeline:has(:focus-visible){outline:2px solid var(--brand);outline-offset:2px}
+.sampleSound{--levelColor:var(--brand);--levelBase:#c9d6d2;display:flex;align-items:center;gap:6px;font-size:12px;font-variant-numeric:tabular-nums}
+.night .sampleSound,.player .sampleSound{--levelColor:#8be4c6;--levelBase:#ffffff43}
+.sampleSound output{min-width:4ch;text-align:right}
+.soundClock{display:flex;align-items:center;gap:14px;margin-left:auto}
+.soundClock #sampleMute{width:28px;height:30px;padding:4px;background:transparent;color:inherit;border:none}
+.soundClock #sampleMute:hover{background:#ffffff20}
+.soundClock svg{width:20px;height:20px}
+.soundClock #clock{border-left:1px solid #ffffff38;padding-left:14px}
+@container (max-width:520px){.sampleSound output{display:none}.sampleSound{gap:3px}}
+@container (max-width:540px){#samplePlayer{gap:6px;padding:4px;font-size:12px}}
 [hidden]{display:none!important}
 #toast{position:fixed;z-index:20;bottom:25px;left:50%;transform:translateX(-50%);background:#173c36;color:white;padding:12px 24px;border-radius:9px;box-shadow:0 6px 22px #102a2622;max-width:75vw;overflow-wrap:anywhere}
 dialog{border:none;border-radius:16px;color:var(--ink);width:580px;padding:28px;overflow-wrap:anywhere}
 dialog::backdrop{background:#132b2766}
 dialog p{font-size:13px}
 dialog h3{margin:22px 0 5px}
-progress{width:100%;height:12px;accent-color:var(--teal)}
 .actions{justify-content:flex-start;flex-wrap:wrap}
 .actions button,.transport button{font-size:13px;padding:8px 12px}
 .player{background:#173d38;color:white;padding:18px 22px;border-radius:13px;margin-bottom:16px}
@@ -78,7 +101,7 @@ canvas{display:block;width:100%;height:84px;cursor:crosshair;margin:9px 0}
 .transport{justify-content:flex-start}
 .transport button{color:white;background:#ffffff10;border-color:#ffffff36}
 .transport button:hover,.transport button.on{color:#103c32;background:#a2ebcf}
-.transport span{margin-left:auto;color:#cef9e8;font:14px Consolas}
+.transport #clock{margin-left:auto;color:#cef9e8;font:14px Consolas}
 .review{display:grid;grid-template-columns:minmax(285px,.94fr) minmax(340px,1.06fr);gap:16px;align-items:start}
 .review .panel{padding:16px;min-width:0}
 .filters{display:grid;grid-template-columns:1fr 1fr;gap:7px}

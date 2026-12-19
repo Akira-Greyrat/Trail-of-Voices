@@ -1,16 +1,21 @@
 import gc, hashlib, os, random, subprocess, sys, traceback, wave, time
 import numpy as np
-from common import ASR, SR, FF, save, load, wav, classify, Path
+from checkpoints import Checkpoints
+from common import ASR, SR, FF, save, load, wav, classify, Path, asr_block
 
 job=Path(sys.argv[1])
 cfg=load(job/'request.json')
 action=sys.argv[2]
 last=0
+checkpoint=None
+
 def progress(p,msg,state='running',**extra):
     global last
     if time.time()-last<.15 and state=='running' and int(p)==int(load(job/'status.json',{}).get('percent',-1)): return
     last=time.time()
     print(p,msg,flush=True)
+    if os.getenv('VOICE_ATTEMPT'):
+        extra['attempt']=os.environ['VOICE_ATTEMPT']
     save(job/'status.json',dict(percent=int(p),msg=msg,state=state,action=action,**extra))
 
 def device():
@@ -53,11 +58,31 @@ def separate(audio):
         out=apply_model(model,((x-mean)/std)[None],device=dev,shifts=shifts,overlap=.3)
         return (out[0,model.sources.index('vocals')].mean(0)*std+mean).cpu().numpy()
 
-def extract():
+def decode_track():
     progress(2,'FFmpeg · 解码所选音轨')
     args=FF+['-ss',str(cfg['start']),'-i',cfg['source'],'-map',f"0:a:{cfg['track']}"]
     if cfg['length']: args+=['-t',str(cfg['length'])]
-    subprocess.run(args+['-ac','2','-ar','44100','-c:a','pcm_s16le',str(job/'mix.wav')],check=True)
+    # The queue can restart an interrupted decode. Publish only a complete WAV.
+    temp=job/'mix.decoding.wav'
+    if os.getenv('VOICE_ATTEMPT'):
+        temp.unlink(missing_ok=True)
+        subprocess.run(args+['-ac','2','-ar','44100','-c:a','pcm_s16le',str(temp)],check=True)
+        os.replace(temp,job/'mix.wav')
+    else:
+        subprocess.run(args+['-ac','2','-ar','44100','-c:a','pcm_s16le',str(job/'mix.wav')],check=True)
+
+def extract():
+    files=['vox.wav','vox.npy','media.json']
+    if not cfg['clean'] and cfg.get('separator')=='bandit':
+        files += ['music.wav','sfx.wav']
+    if checkpoint.has('decode',['mix.wav']):
+        if checkpoint.has('extract',files):
+            progress(42,'从断点恢复 · 复用已提取的人声')
+            return
+        progress(6,'从断点恢复 · 复用已解码的音轨')
+    else:
+        decode_track()
+        checkpoint.commit('decode',['mix.wav'])
     with wave.open(str(job/'mix.wav')) as fp:
         x=np.frombuffer(fp.readframes(fp.getnframes()),'<i2').reshape(-1,2).astype(np.float32)/32768
     if len(x)<SR*.3: raise ValueError('选定区间不足 0.3 秒，请检查起点或音轨')
@@ -67,11 +92,17 @@ def extract():
     np.save(job/'vox.npy',vox)
     wav(job/'vox.wav',np.round(vox.clip(-.999,.999)*32767))
     save(job/'media.json',dict(duration=len(vox)/SR))
+    checkpoint.commit('extract',files)
 
 def transcribe(rows,x):
-    targets=[r for r in rows if not r.get('edited') and not r.get('asr') and not r['overlap']
-             and .94<=r['end']-r['start']<29.7 and r['speech']>=cfg.get('speech',.35) and max(r['edges'])<=-25]
-    if not targets: return
+    targets=[r for r in rows if not r['text'] and not asr_block(r,cfg)
+             and (action=='fill' or not r.get('asr'))]
+    if not targets: return 0
+    i=checkpoint.restore_batch(targets)
+    if i:
+        progress(82,f'从断点恢复 · 已转写 {i} / {len(targets)} 句')
+        if i==len(targets):
+            return sum(bool(r['text']) for r in targets)
     import torch,whisper
     progress(82,'载入 Whisper small · 日语')
     if not ASR.exists() or hashlib.sha256(ASR.read_bytes()).hexdigest()!=whisper._MODELS['small'].split('/')[-2]:
@@ -80,18 +111,39 @@ def transcribe(rows,x):
     model=whisper.load_model(str(ASR),device=dev)
     opts=whisper.DecodingOptions(language='ja',without_timestamps=True,temperature=0,fp16=dev=='cuda',sample_len=100)
     batchsize=cfg.get('batch',6) if dev=='cuda' else min(2,cfg.get('batch',6))
+    def decode(batch):
+        audio=np.stack([whisper.pad_or_trim(np.pad(x[round(r['start']*16000):round(r['end']*16000)],2400)) for r in batch])
+        mel=whisper.log_mel_spectrogram(torch.from_numpy(audio).to(dev))
+        return model.decode(mel.half() if dev=='cuda' else mel,opts)
     with torch.inference_mode():
-        for i in range(0,len(targets),batchsize):
+        while i<len(targets):
             batch=targets[i:i+batchsize]
             progress(83+16*i/len(targets),f'Whisper · 日文转写 {i+1} / {len(targets)}')
-            audio=np.stack([whisper.pad_or_trim(np.pad(x[round(r['start']*16000):round(r['end']*16000)],2400)) for r in batch])
-            mel=whisper.log_mel_spectrogram(torch.from_numpy(audio).to(dev))
-            results=model.decode(mel.half() if dev=='cuda' else mel,opts)
+            try:
+                results=decode(batch)
+            except torch.cuda.OutOfMemoryError:
+                if dev!='cuda' or len(batch)<=1: raise
+                batchsize=max(1,len(batch)//2)
+                results=None
+            if results is None:
+                gc.collect()
+                torch.cuda.empty_cache()
+                progress(83+16*i/len(targets),f'显存不足，转写批量降至 {batchsize}')
+                continue
+            i+=len(batch)
             for r,t in zip(batch,results):
                 r['asr']=[t.text.strip(),round(t.avg_logprob,4),round(t.no_speech_prob,4)]
                 r['text']=r['asr'][0]
+            checkpoint.save_batch(targets,i)
+    return sum(bool(r['text']) for r in targets)
 
 def main():
+    if action=='fill':
+        rows=load(job/'rows.json')
+        count=transcribe(rows,np.load(job/'x.npy',mmap_mode='r'))
+        save(job/'rows.json',classify(rows))
+        progress(100,f'已补转写 {count} 句，请复听核对','done')
+        return
     if action=='export':
         from package import export
         out=export(job,cfg,classify(load(job/'rows.json')),progress)
@@ -106,13 +158,30 @@ def main():
         gc.collect()
         if 'torch' in sys.modules: sys.modules['torch'].cuda.empty_cache()
     from analysis import analyze
-    rows,x=analyze(job,cfg,load(job/'rows.json') if action=='match' else None,progress)
+    rows=None
+    if action=='match':
+        rows=load(job/'rows.json')
+    elif checkpoint.has('cuts',['cuts.json','f.npy','x.npy','vad.npy','e.npy']):
+        rows=load(job/'cuts.json')
+        progress(50,'从断点恢复 · 复用切句与声纹特征')
+    compared=checkpoint.compared() if rows is not None else None
+    if compared:
+        progress(81,'从断点恢复 · 复用声纹比对结果')
+        rows=compared
+        x=np.load(job/'x.npy',mmap_mode='r')
+    else:
+        rows,x=analyze(job,cfg,rows,progress,checkpoint)
+        if cfg['asr'] and not cfg['japanese']:
+            checkpoint.save_comparison(rows)
     if cfg['asr'] and not cfg['japanese']: transcribe(rows,x)
     save(job/'rows.json',classify(rows))
     progress(100,f'已分析 {len(rows)} 句','done')
 
 if __name__=='__main__':
-    try: main()
+    try:
+        checkpoint=Checkpoints(job,cfg,action,os.getenv('VOICE_TASK_ID'))
+        main()
+        checkpoint.clear()
     except Exception as exc:
         traceback.print_exc()
         progress(0,str(exc)[:500] or '请查看任务日志','error')

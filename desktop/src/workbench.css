@@ -1,0 +1,210 @@
+#surface:has(main:is(.generate, .books)) {
+  --tree-width: min(var(--preferred), max(280px, calc(100vw - 600px)));
+}
+#surface.resizing {
+  transition: none;
+  user-select: none;
+  cursor: ew-resize;
+}
+#tree {
+  position: relative;
+}
+.panelGrip {
+  position: absolute;
+  z-index: 4;
+  inset: 0 auto 0 0;
+  width: 6px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.panelGrip:is(:hover, :focus-visible, :active) {
+  border-left: 3px solid var(--brand);
+}
+.parameterSide,
+#bookDock {
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+}
+#tree #speechParameters {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  border: 0;
+  box-shadow: none;
+  gap: 14px;
+  padding: 14px 16px;
+  background: none;
+}
+#tree .speechPanel + .speechPanel {
+  padding: 14px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+#tree .speechPanel > .rxTrigger {
+  margin-bottom: 10px;
+}
+#tree .speechPanel .roleSelect {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+#tree .speechPanel .roleSelect small {
+  font-size: 11px;
+}
+#tree .guidance,
+#tree .timeFields {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+}
+#tree #speechParameters .guidance .numberRow,
+#tree #speechParameters .timeFields .numberRow {
+  display: grid;
+  grid-template-columns: 1fr 44%;
+}
+#tree .speechPanel .numberRow {
+  font-size: 13px;
+}
+#tree .speechPanel .sampling {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 10px;
+}
+#tree #speechParameters small,
+#tree .scopeTools small {
+  color: var(--muted);
+  font-size: 12px;
+}
+#tree .seedTip {
+  gap: 2px;
+}
+#tree #speechParameters .seedTip button {
+  white-space: nowrap;
+  font-size: 12px;
+}
+#tree .speechPanel .line {
+  flex-wrap: wrap;
+}
+#tree #pickRef {
+  font-size: 13px;
+  flex-wrap: wrap;
+  padding: 7px;
+}
+#bookDock {flex:1}
+.sentence.targeted {
+  box-shadow: inset 3px 0 var(--brand);
+  background: var(--soft);
+}
+#main #takes {
+  background: var(--surface);
+  margin-top: 16px;
+  padding: 14px 16px;
+}
+.historyHead {
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.historyHead b {
+  margin-right: auto;
+  white-space: nowrap;
+}
+.historyHead b small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  margin-left: 5px;
+}
+.historyHead .rxTrigger {
+  width: 145px;
+}
+.historyHead .takeSearch {
+  margin: 0;
+  flex: 0 1 220px;
+}
+#takes #takeList {
+  padding: 0;
+  overflow: visible;
+}
+#takes .takeItem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 28%);
+  align-items: center;
+}
+#takes .takeDetails {
+  padding: 10px 12px;
+  min-width: 0;
+}
+#takes .takeDetails b {
+  display: block;
+  white-space: pre-wrap;
+  line-height: 1.6;
+  font-weight: 400;
+  font-size: 14px;
+}
+#takes .takeActions {
+  padding: 8px 10px;
+}
+#takes .takeDetails small {
+  justify-content: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+@container (max-width:700px) {
+  #takes .takeItem {
+    display: block;
+  }
+  #takes .takeDetails {
+    padding-bottom: 0;
+  }
+  .historyHead .takeSearch {
+    flex: 1;
+    min-width: 155px;
+  }
+}
+
+@container (min-width:470px) and (max-width:650px) {
+  .speechEditor .editorStatus {
+    width: auto;
+    gap: 4px;
+  }
+  .speechEditor .editorTop {
+    gap: 4px;
+  }
+  .speechEditor #tagBar {
+    gap: 4px;
+  }
+  .speechEditor #tagBar button {
+    padding: 5px 7px;
+    gap: 3px;
+  }
+}
+@media (max-height: 690px) {
+  .generate .speechHead {
+    gap: 4px 9px;
+    margin-bottom: 10px;
+  }
+  .generate:has(#ttsOutput) :is(#sText, #tagPreview) {
+    min-height: 80px;
+  }
+}
+.bookSide .sourceTabs button[aria-pressed='false'] {
+  background: transparent;
+}
+.customFields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 88px;
+  overflow: auto;
+}
+.customFields .plain {
+  background: var(--highlight);
+  color: var(--rx-ink);
+  font-size: 12px;
+  gap: 5px;
+  min-height: 24px;
+  padding: 3px 6px;
+}
+.customFields .plain .ico {
+  width: 12px;
+  height: 12px;
+}

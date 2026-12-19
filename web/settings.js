@@ -34,8 +34,6 @@ function modelLine(k){
 function renderSettings(v){
  Object.assign(drawings,{
  edit:'M4 16 16 4q1-1 2 0l2 2q1 1 0 2L8 20l-5 1ZM14 6l4 4',
- copy:'M9 3h10q2 0 2 2v11M5 7h9q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V9q0-2 2-2Z',
- scan:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6',
  archive:'M3 4h18v4H3zM5 8v12h14V8m-9 4h4',
  export:'M3 15v5h18v-5M12 16V3m-5 5 5-5 5 5'
  })
@@ -71,6 +69,7 @@ function renderSettings(v){
  '<div class="diskhead"><span>类别</span><span>所属项目</span><span>占用空间</span><span></span></div><div id="diskRows"><div class="scanEmpty">点击扫描，查看项目和模型占用的空间</div></div></section>'
  main.innerHTML='<header><h1>设置</h1></header><div id="progressBox" hidden></div><div class="settingsGrid"><div>'+general+assets+transcribe+'</div><div>'+runtime+diag+storage+'</div></div>'
  bindSettings()
+ VoiceUI.enhance(main)
  updateTransfer(v.transfer)
 }
 function bindSettings(){
@@ -93,6 +92,8 @@ function bindSettings(){
        label.textContent='已保存'
      }).catch(err=>{
        if(el.type==='checkbox')el.checked=system.general[key];else el.value=system.general[key]
+       if(el.isConnected&&el.tagName==='SELECT')VoiceUI.select(el)
+       if(el.isConnected&&el.type==='checkbox')VoiceUI.toggle(el)
        label.textContent='保存失败';toast(err.message)
      })
    }

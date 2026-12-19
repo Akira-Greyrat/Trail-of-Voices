@@ -1,27 +1,47 @@
 <!doctype html>
 <html lang="zh-CN">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>声の軌跡（完全免费）</title><link rel="stylesheet" href="/studio.css">
+<title>声の軌跡</title><link rel="stylesheet" href="/studio.css">
 <link rel="stylesheet" href="/workspace.css">
 <link rel="stylesheet" href="/settings.css">
+<link rel="stylesheet" href="/controls.css">
+<link rel="stylesheet" href="/voices.css">
 <body class="compact">
 <div id="titlebar">
 <button id="hamburger" title="展开侧栏" aria-label="展开侧栏" data-icon="menu"></button>
-<div id="drag"><svg width="24" height="24" viewBox="0 0 256 256" aria-hidden="true"><rect width="256" height="256" rx="58" fill="#142e2b"/><g stroke-width="16" stroke-linecap="round"><path stroke="#83e8bd" d="M50 115v26M76 92v72M102 59v138M128 87v82M154 106v44M206 109v38"/><path stroke="#ffc579" d="M180 78v100"/></g></svg><span>声の軌跡</span><small>（完全免费）</small></div>
+<div id="drag"><svg width="24" height="24" viewBox="0 0 256 256" aria-hidden="true"><rect width="256" height="256" rx="58" fill="#142e2b"/><g stroke-width="16" stroke-linecap="round"><path stroke="#83e8bd" d="M50 115v26M76 92v72M102 59v138M128 87v82M154 106v44M206 109v38"/><path stroke="#ffc579" d="M180 78v100"/></g></svg><span>声の軌跡</span></div>
+<button id="downloadState" hidden><span></span><voice-control id="titleProgress"></voice-control></button>
+<button id="queueChip" popovertarget="queuePanel" aria-controls="queuePanel" aria-expanded="false" title="查看语音生成任务">
+<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18M3 12h10M3 19h8M16 11l6 4.5-6 4.5Z"/></svg>
+<span>任务队列</span><b id="queueCount">0</b><span id="queueMeter" hidden><i></i></span></button>
 <button id="toggleTree" data-icon="panel" title="展开右侧项目栏" aria-label="展开右侧项目栏" aria-controls="tree" aria-expanded="false"></button>
 <button id="min" title="最小化" data-icon="min"></button><button id="max" title="最大化" data-icon="max"></button><button id="quit" title="关闭" data-icon="close"></button>
 </div>
+<section popover="auto" id="queuePanel" aria-label="语音生成队列">
+ <div class="line"><b>生成队列</b><small id="queueSummary"></small><button class="plain" id="queueCancelAll" hidden>全部取消</button><button class="plain" popovertarget="queuePanel" popovertargetaction="hide" aria-label="关闭队列" data-icon="close"></button></div>
+ <div id="queueNow"></div><div id="queueList"></div>
+</section>
 <aside id="rail">
 <button id="home" title="首页" data-icon="home"><span>首页</span></button>
 <button id="extract" title="分离提取" data-icon="separate"><span>分离提取</span></button>
+<button id="generate" title="生成" data-icon="speak" aria-label="生成"><span>生成</span></button>
+<button id="library" title="音色库" data-icon="library" aria-label="音色库"><span>音色库</span></button>
 <button id="sys" title="设置" data-icon="settings"><span>设置</span></button>
 </aside>
 <div id="surface"><main id="main"></main>
 <div id="tree" inert aria-hidden="true"><div class="treeInside"><div class="line treehead"><b>项目目录</b><button id="new" title="新建项目" data-icon="plus"></button></div>
 <div class="searchbox"><input id="filter" placeholder="搜索项目" type="search"></div>
-<nav id="history"></nav><div class="treefoot" id="num"></div></div></div>
+<nav id="history"></nav><div class="treefoot" id="num"></div></div><div id="takes" class="treeInside" hidden></div></div>
 <div id="statusbar"><div><i></i><span id="state">检查环境中</span></div><span id="statusText"></span></div></div>
 <dialog id="info"></dialog><div id="toast" hidden></div>
+<template id="volumeControl">
+    <button id="sampleMute" aria-label="静音" title="静音">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M2 9h4l5-4v14l-5-4H2Z"/><path class="audible" d="M14.5 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="silent" d="m15 9 6 6m0-6-6 6"/>
+      </svg>
+    </button>
+    <input id="sampleVolume" aria-label="试听音量" type="range" min="0" max="100" value="100"><output id="volumeValue" for="sampleVolume">100%</output>
+</template>
 <template id="form">
 <header><div><h1>分离提取</h1><p>从视频或音频中提取对白，按角色整理训练素材。</p></div><span class="chip">本地处理</span></header>
 <section class="panel">
@@ -32,7 +52,25 @@
 </button>
 <div id="details" hidden>
 <div class="grid detail"><label>项目名称<input id="name" maxlength="90"></label><label>音轨<div class="line"><select id="track"></select><button id="sample">试听</button></div></label></div>
-<audio id="sampleAudio" controls hidden></audio>
+<div id="samplePlayer" role="group" aria-label="音轨试听" hidden>
+  <audio id="sampleAudio" hidden></audio>
+  <button id="samplePlay" aria-label="播放" title="播放">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.8a1.8 1.8 0 0 1 2.7-1.56l12.3 7.2a1.8 1.8 0 0 1 0 3.12l-12.3 7.2A1.8 1.8 0 0 1 5 19.2Z"/></svg>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></svg>
+  </button>
+  <span id="sampleTime" title="已播放">0:00:00</span>
+  <div class="sampleTimeline">
+    <svg id="sampleWave" aria-hidden="true" preserveAspectRatio="none">
+      <defs><linearGradient id="sampleProgress">
+        <stop offset="0" class="played"/><stop offset="0" class="unplayed"/>
+      </linearGradient></defs>
+      <path fill="none" stroke="url(#sampleProgress)" stroke-linecap="round" stroke-width="2"/>
+    </svg>
+    <input id="sampleSeek" type="range" min="0" step="0.01" value="0" aria-label="试听进度">
+  </div>
+  <span id="sampleLeft" title="剩余时间">0:00:00</span>
+  <div class="sampleSound"></div>
+</div>
 </div>
 </section>
 <section class="panel">
@@ -63,4 +101,4 @@
 </section>
 <footer><small id="tip">建议每集预留 2–3 GB 空间，首次可先试跑 30 秒。</small><button id="run" class="primary">开始处理　→</button></footer>
 </template>
-<script src="/studio.js"></script><script src="/settings.js"></script><script src="/workspace.js"></script></body></html>
+<script src="/controls.js"></script><script src="/studio.js"></script><script src="/settings.js"></script><script src="/workspace.js"></script><script src="/queue.js"></script><script src="/voices.js"></script></body></html>

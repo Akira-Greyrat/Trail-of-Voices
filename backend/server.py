@@ -5,12 +5,32 @@ from fastapi.responses import FileResponse,JSONResponse
 import uvicorn
 import environment as env
 import preferences as pref
-from common import ROOT,DATA,JOBS,MODELS,ASR,HT,FF,SR,Path,save,load,classify
+import tts
+from common import ROOT,DATA,JOBS,MODELS,ASR,HT,FF,SR,Path,save,load,classify,asr_block
 
+# The compatibility UI stays the default. Only the preview launcher opts in.
+preview_version = os.getenv('VOICE_STUDIO_PREVIEW')
+DESKTOP_PREVIEW = preview_version in ('1', '5', '042', '043', '044', '045', '050', '051', '052', '053', '054', '055', '060', '061','062')
+desktop = ROOT/'desktop'/{'062':'dist-062','061':'dist-061','060':'dist-060','055':'dist-055','054':'dist-054','053':'dist-053','052':'dist-052','051':'dist-051','050':'dist-050','045':'dist-045','044':'dist-044','043':'dist-043','042':'dist-042', '5':'dist-05'}.get(preview_version, 'dist')
 app=FastAPI(openapi_url=None)
+if DESKTOP_PREVIEW:
+    from fastapi.staticfiles import StaticFiles
+    app.mount('/desktop', StaticFiles(directory=desktop), name='desktop')
+    if DATA.resolve() == (ROOT/'data').resolve():
+        raise RuntimeError('预览版需要独立的数据目录')
+    if not (DATA/'preferences.json').exists():
+        # Share model locations only. Never inherit project roots or voice records.
+        previous = load(ROOT/'data'/'preferences.json', {})
+        DATA.mkdir(parents=True, exist_ok=True)
+        save(DATA/'preferences.json', {k: previous[k] for k in (
+            'folder','engine','cu128','cpu','ttsRuntime','ttsFolder','ttsModel'
+        ) if k in previous})
+app.include_router(tts.router)
 token=secrets.token_urlsafe(32)
 mutex=threading.RLock()
 active=None
+last_project=None
+scheduler=None
 proc=None
 flags=subprocess.CREATE_NO_WINDOW
 JOBS.mkdir(parents=True,exist_ok=True)
@@ -30,7 +50,39 @@ async def problem(request,exc):
     return JSONResponse({'detail':str(exc)},400)
 
 @app.get('/')
-def index(): return FileResponse(ROOT/'web/index.html')
+def index(): return FileResponse(desktop/'index.html' if DESKTOP_PREVIEW else ROOT/'web/index.html')
+
+@app.get('/queue.js')
+def queue_js():return FileResponse(ROOT/'web/queue.js',media_type='text/javascript')
+
+@app.get('/voices.js')
+def voices_js():return FileResponse(ROOT/'web/voices.js',media_type='text/javascript')
+
+@app.get('/voices.css')
+def voices_css():return FileResponse(ROOT/'web/voices.css')
+
+@app.post('/api/tts/setup')
+def configure_tts(req:dict):
+    with mutex:
+        if scheduler and req.get('action') != 'open' and any(t['kind'] in ('training_check','training_lora','training_compare') for t in scheduler.live):
+            raise HTTPException(409,'训练期间请勿切换环境，请先完成或取消任务')
+        return tts.configure(req)
+
+@app.post('/api/tts/generate')
+def synthesize(req:dict):
+    with mutex:
+        if scheduler:
+            from desktop_tasks import generation_specs
+            ids=enqueue(generation_specs(req))
+            return dict(scheduler.snapshot(),accepted=ids)
+        require(active is None,'请先等待分离任务完成')
+        return tts.generate(req)
+
+@app.get('/controls.js')
+def controls():return FileResponse(ROOT/'web/controls.js',media_type='text/javascript')
+
+@app.get('/controls.css')
+def controls_css():return FileResponse(ROOT/'web/controls.css',media_type='text/css')
 
 @app.get('/workspace.js')
 def workspace():return FileResponse(ROOT/'web/workspace.js',media_type='text/javascript')
@@ -61,6 +113,13 @@ def project(uid):
 
 def status(job):
     state=load(job/'status.json',{})
+    if scheduler:
+        item=scheduler.project(job.name)
+        if item:
+            if item['state']=='running' and state.get('state')=='running':
+                return dict(state,taskId=item['id'])
+            return dict(state=item['state'],msg=item['msg'],action=item['kind'],taskId=item['id'],percent=0)
+
     if job==active and proc and state.get('state')=='done':
         state.update(state='running',msg='结果已写入，正在释放计算资源')
     if state.get('state')=='running' and job!=active:
@@ -69,13 +128,36 @@ def status(job):
 
 def summary(job):
     files=[name for name in ['mix.wav','vox.wav','music.wav','sfx.wav','rows.json','worker.log'] if (job/name).exists()]
+    batch=load(job/'export.json')
+    if batch and not Path(batch['folder']).is_dir():batch=None
     return dict(uid=job.name,files=files,cfg=load(job/'request.json'),status=status(job),
-                media=load(job/'media.json'),export=load(job/'export.json'))
+                media=load(job/'media.json'),export=batch)
 
 @app.get('/api/projects')
 def projects():
     with mutex:
-        return [summary(job) for job in pref.find_jobs()]
+        jobs = pref.find_jobs()
+        if DESKTOP_PREVIEW:
+            return indexed_projects(DATA/'projects.sqlite3', jobs, active, summary)
+        return [summary(job) for job in jobs]
+
+
+if DESKTOP_PREVIEW:
+    from desktop_services import indexed_projects, install_events, clip_pcm
+
+    def desktop_snapshot():
+        with mutex:
+            job = last_project
+            current = dict(uid=job.name, **status(job)) if job else None
+        return {'queue': scheduler.snapshot() if scheduler else tts.progress(True), 'transfer': dict(env.transfer), 'project': current}
+
+    install_events(app, token, desktop_snapshot)
+
+    @app.get('/api/projects/{uid}/pcm')
+    def pcm(uid:str,kind:str,start:float,end:float):
+        require(kind in ('vox','mix','music','sfx'), '音轨错误')
+        return clip_pcm(project(uid)/(kind+'.wav'), start, end)
+
 
 @app.get('/api/info')
 def info():return {**env.info(),'general':pref.general()}
@@ -114,8 +196,16 @@ def maintenance(action:str,data:dict):
             job=project(data['uid'])
             state=status(job)
             require(state.get('state')=='error','该项目不再处于失败状态')
+            if scheduler and state.get('taskId'):
+                with mutex:
+                    if scheduler.contains(state['taskId']):
+                        try:
+                            scheduler.control('retry',state['taskId'])
+                        except ValueError as exc:
+                            raise HTTPException(400,str(exc))
+                        return summary(job)
             kind=state.get('action','process')
-            if kind in ('match','export') and (job/'rows.json').is_file():
+            if kind in ('match','export','fill') and (job/'rows.json').is_file():
                 with mutex:launch(job,kind)
                 return summary(job)
             cfg=load(job/'request.json')
@@ -146,9 +236,14 @@ def setup(data:dict):
         if action=='cancel':
             env.cancel.set()
             return {}
+        if action=='sidebarWidth':
+            width=data.get('value')
+            require(type(width) is int and 280<=width<=520,'侧栏宽度无效')
+            env.change(sidebarWidth=width)
+            return {}
         if action=='panel':
             module=data.get('module')
-            require(module in ('home','extract','sys') and isinstance(data.get('value'),bool),'面板设置无效')
+            require(module in ('home','extract','sys','generate','training','books','sampling') and isinstance(data.get('value'),bool),'面板设置无效')
             env.change(panels={**env.prefs().get('panels',{}),module:data['value']})
             return {}
         if action=='collapse':
@@ -183,11 +278,12 @@ def setup(data:dict):
 @app.post('/api/choose')
 def choose(req:dict):
     kind=req.get('kind')
-    require(kind in ['source','sub','refs','out','offline','folder','weights','projects'],'选择类型错误')
+    require(kind in ['source','sub','refs','out','offline','folder','weights','projects','adapter','recordings'],'选择类型错误')
     result=subprocess.run([sys.executable,'-X','utf8',str(ROOT/'backend/picker.py'),kind],
                           capture_output=True,creationflags=flags)
     require(not result.returncode,result.stderr.decode('utf8','replace'))
-    return result.stdout.decode('utf8').strip()
+    value = result.stdout.decode('utf8').strip()
+    return json.loads(value) if kind == 'recordings' else value
 
 def source_path(value):
     path=Path(value.strip().strip('"'))
@@ -219,20 +315,123 @@ def preview(req:dict):
     require(not result.returncode and len(result.stdout)>1000,'该位置没有可播放的音频')
     return Response(result.stdout,media_type='audio/wav')
 
-def launch(job,action):
-    global active,proc
-    require(active is None,'已有处理任务，请先等待完成或停止')
-    try:environment=env.worker_env(load(job/'request.json'),action)
-    except ValueError as e:raise HTTPException(400,str(e))
-    active=job
-    save(job/'status.json',dict(state='running',percent=0,action=action,msg='正在启动独立进程'))
+def enqueue(specs):
     try:
-        with (job/'worker.log').open('ab') as log:
-            child=proc=subprocess.Popen([sys.executable,'-u','-X','utf8',str(ROOT/'backend/worker.py'),str(job),action],
-                env=environment,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,creationflags=flags)
-    except Exception:
-        active=None
-        raise
+        return scheduler.submit(specs)
+    except ValueError as exc:
+        raise HTTPException(400,str(exc))
+
+if preview_version in ('060','061','062'):
+    import books
+    books.install(app, mutex, lambda: scheduler.live, enqueue, lambda: scheduler.recent)
+
+if preview_version in ('042','043','044','045','050','051','052','053','054','055','060','061','062'):
+    if preview_version in ('051','052','053','054','055','060','061','062'):
+        import training_projects
+        if preview_version in ('052','053','054','055','060','061','062'):
+            import training_review
+            import training_asr
+            training_projects.install(app, project, status, training_review.review)
+            if preview_version in ('053','054','055','060','061','062'):
+                import training_lora
+                def submit_training(spec):
+                    with mutex:
+                        require(env.transfer['state']!='running', '请等待下载完成')
+                        return dict(accepted=enqueue([spec]))
+                training_lora.install(app, submit_training)
+                if preview_version in ('055','060','061','062'):
+                    @app.post('/api/training/projects/{key}/quality')
+                    def set_quality(key:str, req:dict):
+                        return training_review.set_rules(key,req)
+
+                if preview_version in ('054','055','060','061','062'):
+                    import training_checkpoints
+                    training_checkpoints.install(app, submit_training, mutex, lambda: scheduler.live)
+
+            @app.post('/api/training/projects/{key}/clips/{clip}')
+            def edit_training_clip(key:str, clip:str, req:dict):
+                return training_review.edit(key, clip, req)
+
+            @app.post('/api/training/projects/{key}/transcribe')
+            def transcribe_training(key:str, req:dict):
+                try:
+                    compare = preview_version in ('055','060','061','062') and req.get('compare') is True
+                    spec = training_asr.prepare(key, req.get('clip'),compare=compare)
+                except ValueError as exc:
+                    raise HTTPException(400, str(exc))
+                with mutex:
+                    require(env.transfer['state']!='running', '请等待下载完成')
+                    return dict(accepted=enqueue([spec]))
+        else:
+            training_projects.install(app, project, status)
+
+    if preview_version in ('050','051','052','053','054','055','060','061','062'):
+        import training_env
+
+        @app.get('/api/training/environment')
+        def training_environment():
+            return training_env.status()
+
+        @app.post('/api/training/open')
+        def training_open(req:dict):
+            try:
+                training_env.reveal(req.get('index'))
+            except (OSError, ValueError) as exc:
+                raise HTTPException(400, str(exc))
+            return {}
+
+        @app.post('/api/training/check')
+        def training_check(req:dict):
+            with mutex:
+                require(type(req.get('trial')) is bool, '请选择检查方式')
+                require(env.transfer['state'] != 'running','请等待下载完成')
+                try:
+                    spec = training_env.prepare(tts.engine.inspect(), req['trial'])
+                except ValueError as exc:
+                    raise HTTPException(400, str(exc))
+                return dict(accepted=enqueue([spec]))
+
+    @app.get('/api/tasks')
+    def tasks():
+        return scheduler.snapshot()
+
+    @app.get('/api/tasks/history')
+    def task_history(page:int=1, search:str='', state:str='', batch:str='', groups:bool=False):
+        return scheduler.history(page,search,state,batch,groups)
+
+    @app.get('/api/tasks/resources')
+    def resources():
+        import psutil
+        memory=psutil.virtual_memory()
+        return dict(gpu=env.gpu(), available=memory.available,total=memory.total, **tts.model_policy())
+
+    @app.post('/api/tasks/preload')
+    def preload(req:dict):
+        from desktop_tasks import preload_spec
+        with mutex:
+            spec=preload_spec(req.get('model'))
+            ids=enqueue([spec])
+            return dict(accepted=ids)
+
+    @app.post('/api/tasks/policy')
+    def model_policy(req:dict):
+        with mutex:
+            return tts.set_policy(req.get('idleMinutes'), req.get('guard'))
+
+    @app.post('/api/tasks/{action}')
+    def change_tasks(action:str,req:dict):
+        try:
+            return scheduler.control(action,req.get('id'))
+        except ValueError as exc:
+            raise HTTPException(400,str(exc))
+
+
+def launch(job,action):
+    if scheduler:
+        from desktop_tasks import project_spec
+        enqueue([project_spec(job,action)])
+        return
+    child=start_worker(job,action)
     def monitor():
         global active,proc
         child.wait()
@@ -242,6 +441,32 @@ def launch(job,action):
                     save(job/'status.json',dict(state='error',msg='进程意外退出，请检查 worker.log',percent=0))
                 active=proc=None
     threading.Thread(target=monitor,daemon=True).start()
+
+
+def start_worker(job,action,attempt=None):
+    global active,proc,last_project
+    require(not tts.running(),'请先等待语音生成完成')
+    require(active is None,'已有处理任务，请先等待完成或停止')
+    config=load(job/'request.json')
+    try:environment=env.worker_env(config,action)
+    except ValueError as e:raise HTTPException(400,str(e))
+    if attempt:
+        environment['VOICE_ATTEMPT']=attempt
+        if preview_version in ('043','044','045','050','051','052','053','054','055','060','061','062'):
+            environment['VOICE_TASK_ID']=scheduler.project(job.name)['id']
+    simple_track=action=='process' and config['clean'] and config['mode']=='track'
+    if action!='export' and not (preview_version in ('044','045','050','051','052','053','054','055','060','061','062') and simple_track):
+        tts.unload()
+    active=last_project=job
+    save(job/'status.json',dict(state='running',percent=0,action=action,msg='正在启动独立进程'))
+    try:
+        with (job/'worker.log').open('ab') as log:
+            child=proc=subprocess.Popen([sys.executable,'-u','-X','utf8',str(ROOT/'backend/worker.py'),str(job),action],
+                env=environment,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,creationflags=flags)
+    except Exception:
+        active=None
+        raise
+    return child
 
 def stop():
     global active,proc
@@ -290,7 +515,9 @@ def create(cfg:dict):
         require(not cfg['japanese'] or cfg['sub'],'使用日文字幕时请选择字幕文件')
         if cfg['refs']: require(Path(cfg['refs']).is_dir(),'找不到角色参考库')
     with mutex:
-        require(active is None,'请先等待当前任务完成')
+        if not scheduler:
+            require(active is None,'请先等待当前任务完成')
+            require(not tts.running(),'请先等待语音生成完成')
         uid=cfg.pop('draft',None)
         if uid:
             job=project(uid)
@@ -300,11 +527,20 @@ def create(cfg:dict):
         launch(job,'process')
         return summary(job)
 
+def review_rows(job,rows):
+    cfg=load(job/'request.json')
+    return [dict(r,asrBlock=asr_block(r,cfg) if not r['text'] else '') for r in classify(rows)]
+
 @app.get('/api/projects/{uid}')
 def detail(uid:str):
     with mutex:
         job=project(uid)
-        return {**summary(job),'rows':classify(load(job/'rows.json',[]))}
+        rows=review_rows(job,load(job/'rows.json',[]))
+        clips={}
+        if rows:
+            from package import clip_paths
+            clips={k:str(p) for k,p in clip_paths(job).items() if p.is_file()}
+        return {**summary(job),'rows':rows,'clips':clips}
 
 @app.get('/api/projects/{uid}/audio')
 def audio(uid:str,kind:str):
@@ -333,16 +569,31 @@ def peaks(uid:str,start:float,end:float,kind:str='vox'):
                 result.append(max(abs(int(data.min())),abs(int(data.max())))/32768)
             return result
     x=np.load(job/'vox.npy',mmap_mode='r')
-    y=np.abs(x[max(0,round(start*SR)):min(len(x),round(end*SR))])
+    y=x[max(0,round(start*SR)):min(len(x),round(end*SR))]
     if not len(y): return []
     size=math.ceil(len(y)/600)
-    return np.maximum.reduceat(y,np.arange(0,len(y),size)).tolist()
+    # Keep the memory-mapped track as a view, reducing one waveform bar at a time.
+    return [float(np.abs(y[i:i+size]).max()) for i in range(0,len(y),size)]
+
+@app.post('/api/projects/{uid}/rename')
+def rename_project(uid:str,data:dict):
+    name=data.get('name')
+    require(isinstance(name,str) and name.strip(),'项目名称不能为空')
+    name=name.strip()
+    require(not re.search(r'[\x00-\x1f]',name),'项目名称不能包含换行或控制字符')
+    with mutex:
+        path=project(uid)/'request.json'
+        cfg=load(path)
+        require(len(name)<=max(90,len(cfg['name'])),'项目名称过长')
+        cfg['name']=name
+        save(path,cfg)
+    return dict(name=name)
 
 @app.post('/api/projects/{uid}/save')
 def edit(uid:str,data:dict):
     with mutex:
         job=project(uid)
-        require(job!=active,'请等待当前任务完成')
+        require(job!=active and not (scheduler and scheduler.project(uid)),'请等待当前任务完成')
         rows=load(job/'rows.json')
         r=next((a for a in rows if a['id']==data['id']),None)
         require(r is not None,'未找到片段')
@@ -371,17 +622,49 @@ def edit(uid:str,data:dict):
         save(job/'rows.json',rows)
         with (job/'edits.jsonl').open('a',encoding='utf-8') as fp:
             print(json.dumps(dict(time=time.time(),before=before,after=r),ensure_ascii=False),file=fp)
-        return dict(rows=rows,id=r['id'])
+        return dict(rows=review_rows(job,rows),id=r['id'])
+
+@app.post('/api/projects/{uid}/clips/{clip_id}/{operation}')
+def clip_action(uid:str,clip_id:int,operation:str):
+    from package import export_clip,clip_paths
+    with mutex:
+        job=project(uid)
+        require(job!=active and not (scheduler and scheduler.project(uid)),'请等待当前任务完成')
+        row=next((r for r in classify(load(job/'rows.json',[])) if r['id']==clip_id),None)
+        require(row is not None,'找不到该片段')
+        try:
+            if operation=='voice':
+                require(not row.get('overlap') and row['group']!='不导出','请选择可导出的单人片段')
+                return tts.create_voice(dict(name=row.get('role') or '片段 '+str(clip_id)),
+                                        (job/'vox.wav',row['start'],row['end']-row['start']))
+            if operation=='export':
+                path=export_clip(job,load(job/'request.json'),row)
+            elif operation=='reveal':
+                path=clip_paths(job).get(str(clip_id))
+                require(path and path.is_file(),'找不到已导出的文件，请重新导出本句')
+                subprocess.Popen(['explorer.exe','/select,',str(path)],creationflags=flags)
+            else:raise HTTPException(404)
+            return dict(path=str(path),name=path.name)
+        except (ValueError,OSError) as exc:raise HTTPException(400,str(exc))
 
 @app.post('/api/projects/{uid}/{action}')
 def command(uid:str,action:str):
     with mutex:
         job=project(uid)
         if action=='stop':
-            require(job==active,'任务已结束')
-            stop()
-        elif action in ('match','export'):
+            if scheduler:
+                item=scheduler.project(uid)
+                require(item,'任务已结束')
+                scheduler.control('cancel',item['id'])
+            else:
+                require(job==active,'任务已结束')
+                stop()
+        elif action in ('match','export','fill'):
             require((job/'rows.json').exists(),'尚未生成片段')
+            if action=='fill':
+                cfg=load(job/'request.json')
+                require((job/'x.npy').is_file(),'缺少分析音轨，请重新提取')
+                require(any(not r['text'] and not asr_block(r,cfg) for r in load(job/'rows.json')),'当前没有可补转写的片段')
             launch(job,action)
         elif action=='log':
             os.startfile(job/'worker.log')
@@ -398,6 +681,14 @@ if __name__=='__main__':
     lock=(DATA/'app.lock').open('a+b')
     try: msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
     except OSError: sys.exit('当前数据目录已有实例运行')
+    if preview_version in ('042','043','044','045','050','051','052','053','054','055','060','061','062'):
+        from desktop_tasks import DesktopExecutor, TaskQueue
+        if preview_version in ('044','045','050','051','052','053','054','055','060','061','062'):
+            policy=env.prefs()
+            minutes=policy.get('modelIdleMinutes',10)
+            tts.set_policy(minutes if type(minutes) is int and minutes in tts.IDLE_CHOICES else 10,
+                           policy.get('modelMemoryGuard') is not False, persist=False)
+        scheduler=TaskQueue(DATA/'tasks.sqlite3',mutex,DesktopExecutor(sys.modules[__name__]))
     sock=socket.socket()
     sock.bind(('127.0.0.1',0))
     sock.listen(128)
@@ -409,9 +700,14 @@ if __name__=='__main__':
             handle=ctypes.c_void_p(msvcrt.get_osfhandle(sys.stdin.fileno()))
             while ctypes.windll.kernel32.PeekNamedPipe(handle,None,0,None,None,None):
                 time.sleep(.35)
+            if scheduler:scheduler.shutdown()
+            tts.shutdown()
             stop()
             server.should_exit=True
         threading.Thread(target=watch,daemon=True).start()
     print(f'http://127.0.0.1:{sock.getsockname()[1]}/#{token}',flush=True)
     try: server.run(sockets=[sock])
-    finally: stop()
+    finally:
+        if scheduler:scheduler.shutdown()
+        tts.shutdown()
+        stop()

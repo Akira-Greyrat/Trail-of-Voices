@@ -82,7 +82,6 @@ header .plain{padding-right:6px}
 .locations>.pathline:nth-child(2){border:0;margin-top:0}
 .footnote{margin:20px 0 0}
 #progressBox{margin-bottom:16px;color:#3a5366;overflow-wrap:anywhere}
-#progressBox progress{accent-color:var(--accent)}
 #statusbar{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;background:#faf9f8;padding:0 16px;border-top:1px solid #dbdada;color:#626976;font-size:12px;gap:16px}
 #statusbar>div{display:flex;gap:9px;align-items:center;color:#222;white-space:nowrap}
 #statusbar i{display:block;width:8px;height:8px;border-radius:50%;background:#46b88d}
@@ -132,7 +131,7 @@ dialog li{margin-bottom:10px}
 .modes label:has(:checked){background:#ebf8f3;border-color:#399782;box-shadow:0 0 0 1px #399782}
 .player{background:#173d38;border-radius:8px}
 .transport button:hover,.transport button.on{background:#a2ebcf;color:#103c32}
-.transport span{color:#cef9e8}
+.transport #clock{color:#cef9e8}
 .row{display:block}
 .row.active{background:#e4f6ef;border-color:#7cc7b4}
 @container (max-width:860px){
@@ -185,3 +184,33 @@ main.extract input,main.extract select{scroll-margin-bottom:68px}
 .night .modelPick small.missing{color:#f4c486}
 .transport{flex-wrap:wrap}
 @container (max-width:620px){.modelPick{grid-template-columns:auto 1fr;gap:7px 12px}.modelPick small{grid-column:1/-1}}
+main header.projectHeading{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px}
+.projectHeading h1{overflow:visible}
+#projectTitle{
+ display:block;width:100%;font:inherit;letter-spacing:inherit;color:inherit;
+ padding:0;border:0;border-radius:3px;background:transparent;text-overflow:ellipsis;cursor:text
+}
+#projectTitle:hover{background:var(--soft)}
+#projectTitle:focus{
+ background:var(--surface);text-overflow:clip;caret-color:var(--rx-ink);
+ outline:1px solid var(--rx-ink);outline-offset:3px;box-shadow:0 0 0 3px var(--surface)
+}
+.projectHeading .actions{flex-wrap:nowrap;gap:8px}
+.projectHeading button .ico,.clipHead .ico{width:16px;height:16px}
+.stats{flex-wrap:wrap;row-gap:8px}
+.stats .actions{gap:7px;margin-left:auto}
+.stats #fill,#editor #clipExport{color:var(--brand);background:var(--highlight);border-color:transparent}
+.stats #fill:hover,#editor #clipExport:hover{border-color:var(--brand)}
+.night .stats #fill,.night #editor #clipExport{color:var(--ink)}
+#editor .clipHead{margin-bottom:4px;flex-wrap:wrap;gap:6px}
+.clipHead>div{display:flex;align-items:center;gap:6px}
+.clipHead button{padding:5px 9px;gap:5px}
+#editor .clipInfo{display:block;margin:0 0 10px;font-size:12px}
+#editor .asrHint{color:var(--muted);margin:3px 0 9px}
+@container(max-width:620px){
+ main header.projectHeading{grid-template-columns:minmax(0,1fr);gap:8px}
+ .projectHeading .actions{justify-content:flex-start}
+ .stats .actions{margin-left:0}
+ .player .transport{gap:6px}
+}
+@container(max-width:430px){.clipHead button .ico{display:none}}

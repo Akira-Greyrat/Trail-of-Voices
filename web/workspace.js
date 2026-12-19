@@ -1,5 +1,12 @@
 'use strict'
 const drawings={
+ tone:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM8 9v1m8-1v1m-8 4q4 5 8 0',
+ pause:'M7 5v14M17 5v14',
+ speak:'M3 10v4m4-8v12m4-15v18m4-12v6m3-8 5 5-5 5Z',
+ library:'M3 4h4v16H3zM10 4h3v16h-3zM16 5l3-1 4 15-3 1Z',
+ mic:'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0M12 18v4m-3 0h6',
+ scan:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
+ copy:'M9 3h10q2 0 2 2v11M5 7h9q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V9q0-2 2-2Z',
  panel:'M4 3.5h16q2 0 2 2v13q0 2-2 2H4q-2 0-2-2v-13q0-2 2-2ZM15.5 4v16',
  menu:'M3 5.5h18M3 12h11M3 18.5h18',min:'M4 12h16',max:'M4 4h16v16H4Z',close:'M5 5l14 14M19 5 5 19',
  home:'M3 10.5Q3 9 4 8.2L10.5 3q1.5-1.2 3 0L20 8.2q1 .8 1 2.3V19q0 2-2 2H5q-2 0-2-2ZM9 14v2m3-5v7m3-5v3',
@@ -19,7 +26,7 @@ const win=window.__TAURI__?.window.getCurrentWindow()
 if(win){
  $('min').onclick=()=>win.minimize()
  $('max').onclick=()=>win.toggleMaximize()
- $('quit').onclick=()=>{if(clean()&&(!projects.some(p=>p.status.state==='running')||confirm('关闭会停止当前任务，确定退出？')))win.close()}
+ $('quit').onclick=async()=>{await renamePending;await flushVoice();if(clean()&&(!generating&&!projects.some(p=>p.status.state==='running')||confirm('关闭会停止当前任务并清空等待队列，确定退出？')))win.close()}
  $('drag').onmousedown=e=>{if(e.button===0){if(e.detail===2)win.toggleMaximize();else win.startDragging()}}
 }else document.body.classList.add('browser')
 function collapse(compact){
@@ -32,13 +39,18 @@ $('hamburger').onclick=()=>{
  const value=!document.body.classList.contains('compact')
  collapse(value);api('setup',{action:'collapse',value})
 }
-const panels={home:false,extract:true,sys:false}
+const panels={home:false,extract:true,sys:false,generate:true,library:false}
 function syncTree(){
  const visible=panels[moduleId],button=$('toggleTree')
  $('tree').inert=!visible
  $('tree').setAttribute('aria-hidden',String(!visible))
  $('surface').classList.toggle('split',visible)
- button.title=visible?'收起右侧项目栏':'展开右侧项目栏'
+ const takes=moduleId==='generate'
+ $('tree').firstElementChild.hidden=takes
+ $('takes').hidden=!takes
+ button.hidden=moduleId==='library'
+ button.setAttribute('aria-controls',takes?'takes':'tree')
+ button.title=(visible?'收起':'展开')+(takes?'生成历史':'右侧项目栏')
  button.setAttribute('aria-label',button.title)
  button.setAttribute('aria-expanded',String(visible))
  requestAnimationFrame(draw)
@@ -47,17 +59,18 @@ $('surface').addEventListener('transitionend',e=>{if(e.propertyName==='grid-temp
 $('toggleTree').onclick=()=>{
  const value=panels[moduleId]=!panels[moduleId]
  syncTree()
- if(value&&!projects.length)sidebar()
+ if(value&&moduleId!=='generate'&&!projects.length)sidebar()
  api('setup',{action:'panel',module:moduleId,value})
 }
 function modulePage(id){
  moduleId=id
  for(const b of $('rail').querySelectorAll('button'))b.classList.toggle('chosen',b.id===id)
  syncTree()
- if(id!=='extract'&&panels[id])sidebar()
+ if(!['generate','extract'].includes(id)&&panels[id])sidebar()
  main.className=id==='sys'?'settings':id
+ if(system)statusBar()
 }
-$('home').onclick=()=>{if(clean())dashboard('home')}
+$('home').onclick=()=>{if(clean()){if(moduleId==='extract')setupTab='extract';if(['generate','library'].includes(moduleId))setupTab='tts';dashboard('home')}}
 $('sys').onclick=()=>{if(clean())dashboard('sys')}
 $('extract').onclick=()=>{if(moduleId!=='extract')form()}
 $('new').onclick=()=>{if(clean())form()}
@@ -66,6 +79,15 @@ async function sidebar(){
  const stamp=++workspaceRequest,list=await api('projects')
  if(stamp!==workspaceRequest)return
  projects=list;tree()
+}
+function updateProjectName(uid,name){
+ const item=projects.find(j=>j.uid===uid)
+ if(!item)return
+ item.cfg.name=name
+ const label=$('history').querySelector('.project[data-id="'+uid+'"] b')
+ const matches=name.toLowerCase().includes($('filter').value.trim().toLowerCase())
+ if(!!label!==matches)tree()
+ else if(label)label.textContent=name
 }
 function tree(){
  const q=$('filter').value.trim().toLowerCase(),sel=current?.uid||draft
@@ -160,6 +182,7 @@ function renderDashboard(){
  statusBar()
  applyAppearance(v.general)
  if(moduleId==='sys'){renderSettings(v);return}
+ if(setupTab==='tts'){renderTtsSetup();return}
  const missing=[v.engine,v.general.separator,...(v.general.mode==='roles'&&v.general.asr?['asr']:[])].filter(k=>!v.paths[k]),total=missing.reduce((n,k)=>n+v.sizes[k],0)
  const ready=!!v.paths[v.engine]&&!!v.paths[v.general.separator]&&v.media
  const offline='<button id="import">'+icon('folder')+'从本地导入</button>'
@@ -175,7 +198,7 @@ function renderDashboard(){
  row('语音检测与声纹',bundled?'Silero VAD、ERes2Net 和 CAM++ 已就绪。':'请从完整软件包恢复 models 目录。',bundled?'ok':'warn',folderButton('models'))+choosePath+'</section>'
  const components='<section class="box"><div class="sectionhead"><b>计算环境与模型</b></div><p class="category">计算环境 · 选择一项</p>'+asset('cu128')+asset('cpu')+'<p class="category">人声分离 · 选择一个默认模型</p>'+separators.map(asset).join('')+'<p class="category">可选 · 日语转写</p>'+asset('asr')+'<p class="footnote">仅在点击下载并确认后联网。导入或下载的权重和安装包会校验 SHA-256。</p></section>'
  const welcome=!ready?'<div class="firstSteps"><b>首次使用</b><span>1　选择计算环境</span>'+icon('next')+'<span>2　指定目录，下载或导入模型</span>'+icon('next')+'<span>3　进入分离提取</span></div>':''
- main.innerHTML=header+welcome+banner+'<div id="progressBox" hidden></div><div class="columns">'+check+components+'</div>'
+ main.innerHTML=header+environmentTabs()+welcome+banner+'<div id="progressBox" hidden></div><div class="columns">'+check+components+'</div>'
  for(const b of main.querySelectorAll('[data-location]'))b.onclick=()=>api('locations/'+b.dataset.location,{})
  $('guide').onclick=intro
  if($('recheck'))$('recheck').onclick=()=>dashboard('home')
@@ -214,21 +237,44 @@ async function setup(action,value,items){
  if(action==='cancel'){toast('正在取消');return}
  system=snapshot;renderDashboard()
 }
+let transferPoint=null,downloadScope=''
+$('downloadState').onclick=()=>{
+ if(!clean())return
+ setupTab=downloadScope==='tts'?'tts':'extract'
+ dashboard('home')
+}
 function updateTransfer(t){
  clearTimeout(transferTimer)
- const box=$('progressBox')
- if(!box||t.state==='idle')return
- box.hidden=false
- box.innerHTML='<div class="line"><span>'+esc(t.msg)+'</span>'+(t.state==='running'?'<button id="cancelTransfer">取消</button>':'')+'</div>'
- if(t.state==='running'){
- const id=page
- $('cancelTransfer').onclick=()=>setup('cancel')
- box.insertAdjacentHTML('beforeend','<progress '+(t.total?'value="'+t.done+'" max="'+t.total+'"':'')+'></progress>'+(t.done?'<small>'+size(t.done)+' / '+size(t.total)+'</small>':''))
- transferTimer=setTimeout(async()=>{
- const x=await api('transfer')
- if(page!==id)return
- if(x.state==='running')updateTransfer(x);else dashboard(moduleId)
- },650)
+ const box=$('progressBox'),running=t.state==='running'
+ $('downloadState').hidden=!running
+ if(!running){
+   transferPoint=null
+   if(box&&t.state!=='idle'&&(t.scope==='tts')===(moduleId==='home'&&setupTab==='tts')){
+     box.hidden=false;box.textContent=t.msg
+   }
+   return
  }
+ downloadScope=t.scope
+ const value=t.total?100*t.done/t.total:null
+ $('downloadState').firstElementChild.textContent=t.total?'下载中':'正在配置'
+ $('downloadState').title=t.msg
+ VoiceUI.progress($('titleProgress'),value,t.msg)
+ const now=Date.now()
+ const speed=transferPoint&&transferPoint.msg===t.msg&&t.done>transferPoint.done?(t.done-transferPoint.done)*1000/Math.max(1,now-transferPoint.time):0
+ transferPoint={time:now,msg:t.msg,done:t.done}
+ if(box){
+   box.hidden=false
+   if(!$('transferBar')){
+     box.innerHTML='<div class="line"><span id="transferMsg"></span><button id="cancelTransfer">暂停</button></div><voice-control id="transferBar"></voice-control><small id="transferSize"></small>'
+     $('cancelTransfer').onclick=()=>setup('cancel')
+   }
+   $('transferMsg').textContent=t.msg
+   VoiceUI.progress($('transferBar'),value,t.msg)
+   $('transferSize').textContent=t.done?size(t.done)+(t.total?' / '+size(t.total):'')+(speed?' · '+size(speed)+'/s'+(t.total?' · 预计剩余 '+Math.ceil((t.total-t.done)/speed)+' 秒':''):''):''
+ }
+ transferTimer=setTimeout(async()=>{
+   const x=await api('transfer')
+   if(x.state!=='running'&&['home','sys'].includes(moduleId))dashboard(moduleId)
+   else{updateTransfer(x);if(x.state!=='running')toast(x.msg)}
+ },850)
 }
-dashboard('home',true)

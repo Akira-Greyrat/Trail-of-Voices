@@ -1,0 +1,29 @@
+{
+  "name": "trail-of-voices-desktop",
+  "version": "0.6.2-preview.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "check": "tsc --noEmit",
+    "test": "node tests/entrypoints.cjs && node tests/preview.cjs && node tests/queue.cjs && node tests/training.cjs"
+  },
+  "dependencies": {
+    "@radix-ui/react-select": "^2.2.0",
+    "@radix-ui/react-popover": "^1.1.0",
+    "@radix-ui/react-switch": "^1.2.0",
+    "@radix-ui/react-progress": "^1.1.0",
+    "@tanstack/react-query": "^5.85.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "zustand": "^5.0.8"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "vite": "^7.2.0",
+    "typescript": "^5.9.0",
+    "prettier": "^3.6.0",
+    "playwright-core": "^1.55.0"
+  }
+}

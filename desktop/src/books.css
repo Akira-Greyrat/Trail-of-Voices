@@ -1,0 +1,830 @@
+.bookStudio .currentCue {
+  display: flex;
+  width: 100%;
+  gap: 12px;
+  align-items: center;
+  color: var(--rx-ink);
+  margin-top: 5px;
+}
+.currentCue span {
+  text-align: left;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  flex: 1;
+}
+.bookStudio .newCast {
+  margin-bottom: 12px;
+}
+.bookTree nav {
+  overflow: auto;
+  flex: 1;
+  padding: 0 10px;
+}
+.bookTree > small,
+.bookTree nav > small {
+  display: block;
+  padding: 14px;
+}
+.bookTree summary {
+  cursor: pointer;
+  padding: 12px 6px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.bookTree summary svg {
+  margin: 0 6px;
+  vertical-align: middle;
+  color: var(--rx-ink);
+}
+.bookTree nav button {
+  color: var(--ink);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  border: 0;
+  box-shadow: none;
+  background: none;
+  padding: 9px 10px 9px 28px;
+}
+.bookTree nav span,
+.bookStudio .takeRow span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bookTree nav button:hover,
+.bookStudio .lineEditor {
+  background: var(--soft);
+}
+.bookTree nav button[aria-current='true'],
+.bookStudio .roleTabs [aria-pressed='true'],
+.bookStudio .expanded {
+  color: var(--rx-ink);
+  background: var(--highlight);
+}
+.bookTree small,
+.bookStudio small,
+.bookLabels {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  flex: none;
+}
+.books .line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.books .actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.books .box {
+  margin-bottom: 14px;
+  padding: 14px 17px;
+}
+.books h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.books .firstBook {
+  margin: 7vh auto;
+  max-width: 650px;
+  text-align: center;
+  padding: 38px 25px;
+}
+.firstBook .bookMark {
+  background: var(--highlight);
+  color: var(--rx-ink);
+  padding: 12px;
+  display: inline-flex;
+  border-radius: 14px;
+  margin-bottom: 14px;
+}
+.firstBook .bookMark svg {
+  height: 32px;
+  width: 32px;
+}
+.firstBook .actions {
+  max-width: 440px;
+  margin: 23px auto 0;
+}
+.firstBook p {
+  margin: 10px 0;
+}
+.books .actions > input:not([hidden]),
+.bookStudio .takeRow span {
+  flex: 1;
+  min-width: 110px;
+}
+.books .bookTitle {
+  display: grid;
+  grid-template-columns: 21px minmax(100px, 32%) 18px 1fr;
+  gap: 4px;
+  align-items: center;
+}
+.books .bookTitle input {
+  font-size: 16px;
+  font-weight: 600;
+  min-width: 0;
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+  padding: 5px;
+  height: 35px;
+}
+.bookTitle svg,
+.bookStudio .lineState.ok {
+  color: var(--rx-ink);
+}
+.books .bookTitle input:hover {
+  border-color: var(--border);
+}
+.books .chapterHead {
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.books .chapterHead h1 {
+  font-size: 19px;
+}
+.chapterHead .bookTitle {
+  flex: 1;
+  min-width: 235px;
+  grid-template-columns: 18px minmax(0, max-content) 14px minmax(0, 1fr);
+}
+.books .chapterHead .bookTitle input:first-of-type {
+  field-sizing: content;
+  width: auto;
+  min-width: 4em;
+  max-width: min(22cqw, 280px);
+}
+.books .chapterHead .bookTitle input {
+  padding: 3px 5px;
+  font-size: 15px;
+}
+.books .bookOverview {
+  margin: 0 0 12px;
+}
+.bookStudio .bookActions {
+  gap: 6px;
+}
+.scriptHeading {
+  margin-bottom: 10px;
+}
+@container (max-width:810px) {
+  .books .chapterHead h1,
+  .bookCount small {
+    display: none;
+  }
+  .books .chapterHead .actions button,
+  .books .bookActions button,
+  .scriptHeading .actions button {
+    font-size: 12px;
+    padding: 5px 7px;
+    gap: 4px;
+  }
+  .bookStudio .leadGap .numberRow {
+    font-size: 12px;
+  }
+}
+@container (max-width:625px) {
+  .chapterHead .bookTitle {
+    flex-basis: 100%;
+  }
+  .books .chapterHead .actions {
+    margin-left: auto;
+  }
+  .books .scriptHeading .actions {
+    gap: 5px;
+  }
+}
+.bookCount {
+  display: flex;
+  gap: 9px;
+  align-items: baseline;
+}
+.bookCount b {
+  color: var(--rx-ink);
+  font-variant-numeric: tabular-nums;
+}
+.books .bookStudio input,
+.bookStudio .rxTrigger,
+.bookStudio .sentence textarea {
+  padding: 6px 8px;
+  min-width: 0;
+  min-height: 33px;
+  font-size: 13px;
+}
+.books .bookStudio .bookTitle input {
+  font-size: 16px;
+  font-weight: 600;
+}
+.lineEditor .numberRow input {
+  width: 128px;
+}
+.bookImport p {
+  font-size: 13px;
+  margin: 12px 0;
+}
+.bookImport textarea {
+  resize: vertical;
+  line-height: 1.7;
+  margin-bottom: 9px;
+}
+.bookImport .primary {
+  margin-left: auto;
+}
+.bookPages {
+  justify-content: center;
+  padding-top: 12px;
+}
+
+.readingDesk {
+  display: flex;
+  gap: 20px;
+  min-height: 100%;
+  position: relative;
+}
+.manuscript {
+  flex: 1;
+  min-width: 0;
+  container-type: inline-size;
+}
+.readingDesk .bookTree {
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  width: clamp(185px, 17cqw, 248px);
+  max-height: calc(100vh - 125px);
+  display: flex;
+  flex-direction: column;
+  padding-right: 10px;
+  border-right: 1px solid var(--line);
+  min-height: calc(100vh - 137px);
+}
+.readingDesk .bookTree .treehead {
+  padding: 2px 5px 12px;
+}
+.bookTree .treehead b {
+  margin-right: auto;
+}
+.bookTree .treehead .plain {
+  padding: 5px;
+}
+.bookTree nav {
+  padding: 0 5px 0 0;
+}
+.bookTree nav button {
+  padding-left: 20px;
+  font-size: 13px;
+  min-width: 0;
+}
+.readingDesk.closed .bookTree {
+  display: none;
+}
+@container (max-width:950px) {
+  .readingDesk.auto .bookTree {
+    display: none;
+  }
+  .readingDesk.opened .bookTree {
+    width: 225px;
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 5;
+    border: 1px solid var(--line);
+    padding: 12px;
+    background: var(--surface);
+    border-radius: 10px;
+    box-shadow: 0 8px 30px #0002;
+  }
+}
+.castStrip,
+.castNames,
+.castEdit,
+.scriptTools,
+.lineTarget,
+.moveLine,
+.gapEditor .actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.castStrip {
+  flex-wrap: wrap;
+  padding: 4px 8px;
+  margin-bottom: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 9px;
+}
+.castNames {
+  flex: 1;
+  overflow: auto;
+  min-width: 80px;
+  padding: 3px;
+}
+.castStrip > .plain,
+.castEdit .plain {
+  font-size: 13px;
+  padding: 5px 8px;
+}
+.castStrip small {
+  color: #b27216;
+}
+.castEdit {
+  width: 100%;
+  padding: 8px;
+  border-top: 1px solid var(--line);
+}
+.castEdit b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 30%;
+}
+.castEdit .choice,
+.castEdit input {
+  flex: 1;
+  min-width: 0;
+}
+.castEdit button.plain {
+  white-space: nowrap;
+}
+.bookStudio .speakerChip,
+.scriptMenu button {
+  box-shadow: none;
+  border: 0;
+  color: var(--ink);
+  font-weight: 500;
+}
+.bookStudio .speakerChip {
+  display: block;
+  padding: 4px 9px;
+  border-radius: 14px;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  background: color-mix(in srgb, var(--role) 9%, var(--surface));
+  min-width: 0;
+}
+.castNames .speakerChip {
+  flex: none;
+  max-width: 150px;
+}
+.speakerChip i,
+.scriptMenu i {
+  display: inline-block;
+  background: var(--role);
+  border-radius: 50%;
+  width: 8px;
+  height: 8px;
+  flex: none;
+}
+.speakerChip i {
+  margin-right: 6px;
+  vertical-align: 1px;
+}
+.bookStudio .speakerChip:is(:hover, [aria-pressed='true'], [aria-expanded='true']) {
+  box-shadow: inset 0 0 0 1px var(--role);
+}
+.bookStudio .box.script {
+  padding: 14px 16px 20px;
+}
+.scriptTools {
+  padding: 8px 0;
+  flex-wrap: wrap;
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  border-block: 1px solid var(--line);
+  z-index: 2;
+  margin-bottom: 8px;
+}
+.scriptTools .gapButton,
+.scriptTools .plain,
+.scriptHeading .actions button {
+  font-size: 13px;
+  gap: 4px;
+  padding: 5px 9px;
+}
+.scriptTools .detailsButton {
+  margin-left: auto;
+}
+.scriptTools .plain[aria-pressed='true'] {
+  background: var(--highlight);
+  color: var(--rx-ink);
+}
+.scriptTools .leadButton {
+  color: var(--muted);
+}
+.scriptRow {
+  display: grid;
+  grid-template-columns: 77px minmax(72px, 12%) minmax(0, 1fr) 46px 30px;
+  gap: 8px;
+  align-items: start;
+  padding: 6px 5px;
+  border-radius: 6px;
+  margin: 1px 0;
+}
+.scriptRow.targeted {
+  background: color-mix(in srgb, var(--highlight) 58%, var(--surface));
+}
+.scriptRow:not(.targeted):hover {
+  background: var(--soft);
+}
+.scriptRow .plain {
+  min-height: 28px;
+  gap: 4px;
+  padding: 3px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.scriptRow .speakerChip {
+  margin-top: 2px;
+  min-height: 26px;
+}
+.scriptRow .timePlay,
+.scriptRow .rowGap {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.scriptRow .timePlay .ico {
+  width: 12px;
+  fill: currentColor;
+}
+.scriptRow .timePlay:enabled,
+.scriptRow .lineState.ok {
+  color: var(--rx-ink);
+}
+.scriptRow .lineState.warn {
+  color: #c4791f;
+}
+.scriptRow.targeted .lineState,
+.scriptRow .rowGap:hover {
+  color: var(--rx-ink);
+  background: var(--highlight);
+}
+.scriptText {
+  position: relative;
+  min-width: 0;
+  cursor: text;
+}
+.bookStudio .scriptText > div,
+.bookStudio .sentence .scriptText textarea {
+  display: block;
+  width: 100%;
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: normal;
+  overflow-wrap: anywhere;
+  font:
+    15px/24px 'Segoe UI',
+    'Microsoft YaHei UI',
+    'Yu Gothic UI',
+    sans-serif;
+  padding: 3px 4px;
+  border: 0;
+  letter-spacing: normal;
+  tab-size: 4;
+  min-height: 30px;
+}
+.scriptText > div {
+  pointer-events: none;
+  color: var(--ink);
+}
+.bookStudio .sentence .scriptText textarea {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  resize: none;
+  overflow: hidden;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  caret-color: var(--brand);
+  color: transparent;
+}
+.scriptText textarea::selection {
+  color: transparent;
+  background: color-mix(in srgb, var(--brand) 26%, transparent);
+}
+.scriptText mark {
+  color: var(--rx-ink);
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  border-radius: 3px;
+}
+.scriptText mark.tone {
+  color: #ae5085;
+}
+.scriptText mark.pause {
+  color: #ae731c;
+}
+.night .scriptText mark.tone {
+  color: #f1a6c2;
+}
+.night .scriptText mark.pause {
+  color: #eabc79;
+}
+.scriptMenu,
+.gapEditor {
+  color: var(--ink);
+  border: 1px solid var(--border);
+  padding: 6px;
+  z-index: 130;
+  background: var(--surface);
+  border-radius: 10px;
+  box-shadow: 0 7px 28px #0002;
+  width: 220px;
+  max-height: min(580px, var(--radix-popover-content-available-height));
+  overflow: auto;
+}
+.scriptMenu button {
+  width: 100%;
+  min-height: 30px;
+  justify-content: flex-start;
+  background: transparent;
+  font-size: 13px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 6px 10px;
+  gap: 8px;
+}
+.scriptMenu button:is(:hover, :focus-visible, [aria-pressed='true']) {
+  background: var(--highlight);
+  color: var(--rx-ink);
+}
+.scriptMenu small,
+.gapEditor small,
+.bookParams small,
+.sideHint {
+  color: var(--muted);
+  font-size: 12px;
+}
+.scriptMenu small {
+  display: block;
+  border-top: 1px solid var(--line);
+  padding: 7px 10px 4px;
+  margin-top: 4px;
+}
+.scriptMenu small:first-child {
+  border: 0;
+  margin-top: 0;
+}
+.moveLine {
+  gap: 2px;
+}
+.moveLine button {
+  width: auto;
+  flex: auto;
+}
+.moveLine .removeLine {
+  color: #c65252;
+}
+.gapEditor {
+  padding: 14px;
+  display: grid;
+  gap: 10px;
+  width: 256px;
+}
+.gapEditor input {
+  margin-top: 6px;
+}
+.gapEditor .actions button {
+  flex: 1;
+  font-size: 13px;
+  padding: 5px;
+}
+.lineTarget {
+  padding: 10px 14px;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  background: var(--ground);
+  border-bottom: 1px solid var(--line);
+  z-index: 1;
+}
+.lineTarget b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.bookParams .customFields,
+.lineVersions,
+.sideHint,
+.bookParams > small {
+  display: block;
+  margin: 10px 16px;
+}
+.bookParams .customFields {
+  display: flex;
+}
+.lineVersions summary {
+  cursor: pointer;
+  color: var(--rx-ink);
+  font-weight: 500;
+  font-size: 13px;
+}
+.lineVersions > div {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+}
+.lineVersions small {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.lineVersions button {
+  font-size: 12px;
+  padding: 5px;
+}
+#tree .bookParams .speechPanel > .choice {
+  margin-bottom: 10px;
+}
+@container (max-width:700px) {
+  .bookStudio .box.script {
+    padding: 10px;
+  }
+  .scriptRow {
+    grid-template-columns: 68px 68px minmax(0, 1fr) 38px 26px;
+    gap: 4px;
+  }
+  .scriptRow .plain {
+    font-size: 11px;
+  }
+  .scriptTools #tagBar button,
+  .scriptTools .plain,
+  .scriptTools .gapButton {
+    font-size: 12px;
+    padding: 5px;
+    gap: 3px;
+  }
+  .scriptTools #tagBar {
+    gap: 4px;
+  }
+  .scriptTools {
+    gap: 3px;
+  }
+  .bookStudio .scriptText > div,
+  .bookStudio .sentence .scriptText textarea {
+    font-size: 14px;
+  }
+}
+@container (max-width:470px) {
+  .scriptRow {
+    grid-template-columns: 72px 1fr 46px 28px;
+  }
+  .scriptText {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .books .actions {
+    flex-wrap: wrap;
+  }
+}
+
+.chapterTools {
+  margin-bottom: 10px;
+}
+.chapterTools .bookOverview {
+  margin: 0;
+}
+.chapterTools .castStrip {
+  margin: 0;
+}
+@container (min-width:810px) {
+  .chapterTools {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .chapterTools .castStrip {
+    flex: 1;
+    min-width: 0;
+  }
+  .chapterTools .bookActions {
+    min-height: 43px;
+    gap: 10px;
+  }
+  .bookActions .actions {
+    gap: 6px;
+  }
+  .bookActions .actions button {
+    padding: 6px 8px;
+    font-size: 13px;
+  }
+  .bookCount small {
+    display: none;
+  }
+}
+@container (max-width:809px) {
+  .chapterTools {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 6px;
+  }
+  .books .bookActions .actions {
+    gap: 3px;
+  }
+  .bookActions .actions button {
+    padding: 5px 6px;
+  }
+}
+@container (max-width:625px) {
+  .chapterHead .bookTitle {
+    flex: 1;
+    min-width: 150px;
+  }
+  .books .chapterHead button[aria-label='切换书籍目录'] span {
+    display: none;
+  }
+  .bookActions .actions button .ico {
+    display: none;
+  }
+}
+.readingDesk:has(.bookTree) .treehead {
+  min-height: 0;
+  height: auto;
+}
+.readingDesk:not(.closed) .bookTree > .treehead {
+  margin-bottom: 6px;
+}
+@container (min-width:951px) {
+  .readingDesk:not(.closed) .chapterHead button[aria-label='切换书籍目录'] {
+    display: none;
+  }
+}
+
+.bookStudio .sentence .scriptText.composing textarea {
+  color: var(--ink);
+}
+.scriptText.composing > div {
+  visibility: hidden;
+}
+.bookSearch {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--surface);
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  margin: 4px 4px 8px;
+  color: var(--muted);
+}
+.bookSearch:focus-within {
+  border-color: var(--brand);
+}
+.books .bookSearch input {
+  margin: 0;
+  border: 0;
+  min-width: 0;
+  font-size: 13px;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  height: 22px;
+  padding: 0;
+}
+.bookSearch .ico {
+  width: 14px;
+  flex: none;
+}
+.bookTree .treehead {
+  border: none;
+  padding-bottom: 4px;
+}
+.bookTree .treehead::after {
+  display: none;
+}
+.scriptRow:focus-within {
+  scroll-margin-top: 70px;
+}
+.bookStudio .scriptText textarea {
+  scroll-margin-top: 72px;
+}
+.scriptMenu {
+  overscroll-behavior: contain;
+}
+.scriptRow .plain.lineState.warn {
+  color: #b67917;
+}
+@media (forced-colors: active) {
+  .bookStudio .sentence .scriptText textarea {
+    color: CanvasText;
+    background: Canvas;
+  }
+  .scriptText > div {
+    visibility: hidden;
+  }
+}

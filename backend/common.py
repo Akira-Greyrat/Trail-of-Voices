@@ -32,6 +32,20 @@ def wav(path, pcm):
         fp.setparams((1,2,SR,0,'NONE',''))
         fp.writeframes(pcm.astype('<i2').tobytes())
 
+def asr_block(r,cfg):
+    """Empty string means the segment is eligible for Japanese ASR."""
+    if cfg.get('japanese'):return '项目使用日文字幕'
+    if not cfg.get('asr'):return '项目未启用转写'
+    if r.get('edited'):return '保留人工修订'
+    if r.get('stale'):return '切点已改，请重新分析'
+    if r['decision']=='skip':return '已标记为不导出'
+    if r['overlap']:return '多人重叠'
+    if round(r['end']-r['start'],3)>=29.7:return '片段过长，请拆句'
+    minimum=cfg.get('speech',.35)
+    if r['speech']<minimum:return f'有效语音不足 {minimum:g} 秒'
+    if max(r['edges'])>-25:return '切点音量过高，请调整边界'
+    return ''
+
 def reasons(r):
     bad = []
     if r['overlap']: bad.append('多人重叠')

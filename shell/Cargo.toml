@@ -1,13 +1,20 @@
 [package]
 name = "voicestudio"
-version = "0.2.0"
+version = "0.6.2-preview.1"
 edition = "2021"
 build = "build.rs"
+
+[features]
+default = ["preview"]
+preview = ["dep:rodio", "dep:hound", "dep:serde_json"]
 
 [build-dependencies]
 tauri-build = "=2.6.3"
 
 [dependencies]
+hound = { version = "=3.5.1", optional = true }
+serde_json = { version = "1", optional = true }
+rodio = { version = "=0.20.1", default-features = false, optional = true }
 tauri = { version = "=2.11.5", features = [] }
 
 [profile.release]

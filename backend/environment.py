@@ -49,14 +49,20 @@ def engine(tag):
     for folder in (Path(cfg.get(tag,base()/tag)),base()/tag,ROOT/'runtime/engines'/tag):
         if (folder/'torch/__init__.py').is_file() and (folder/'torchaudio/__init__.py').is_file() and (folder/'torch/lib/torch_cpu.dll').is_file():
             return folder
-def gpu():
+def gpu_stats():
     if shutil.which('nvidia-smi'):
         try:
             r=subprocess.run(['nvidia-smi','--query-gpu=name,memory.free,memory.total','--format=csv,noheader,nounits'],
                              capture_output=True,timeout=5,creationflags=subprocess.CREATE_NO_WINDOW)
             name,free,total=r.stdout.decode().splitlines()[0].split(',')
-            return f'{name} · 可用显存 {int(free)/1024:.1f} / {int(total)/1024:.1f} GB'
+            return dict(name=name, free=int(free), total=int(total))
         except Exception: pass
+    return None
+
+def gpu():
+    stats=gpu_stats()
+    if stats:
+        return f"{stats['name']} · 可用显存 {stats['free']/1024:.1f} / {stats['total']/1024:.1f} GB"
     return ''
 def selected():
     return prefs().get('engine') or ('cu128' if gpu() else 'cpu')
@@ -101,7 +107,7 @@ def info():
     return dict(gpu=gpu_info,engine=tag,folder=str(folder),free=free,root=str(cfg.get('projects',DATA/'projects')),sizes=SIZE,paths=locations,
                 python=sys.executable,media=all(shutil.which(tool) for tool in ('ffmpeg','ffprobe')),
                 bundled={k:valid(MODELS/k,v) for k,v in BUNDLED.items()},
-                collapsed=cfg.get('collapsed',True),panels=cfg.get('panels',{}),
+                collapsed=cfg.get('collapsed',True),panels=cfg.get('panels',{}),sidebarWidth=cfg.get('sidebarWidth',340),
                 locations={key:str(p) for key,p in paths.items()},transfer=transfer)
 def report(**kw):
     global transfer

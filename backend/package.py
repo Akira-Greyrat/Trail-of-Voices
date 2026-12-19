@@ -3,7 +3,7 @@ from datetime import datetime
 from collections import defaultdict
 import numpy as np
 from scipy.signal import butter,sosfiltfilt
-from common import SR,ROOT,Path,wav,safe
+from common import SR,ROOT,Path,wav,safe,save,load
 
 def render(x):
     x=sosfiltfilt(butter(2,55,'highpass',fs=SR,output='sos'),x.astype(float))
@@ -15,6 +15,59 @@ def render(x):
     if not len(active) or max(abs(x))<1e-5: return None
     gain=min(.8/np.max(abs(x)),10**(-22/20)/np.sqrt((active**2).mean()),6.31)
     return np.round(np.pad(x*gain,(2646,3528))*32767).astype('<i2')
+
+def clip_key(r,cfg):
+    return f"{r['id']:04d}_{round((r['start']+cfg['start'])*100):07d}"
+
+def clip_role(r):
+    return '多人重叠' if r['overlap'] else r['role'] or '未标角色'
+
+def write_clip(path,audio):
+    wav(path,audio)
+    with wave.open(str(path)) as fp:
+        if fp.getparams()[:4]!=(1,2,SR,len(audio)) or np.abs(audio).max()>=32767:
+            raise ValueError('音频格式或峰值异常 '+path.name)
+
+def export_clip(job,cfg,r):
+    if r['group']=='不导出':raise ValueError('请先将该句改为待复核或训练候选并保存')
+    source=np.load(job/'vox.npy',mmap_mode='r')
+    audio=render(source[round(r['start']*SR):round(r['end']*SR)])
+    if audio is None:raise ValueError('该片段为静音，请检查切点')
+    folder=job/'导出'/'单句'
+    folder.mkdir(parents=True,exist_ok=True)
+    tag=datetime.now().strftime('%Y%m%d_%H%M%S_%f')
+    name=f"{clip_key(r,cfg)}_{safe(clip_role(r))}_{tag}.wav"
+    path=folder/name
+    tmp=path.with_suffix('.part')
+    try:
+        write_clip(tmp,audio)
+        tmp.rename(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+    files=load(job/'singles.json',{})
+    files[str(r['id'])]=name
+    save(job/'singles.json',files)
+    return path
+
+def clip_paths(job):
+    # Resolve paths from the application's own export records, never from the client.
+    files={}
+    batch=(load(job/'export.json') or {}).get('folder')
+    if batch:
+        folder=Path(batch).resolve()
+        try:
+            with (folder/'全部片段.csv').open(encoding='utf-8-sig',newline='') as fp:
+                for rec in csv.DictReader(fp):
+                    p=(folder/rec['路径']).resolve()
+                    if p.is_relative_to(folder) and p.suffix.lower()=='.wav':
+                        files[str(int(rec['编号'].split('_')[0]))]=p
+        except (OSError,ValueError,KeyError,TypeError,csv.Error):
+            pass
+    folder=job/'导出'/'单句'
+    for key,name in load(job/'singles.json',{}).items():
+        if Path(name).name==name and name.endswith('.wav') and (folder/name).is_file():
+            files[key]=folder/name
+    return files
 
 def export(job,cfg,rows,progress):
     folder=Path(cfg.get('out') or job/'导出')
@@ -32,21 +85,18 @@ def export(job,cfg,rows,progress):
     training=[]
     for i,r in enumerate(sorted(rows,key=lambda r:(r['group']!='训练候选',r['start']))):
         progress(5+90*i/len(rows),f'渲染与校验 {i+1} / {len(rows)}')
-        key=f"{r['id']:04d}_{round((r['start']+cfg['start'])*100):07d}"
+        key=clip_key(r,cfg)
         if r['group']=='不导出': skipped.append(key+' 已排除'); continue
         audio=render(source[round(r['start']*SR):round(r['end']*SR)])
         if audio is None: skipped.append(key+' 静音'); continue
         digest=hashlib.sha256(audio.tobytes()).hexdigest()
         if digest in seen: skipped.append(key+' 重复'); continue
         seen.add(digest)
-        role='多人重叠' if r['overlap'] else r['role'] or '未标角色'
+        role=clip_role(r)
         rel=Path(r['group'])/safe(role)/(key+'.wav')
         path=tmp/rel
         path.parent.mkdir(exist_ok=True,parents=True)
-        wav(path,audio)
-        with wave.open(str(path)) as fp:
-            if fp.getparams()[:4]!=(1,2,SR,len(audio)) or np.abs(audio).max()>=32767:
-                raise ValueError('音频格式或峰值异常 '+key)
+        write_clip(path,audio)
         train=r['group']=='训练候选'
         if train:
             training.append(dict(audio=rel.as_posix(),speaker=role,language='ja',text=r['text']))

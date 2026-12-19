@@ -1,0 +1,135 @@
+"""Real v5 training in the configured offline 3.12 worker, isolated from the API."""
+import gc
+import hashlib
+import json
+import math
+from pathlib import Path
+import sys
+import wave
+
+
+def checksum(path):
+    with path.open('rb') as f:
+        return hashlib.file_digest(f, 'sha256').hexdigest()
+
+
+def encode(rows, spec, work, emit):
+    import torch
+    from irodori_tts.codec import DACVAECodec
+    codec = None
+    entries = []
+    with torch.inference_mode():
+        for i, row in enumerate(rows):
+            if (work/'stop').exists():
+                return False
+            emit(percent=36+int(14*i/len(rows)), msg=f'编码训练录音 · {i+1} / {len(rows)}')
+            dest = work/f'latent_{i}.pt'
+            marker = dest.with_suffix('.json')
+            info = json.loads(marker.read_text('utf8')) if marker.exists() else {}
+            if not dest.is_file() or info.get('sha') != checksum(dest):
+                if codec is None:
+                    codec = DACVAECodec.load(repo_id=spec['codec'], device='cuda', dtype=torch.float32)
+                with wave.open(row['path']) as fp:
+                    if fp.getparams()[:3] != (1, 2, 44100):
+                        raise ValueError('录音格式已变化，请重新导入')
+                    digest = hashlib.sha256()
+                    while chunk := fp.readframes(44100):
+                        digest.update(chunk)
+                    if digest.hexdigest()!=row['id']:
+                        raise ValueError('训练录音内容已变化，请重新导入')
+                    start = round(row['start']*44100)
+                    fp.setpos(start)
+                    data = bytearray(fp.readframes(round(row['end']*44100)-start))
+                signal = torch.frombuffer(data, dtype=torch.int16).float().unsqueeze(0)/32768
+                latent = codec.encode_waveform(signal, sample_rate=44100)[0].cpu().contiguous()
+                if not torch.isfinite(latent).all() or len(latent)<25:
+                    raise ValueError(f'第 {i+1} 条录音过短或编码异常')
+                torch.save(latent, dest)
+                info = dict(frames=len(latent), sha=checksum(dest))
+                temp = marker.with_suffix('.tmp')
+                temp.write_text(json.dumps(info), 'utf8')
+                temp.replace(marker)
+            entries.append(dict(text=row['text'], speaker_id='role', latent_path=dest.name,
+                                num_frames=info['frames']))
+    del codec
+    gc.collect()
+    torch.cuda.empty_cache()
+    (work/'manifest.jsonl').write_text(''.join(json.dumps(e)+'\n' for e in entries),'utf8')
+    return True
+
+
+def fit(spec, work, recipe, precision, emit, validate_adapter):
+    import torch
+    import train
+    import yaml
+    cfg = spec['params']
+    total = cfg['steps']
+    if not encode(spec['clips'], spec, work, emit) or (work/'stop').exists():
+        emit(stopped=True, msg='已暂停编码')
+        return
+    recipe['train'].update(
+        batch_size=1, gradient_accumulation_steps=cfg['accumulation'], num_workers=0,
+        gradient_checkpointing=True, dataloader_cuda_prefetch=False, length_bucket_enabled=False,
+        precision=precision, max_steps=total, warmup_steps=min(100, total//10), stable_steps=0,
+        lr_scheduler='cosine', learning_rate=cfg['rate'], seed=cfg['seed'],
+        log_every=10, save_every=cfg['interval'] if cfg['interval']<total else 0,
+        checkpoint_best_n=1, valid_ratio=0.0, valid_every=0, wandb_enabled=False,
+        progress=False, lora_enabled=True, lora_r=cfg['rank'], lora_alpha=2*cfg['rank'],
+        lora_target_modules='diffusion_attn')
+    config = work/'train.yaml'
+    config.write_text(yaml.safe_dump(recipe, allow_unicode=True), 'utf8')
+    out = work/'checkpoints'
+    sys.argv = [train.__file__, '--config', str(config), '--manifest', str(work/'manifest.jsonl'),
+                '--output-dir', str(out), '--init-checkpoint', spec['model'], '--device', 'cuda',
+                '--stop-file', str(work/'stop')]
+    resume = spec.get('resume', 0)
+    if resume:
+        sys.argv += ['--resume', str(out/f'checkpoint_{resume:07d}')]
+    emit(percent=50, msg='加载标准模型与 LoRA 参数', step=resume)
+    metrics = {}
+    stopped = False
+
+    def event(name, data):
+        nonlocal stopped
+        step = data.get('step',0)
+        if name=='running' and step!=resume:
+            raise ValueError('实际恢复步数与检查点不符')
+        if name=='progress':
+            if not math.isfinite(data['loss']):
+                raise ValueError('损失值异常，建议降低学习率')
+            metrics.update(step=step, loss=round(data['loss'],6), lr=data['lr'])
+            emit(percent=50+48*step/total, msg=f'LoRA 训练 · {step} / {total} 步', **metrics)
+        if name=='saving':
+            emit(msg=f'正在保存第 {step} 步检查点')
+        if name=='saved' and step<total:
+            path = Path(data['checkpoint'])
+            if path.resolve()!=(out/f'checkpoint_{step:07d}').resolve():
+                raise ValueError('训练器返回的检查点路径异常')
+            files = ['adapter_model.safetensors','adapter_config.json','trainer_state.pt']
+            hashes = {f:checksum(path/f) for f in files}
+            manifest = work/'hashes.json'
+            saved = json.loads(manifest.read_text('utf8')) if manifest.exists() else {}
+            saved[path.name] = hashes['adapter_model.safetensors']
+            temp = manifest.with_suffix('.tmp')
+            temp.write_text(json.dumps(saved), 'utf8')
+            temp.replace(manifest)
+            marker = work/'resume.tmp'
+            marker.write_text(json.dumps(dict(step=step, files=hashes)), 'utf8')
+            marker.replace(work/'resume.json')
+            emit(savedStep=step, msg=f'已保存第 {step} 步')
+        if name=='stopped':
+            stopped = True
+
+    train.main(event_callback=event)
+    if stopped:
+        emit(stopped=True, msg='已保存训练断点')
+        return
+    if metrics.get('step')!=total:
+        raise ValueError('训练未达到目标步数')
+    adapter = out/'checkpoint_final'/'adapter_model.safetensors'
+    emit(percent=99, msg='验证训练结果与权重')
+    validate_adapter(adapter)
+    meta = dict(name=spec['name'], base=dict(id='v5-small'))
+    (adapter.parent/'voice.json').write_text(json.dumps(meta,ensure_ascii=False),'utf8')
+    emit(percent=100, passed=True, msg='训练完成，可加入音色库', **metrics,
+         peak=torch.cuda.max_memory_allocated(), sha=checksum(adapter))

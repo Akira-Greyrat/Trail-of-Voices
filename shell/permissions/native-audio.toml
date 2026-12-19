@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-clip-playback"
+description = "Play application WAV tracks on the desktop preview's audio device."
+commands.allow = ["track_open", "track_overview", "clip_control"]
