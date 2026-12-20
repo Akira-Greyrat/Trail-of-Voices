@@ -1,4 +1,4 @@
-"""Real v5 training in the configured offline 3.12 worker, isolated from the API."""
+"""LoRA training in the selected offline worker, isolated from the API."""
 import gc
 import hashlib
 import json
@@ -10,7 +10,10 @@ import wave
 
 def checksum(path):
     with path.open('rb') as f:
-        return hashlib.file_digest(f, 'sha256').hexdigest()
+        digest = hashlib.sha256()
+        for block in iter(lambda: f.read(2**20), b''):
+            digest.update(block)
+        return digest.hexdigest()
 
 
 def encode(rows, spec, work, emit):
@@ -97,7 +100,9 @@ def fit(spec, work, recipe, precision, emit, validate_adapter):
         if name=='progress':
             if not math.isfinite(data['loss']):
                 raise ValueError('损失值异常，建议降低学习率')
-            metrics.update(step=step, loss=round(data['loss'],6), lr=data['lr'])
+            metrics.update(step=step, loss=round(data['loss'],6))
+            if 'lr' in data:
+                metrics['lr'] = data['lr']
             emit(percent=50+48*step/total, msg=f'LoRA 训练 · {step} / {total} 步', **metrics)
         if name=='saving':
             emit(msg=f'正在保存第 {step} 步检查点')
@@ -120,7 +125,23 @@ def fit(spec, work, recipe, precision, emit, validate_adapter):
         if name=='stopped':
             stopped = True
 
-    train.main(event_callback=event)
+    if spec['version']=='v4.1':
+        # Desktop V4 reports progress but never emits "saved". Only index fully
+        # written checkpoints, including the last one on a stop request.
+        save_checkpoint = train.save_checkpoint
+        def save_and_notify(path, *args, **kwargs):
+            save_checkpoint(path, *args, **kwargs)
+            path = Path(path)
+            suffix = path.name.removeprefix('checkpoint_')
+            if suffix.isdigit() and path.parent == out:
+                event('saved', dict(step=int(suffix), checkpoint=path))
+        train.save_checkpoint = save_and_notify
+        try:
+            train.main(event_callback=event)
+        finally:
+            train.save_checkpoint = save_checkpoint
+    else:
+        train.main(event_callback=event)
     if stopped:
         emit(stopped=True, msg='已保存训练断点')
         return
@@ -129,7 +150,7 @@ def fit(spec, work, recipe, precision, emit, validate_adapter):
     adapter = out/'checkpoint_final'/'adapter_model.safetensors'
     emit(percent=99, msg='验证训练结果与权重')
     validate_adapter(adapter)
-    meta = dict(name=spec['name'], base=dict(id='v5-small'))
+    meta = dict(name=spec['name'], base=dict(id=spec['version']+'-small'))
     (adapter.parent/'voice.json').write_text(json.dumps(meta,ensure_ascii=False),'utf8')
     emit(percent=100, passed=True, msg='训练完成，可加入音色库', **metrics,
          peak=torch.cuda.max_memory_allocated(), sha=checksum(adapter))

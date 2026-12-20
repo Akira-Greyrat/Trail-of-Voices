@@ -1,0 +1,109 @@
+.dictionaryHome {
+  container-type: inline-size;
+}
+.dictionaryHome > .box + .box {
+  margin-top: 16px;
+}
+.dictionaryHome > small {
+  display: block;
+  margin-top: 12px;
+}
+.dictionaryHome .banner {
+  display: block;
+  padding: 16px 18px;
+}
+.dictionaryHome .banner > .checkrow {
+  margin: 0;
+}
+.dictionaryMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  font-variant-numeric: tabular-nums;
+}
+.dictionaryMeta > span + span {
+  white-space: nowrap;
+}
+.dictionaryMeta > span + span::before {
+  content: '·';
+  margin-right: 12px;
+}
+@container (max-width: 780px) {
+  .dictionaryHome .banner .checkrow {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  #main .dictionaryHome .banner .assetActions {
+    grid-column: 2;
+    max-width: 100%;
+    justify-content: flex-start;
+  }
+  .dictionaryMeta > span:first-child {
+    flex-basis: 100%;
+  }
+  .dictionaryMeta > span:nth-child(2)::before {
+    content: none;
+  }
+}
+.dictionaryHome .banner > p,
+.dictionaryProgress {
+  margin: 12px 0 0;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.dictionaryHome p[role='alert'] {
+  color: var(--danger);
+}
+.dictionarySearch,
+.dictionaryProgress > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.dictionarySearch {
+  max-width: 560px;
+  margin: 12px 0;
+}
+.dictionarySearch input {
+  flex: 1;
+  min-width: 0;
+}
+.dictionaryResults {
+  user-select: text;
+  overflow-wrap: anywhere;
+  max-height: min(34vh, 340px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin-top: 8px;
+}
+.dictionaryResults > div {
+  padding: 8px 4px;
+}
+.dictionaryResults > div + div {
+  border-top: 1px solid var(--line);
+}
+.dictionaryResults span {
+  color: var(--rx-ink);
+  margin-left: 10px;
+}
+.dictionaryResults p {
+  margin: 4px 0 0;
+  line-height: 1.6;
+  font-size: 14px;
+  color: var(--ink);
+}
+.appMenu .readSelection {
+  width: min(300px, 80vw);
+  max-width: none;
+  border-bottom: 1px solid var(--line);
+}
+.appMenu .readSelection small {
+  padding: 4px 0;
+}
+.appMenu .readSelection:has(.dictionaryResults) > b {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 13px;
+}

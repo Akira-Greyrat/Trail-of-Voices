@@ -1,77 +1,146 @@
-# 声の軌跡 · Trail of Voices
+<p align="center">
+  <img src="docs/images/cover.png" width="100%" alt="声の軌跡 · Trail of Voices">
+</p>
 
-[0.6.2 预览版的启动方式与架构说明](desktop/README.md) · 新界面使用独立入口和 `data-preview` 数据目录，原版入口继续可用。
+<p align="center">
+  <strong>简体中文</strong>　·　<a href="README.en.md">English</a>　·　<a href="README.ja.md">日本語</a>
+</p>
 
-Windows x64 本地 AI 语音工作站。支持人声分离、语音生成、音色管理、角色 LoRA 训练和多角色有声书制作。
+<h1 align="center">声の軌跡 · 本地 AI 语音工作站</h1>
 
-## 分离提取
+<p align="center">把日语剧本做成多角色有声书。为角色选音色，逐句试听和重录，导出整章音频与同步字幕。</p>
 
-导入音频或视频，提取对白，按字幕或语音活动切句，结合角色参考音频校对并导出训练素材。
+<p align="center">
+  <code>Windows x64</code>　<code>v0.6.7 preview</code>　<a href="LICENSE">AGPL-3.0</a>
+</p>
 
-| 分离模型 | 项目输出 |
+<p align="center">
+  <a href="#start">快速开始</a>　·　<a href="#script">试做一章</a>　·　<a href="#tour">界面导览</a>　·　<a href="#build">源码构建</a>
+</p>
+
+![《海の向こうの駅》的章节剧本，逐句分配角色，右侧调整当前句的表演提示和采样参数](docs/images/chapter.png)
+
+**哪句没读好，就重录哪句。** 点击句首的时间试听，在「录音版本」里比较不同演绎，也可以直接导入自己的录音。选好版本后，整章试听、WAV 和 SRT 都使用同一套台词顺序与静音间隔。
+
+<a id="start"></a>
+## 快速开始
+
+[下载 Windows x64 安装版或便携版](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/tag/v0.6.7-preview.1)。安装版按当前用户安装，从开始菜单启动。卸载保留项目与下载资源。
+
+**已有便携包**　将完整文件夹解压到可写目录，双击 `声の軌跡 0.6.7 预览.exe`。请保留旁边的运行时和资源目录。若从 GitHub 获取的是源码，请先按[构建步骤](#build)准备环境。
+
+根据第一件想做的事配置资源。首页会检查已有文件，模型按需安装。
+
+| 想做什么 | 从哪里开始 | 需要准备 |
+| --- | --- | --- |
+| 阅读剧本或导入现成录音 | 有声书 → 阅读 | 本地书稿。逐句导入录音即可听读，无需配置生成模型 |
+| 从音视频提取对白 | 首页 → 分离提取 | CPU 或 NVIDIA CUDA 12.8 计算环境，任选一个分离模型 |
+| 生成日语语音 | 首页 → 生成与训练 | NVIDIA CUDA、可信的 Irodori TTS Desktop 运行目录、PyTorch、日语编解码器和一个可用底模 |
+| 训练角色 LoRA | 训练 → 训练环境 | 标准版 V5 Small 或 V4.1 Small，已校对的单角色录音和台词 |
+
+> 已安装 Irodori TTS Desktop 时，先选择原安装目录。应用会检查同级安装和已关联的目录，生成页只列出就绪的模型。便携包不含 Irodori、PyTorch 或生成权重。训练版本在训练页单独选择。
+
+<a id="script"></a>
+## 试做一章《海の向こうの駅》
+
+1. 打开「有声书」，创建书籍。在「导入剧本」中粘贴下面的片段，或用「选择 TXT」载入[完整示例剧本](docs/examples/station.txt)，点击「追加到本章」。
+2. 给澪和蓮分配音色。右键角色可设定默认生成参数，单句修改只影响这一句。暂时没有音色时可以先选「基础音色」。
+3. 点击「补齐配音」，或在单句的「录音版本」里导入音频。每句都有可用录音后，点击「整章试听」或「导出 WAV + SRT」。
+
+```text
+@pause 0.4
+[旁白] 雨が上がると、海の向こうに小さな駅が現れた。
+[pause 0.6]
+[澪] ねえ、あの灯り、昨日も見えた？
+[蓮] ううん。あそこはずっと海だったよ。
+```
+
+`@pause 0.4` 设定默认句间静音。独占一行的 `[pause 0.6]` 把前一句后的静音改成 0.6 秒。要让角色听起来犹豫，可以用「停顿」表演标记。要控制字幕时间轴上的精确留白，请用「间隔」。
+
+如果已有小说原文，可将[剧本整理提示词](AI提示词.md)和原文交给自己选择的 AI，再把结果粘贴回编辑器。也可以从头手写剧本。
+
+<a id="tour"></a>
+## 界面导览
+
+### 先听一句，再决定整章的声音
+
+在「生成」中试读同一句台词，调整表演提示、引导强度、采样步数和种子。生成历史可按台词或音色搜索，回填会一并恢复原台词和参数。开启「逐行生成」后，可从标题栏查看或取消任务。
+
+![生成页中的试读台词、输出波形、历史记录和参数设置](docs/images/generation.png)
+
+| 底模 | 表演控制 | 使用 LoRA |
+| --- | --- | --- |
+| V5 Small | 参考音频或文字描述音色，支持行内语气、声音和停顿 | 使用匹配的标准版 |
+| V4.1 Small / V4 Large | 参考音频，语气等指示写入整句表演提示 | 匹配各自底模，标准版和低显存版均可 |
+
+音色库支持参考录音、分离后的片段和 LoRA 文件夹或 ZIP 包。可按标签和分组整理，试听多段参考音频，或单独备份音色。连续生成会复用已加载的底模。
+
+### 让「小鳥遊澪」读作「たかなしみお」
+
+在「发音词典」里分别添加 `小鳥遊 → たかなし` 和 `澪 → みお`。本书词条优先，同一范围优先匹配长词。用同一个种子对比试读，保存前可查看受影响的台词。书稿和字幕保留原字，已选录音也会保留。
+
+![日语发音词典中的本书词条与假名试读预览](docs/images/dictionary.png)
+
+### 从制作者切换到听众
+
+进入「阅读」，先选书，再选章。点击一句话从那里播放，按空格暂停或继续。每本书单独记忆进度，手动翻页和听读同步。点击空白处可选横排或竖排、分页或连续滚动，调整字体、间距、四边留白和配色，也可独立开关章节名和播放状态。只要有一句有效配音，就能在阅读设置顶部点击「播放」，未配音的句子会自动跳过。
+
+| 逐句高亮与点句跳播 | 点击空白处唤出阅读设置 |
 | --- | --- |
-| HTDemucs | 人声 |
-| HTDemucs FT | 使用微调后的人声权重提取人声 |
-| Bandit v2 | 对白、音乐和音效，可切换试听 |
+| [![沉浸阅读](docs/images/reading.png)](docs/images/reading.png) | [![竖排与暖纸配色预览](docs/images/preferences.png)](docs/images/preferences.png) |
 
-支持 CPU 和 NVIDIA CUDA 12.8。首页可手动选择资源目录、下载模型或导入已有权重。模型计算和音频处理在本地进行。角色声纹比对用于辅助归类，同时说话的片段仍需人工复核。
+### 从一段录音准备训练素材
 
-[使用说明](使用说明.md) 包含模型选择、切句、参考库和导出步骤。
+「分离提取」可用 HTDemucs 或 HTDemucs FT 提取人声，也可用 Bandit v2 分出对白、音乐和音效。按字幕或语音活动切句后，用角色参考录音辅助归类。多人重叠的片段建议逐条复听。
 
-## 语音生成与音色库
+在「训练 → 数据分析」查看可训练时长、片段分布、重复台词和异常语速。点击柱状图可直接复听对应录音。校对后再训练，支持断点续训、检查点对比试听和保存至音色库。
 
-首次生成时按需启动一个独立 Python 工作进程，连续生成复用同一底模。空闲 10 分钟、手动释放或开始分离处理时回收。空闲释放与显存保护见 [桌面端说明](desktop/README.md#044-预加载与显存保护)。
+![训练数据分析，展示有效时长、时长分布与建议复听的问题](docs/images/training.png)
 
-首页的「生成与训练」单独管理 Irodori 环境。生成使用用户选择的 Irodori TTS Desktop 自带的 Python 与 Irodori 推理库，支持 v5 Small 和 v4.1 Small。需要 NVIDIA CUDA，推理进程在本机离线运行。下载的计算环境和模型默认存入 `resources/tts/`。应用不分发 Irodori Desktop，自带的分离功能可独立使用。
+<a id="build"></a>
+## 从源码构建
 
-0.6.2 更新「有声书」，支持分栏剧本、行内角色切换、选区试听、精确静音间隔、单句重录与版本回选、整章试听和 WAV/SRT 导出。详见 [有声书操作说明](desktop/README.md#062-有声书)。
+仓库提供源码，运行时和权重需单独准备。在 Windows x64 上安装 WebView2、Node.js 22.12+、npm、Rust MSVC 工具链、Visual Studio C++ 生成工具和 Windows SDK。以下 PowerShell 命令均在仓库根目录执行。
 
-音色库支持参考录音、分离后的单句和 LoRA 目录或 ZIP 包。v5 生成页提供语气、声音、停顿标记和声音描述。在右侧参数栏直接输入引导强度、采样步数、种子与时长。生成参数、提示词和参考文件按音色与版本自动保存。开启「逐行生成」即可按非空行批量提交，标题栏的「任务队列」支持查看进度、逐条取消或全部取消。生成历史位于输出下方，支持按台词或音色搜索、复用参数和导出 WAV。0.6.2 预览版支持训练环境检查、一步试训练和单角色训练项目管理、台词复核、非破坏性裁剪、语速错配筛查、单条转写对照与有效时长统计，可直接导入校对后的角色片段或本地录音，支持 v5 Small 角色 LoRA 训练、断点续训、损失曲线、剩余时间预估、检查点对比试听、入库和清理。详见 [使用说明](使用说明.md)。
-
-## 从源码运行
-
-仓库提供源码，不含便携运行时、模型权重和用户项目。下面的命令在仓库根目录的 PowerShell 中执行。
-
-1. 准备 Windows x64、Microsoft Edge WebView2、Rust MSVC 工具链、Visual Studio C++ 生成工具和 Windows SDK。
-2. 在 `runtime/python/` 放置独立的 Python 3.10 x64 环境，包含 `python.exe`、标准库、Tk 和 pip。将 `ffmpeg.exe` 和 `ffprobe.exe` 放到 `runtime/ffmpeg/`。如果需要支持未安装 WebView2 的电脑，请另备微软引导程序 `runtime/MicrosoftEdgeWebview2Setup.exe`。
-3. 安装 Python 依赖。清单按本机可运行环境整理，PyTorch 和 torchaudio 由应用按用户选择单独配置。使用独立环境，避免影响系统 Python。
+1. 把独立的 Python 3.10 x64 环境放在 `runtime/python/`，包含 `python.exe`、标准库、Tk 和 pip。将 `ffmpeg.exe` 与 `ffprobe.exe` 放在 `runtime/ffmpeg/`。
+2. 安装 [Python 依赖](requirements.txt)。PyTorch 和 torchaudio 由应用另行配置。
 
 ```powershell
 & .\runtime\python\python.exe -m pip install --no-deps -r requirements.txt
 ```
 
-4. 角色切句需要在 `models/` 中提供 `silero.onnx`、`eres2net.onnx`、`campplus.onnx`。文件校验值见 [backend/environment.py](backend/environment.py) 中的 `BUNDLED`。只做整轨人声提取可跳过这一步。
-5. 使用 Node.js 22.12+ 和 npm 构建新版界面，再编译桌面程序。默认启用 `preview`。
+3. 如需角色切句，在 `models/` 中放入 `silero.onnx`、`eres2net.onnx` 和 `campplus.onnx`。校验值见 [BUNDLED](backend/environment.py)。只提取整轨人声时可跳过。日语自动转写另需 Whisper small。
+4. 构建前端和默认启用的 Tauri 预览版。
 
 ```powershell
 npm.cmd --prefix desktop ci
 npm.cmd --prefix desktop run build
 cargo build --manifest-path shell/Cargo.toml --release --locked
-Copy-Item -LiteralPath .\shell\target\release\voicestudio.exe -Destination '声の軌跡 0.6.2 预览.exe'
-& '.\声の軌跡 0.6.2 预览.exe'
+Copy-Item -LiteralPath .\shell\target\release\voicestudio.exe -Destination '声の軌跡 0.6.7 预览.exe'
+& '.\声の軌跡 0.6.7 预览.exe'
 ```
 
-6. 在首页选择计算环境和一个分离模型。按需下载或从本地导入。使用日语自动转写时另需 Whisper small。
+<details>
+<summary>代码结构、兼容界面与测试</summary>
 
-## 兼容界面控件
-
-便携版已包含 React 和 Radix Primitives 的本地构建产物。运行时无需安装 Node.js 或联网加载控件。修改 `ui/controls.jsx` 后，在仓库根目录用 Node.js 和 npm 重新构建。
+- [shell](shell/) 负责 Tauri 2 窗口、原生音频播放与本地服务生命周期。
+- [desktop](desktop/) 是 React 与 TypeScript 界面，含桌面回归测试。
+- [backend](backend/) 包含 FastAPI 服务、任务队列、Python 推理进程和导出逻辑。
+- [web](web/) 提供兼容界面和共享主题。若修改了 `ui/controls.jsx`，运行以下命令更新 `web/controls.js` 与[第三方许可清单](web/controls.NOTICE.txt)。
 
 ```powershell
-npm --prefix ui ci
-npm --prefix ui run build
+npm.cmd --prefix ui ci
+npm.cmd --prefix ui run build
 ```
 
-构建会更新 `web/controls.js` 和 [第三方许可清单](web/controls.NOTICE.txt)。样式在 `web/controls.css` 中维护。
+便携包如需在缺少 WebView2 的电脑上引导安装，请准备 `runtime/MicrosoftEdgeWebview2Setup.exe`。更多构建和验证步骤见[桌面端说明](desktop/README.md)。
 
-## 代码结构
+</details>
 
-- `shell/` 是 Tauri 2 与 Rust 桌面窗口，负责启动和关闭本地服务。
-- `desktop/` 是默认的 React 与 TypeScript 界面，包含有声书编辑器和桌面回归测试。
-- `web/` 包含兼容界面和新版共用的主题样式。
-- `backend/` 包含 FastAPI 服务、资源管理、独立推理进程和导出逻辑。
-- `vendor/bandit_v2/` 是适配的 Bandit v2 推理代码，附带上游许可与修改说明。
+## 数据与许可
 
-## 许可
+推理、音频处理和导出在本机进行。预览版默认把项目和设置保存在 `data-preview/`，稳定版使用 `data/`。升级前请退出正在运行的版本并备份项目。使用外部 AI 整理剧本时，请自行确认可分享的内容。
 
-项目许可见 [LICENSE](LICENSE)。Bandit v2 的第三方代码与模型许可见 [NOTICE](vendor/bandit_v2/NOTICE) 和 [Apache 2.0 许可](vendor/bandit_v2/LICENSE)。各模型权重单独获取，按各自许可使用。
+[使用说明](使用说明.md) · [桌面端说明](desktop/README.md) · [报告问题](https://github.com/Akira-Greyrat/Trail-of-Voices/issues)
+
+项目采用 [GNU AGPL v3](LICENSE)。Bandit v2 适配代码见 [NOTICE](vendor/bandit_v2/NOTICE) 和 [Apache 2.0 许可](vendor/bandit_v2/LICENSE)。各模型权重遵循各自条款。请只使用获得授权的录音、音色和文本。

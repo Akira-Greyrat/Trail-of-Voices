@@ -5,7 +5,7 @@ const fs = require('node:fs'),
 const { chromium } = require('playwright-core')
 const root = path.resolve(__dirname, '../..')
 fs.mkdirSync(path.join(root, 'work'), { recursive: true })
-const data = fs.mkdtempSync(path.join(root, 'work', 'v062-'))
+const data = fs.mkdtempSync(path.join(root, 'work', 'v067-'))
 console.log(data)
 const sample = path.join(data, 'test.wav')
 if (process.env.VOICE_TEST_WAV) fs.copyFileSync(process.env.VOICE_TEST_WAV, sample)
@@ -37,7 +37,7 @@ const server = spawn(
       PYTHONPATH: path.join(root, 'vendor'),
       PYTHONUTF8: '1',
       VOICE_STUDIO_DATA: data,
-      VOICE_STUDIO_PREVIEW: '062',
+      VOICE_STUDIO_PREVIEW: '067',
     },
     windowsHide: true,
   },
@@ -86,7 +86,7 @@ server.stdout.once('data', async (dataUrl) => {
     await p.waitForSelector('#home')
     await shot('Home')
     await button('生成与训练')
-    await p.waitForSelector('#main .ttsSetup, #main .columns .pref')
+    await p.waitForSelector('#main .ttsSource')
     await shot('TtsHome')
     await p.locator('.setupTabs button').first().click()
     await click('hamburger')
@@ -400,8 +400,7 @@ server.stdout.once('data', async (dataUrl) => {
       console.log('PASS history playback, pause, switching, refill, open and selection')
     }
     await click('sys')
-    await p.getByLabel('外观', { exact: true }).first().click()
-    await p.getByRole('option', { name: '深色' }).click()
+    await p.getByRole('button', { name: '深色', exact: true }).click()
     await p.waitForSelector('html.night', { state: 'attached' })
     await shot('Dark')
     assert.deepEqual(errors, [])

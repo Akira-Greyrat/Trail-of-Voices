@@ -38,10 +38,12 @@ export function PaceNote({ clip }: { clip: Recording }) {
 }
 
 export function TrainingQuality({
+  rulesOnly,
   project,
   store,
   busy,
 }: {
+  rulesOnly?: boolean
   project: Dataset
   store: (record: Dataset) => Promise<void>
   busy: boolean
@@ -62,7 +64,7 @@ export function TrainingQuality({
   return (
     <details className="qualityStats">
       <summary>
-        <b>素材质检</b>
+        <b>{rulesOnly ? '语速筛查规则' : '素材质检'}</b>
         <span>
           {count} 条可比{groups.length === 1 ? ' · 中位数 ' + compact(groups[0].median) + ' 字/秒' : ''}
         </span>
@@ -70,22 +72,24 @@ export function TrainingQuality({
           {enough ? '疑似错配 ' + pending + ' 条' : '同组满 ' + minimum + ' 条后筛查'}
           {reviewed ? ' · 已核对 ' + reviewed + ' 条' : ''}
         </span>
-        <span className="qualityMore">分布与规则</span>
+        {!rulesOnly && <span className="qualityMore">分布与规则</span>}
       </summary>
       <div className="qualityBody">
-        <div className="qualityBins">
-          <b>选区时长分布</b>
-          {spans.map((n, i) => (
-            <div key={i}>
-              <span>{bins[i]}</span>
-              <i>
-                <span style={{ width: (100 * n) / max + '%' }} />
-              </i>
-              <strong>{n} 条</strong>
-            </div>
-          ))}
-          <small>不含已排除、静音或损坏的录音</small>
-        </div>
+        {!rulesOnly && (
+          <div className="qualityBins">
+            <b>选区时长分布</b>
+            {spans.map((n, i) => (
+              <div key={i}>
+                <span>{bins[i]}</span>
+                <i>
+                  <span style={{ width: (100 * n) / max + '%' }} />
+                </i>
+                <strong>{n} 条</strong>
+              </div>
+            ))}
+            <small>不含已排除、静音或损坏的录音</small>
+          </div>
+        )}
         <div className="qualityRules">
           <b>语速筛查</b>
           <p>

@@ -6,6 +6,22 @@ import time
 import traceback
 
 
+def load_runtime(factory, key, model):
+    # v5 Small's standard loader moves FP32 weights to the GPU, then casts to BF16.
+    # Cast in the transfer to avoid a second allocation. Keep INT8 and LoRA swaps untouched.
+    import irodori_tts.inference_runtime as module
+    original = getattr(module, 'move_module', None)
+    if model != 'v5' or original is None:
+        return factory.from_key(key)
+    def transfer(net, *, device, dtype):
+        return net.to(device=device, dtype=dtype)
+    try:
+        module.move_module = transfer
+        return factory.from_key(key)
+    finally:
+        module.move_module = original
+
+
 def main():
     # Match infer.py's module resolution without installing into the external runtime.
     sys.path.insert(0, os.getcwd())
@@ -21,9 +37,9 @@ def main():
             start = time.perf_counter()
             if runtime is None:
                 from irodori_tts.inference_runtime import InferenceRuntime, RuntimeKey, SamplingRequest, save_wav
-                runtime = InferenceRuntime.from_key(RuntimeKey(
-                    checkpoint=job['checkpoint'], codec_repo=job['codec'],
-                    model_device='cuda', codec_device='cuda', model_precision='bf16'))
+                key = RuntimeKey(checkpoint=job['checkpoint'], codec_repo=job['codec'],
+                                 model_device='cuda', codec_device='cuda', model_precision='bf16')
+                runtime = load_runtime(InferenceRuntime, key, job.get('model'))
             if job.get('preload'):
                 send('done', elapsed=round(time.perf_counter()-start, 3))
                 continue

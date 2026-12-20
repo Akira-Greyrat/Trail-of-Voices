@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { create } from 'zustand'
 import { LoRATraining } from './LoRATraining'
+import { TrainingAnalysis } from './TrainingAnalysis'
 import { TrainingReview } from './TrainingReview'
 import { clock } from '../components/AudioPlayer'
 import { Button, Choice, ErrorView, Icon } from '../components/ui'
@@ -37,6 +38,9 @@ export type Recording = {
   excluded?: boolean
   fault: string
   problems: string[]
+  language?: string
+  floorDb: number | null
+  silence: number | null
   rms: number | null
   clipping: number | null
   id: string
@@ -49,6 +53,7 @@ export type Recording = {
   end?: number
 }
 export type Dataset = Pick<Summary, 'id' | 'name' | 'role'> & {
+  updated: number
   clips: Recording[]
   quality: {
     count: number
@@ -95,7 +100,9 @@ async function select(selected: string, origin = '', role = '') {
   if (!(await clean())) return
   workspace.setState({ dirty: false })
   useTraining.setState({ selected, draft: draft(origin, role), result: undefined })
-  go('training', { trainingTab: 'projects' })
+  go('training', {
+    trainingTab: selected && workspace.getState().trainingTab === 'analysis' ? 'analysis' : 'projects',
+  })
   document.getElementById('main')?.scrollTo(0, 0)
 }
 export function newTraining(origin = '', role = '') {
@@ -381,6 +388,7 @@ function ProjectDetail({ project }: { project: Dataset }) {
   const [name, setName] = useState(project.name)
   const dirty = workspace((s) => s.dirty)
   const [adding, setAdding] = useState(false)
+  const [reportRows, inspect] = useState<{ label: string; ids: string[] }>()
   const { clips } = project
   const ready = clips.filter((c) => c.state === 'ready')
   const missing = clips.filter((c) => c.state === 'missing').length
@@ -457,17 +465,46 @@ function ProjectDetail({ project }: { project: Dataset }) {
         )}
       </section>
       {(!clips.length || adding) && <ImportForm existing={project} />}
-      {!!clips.length && <LoRATraining project={project} busy={busy} />}
-      {!!clips.length && <TrainingReview project={project} busy={busy} store={storeProject} />}
+      {!!clips.length && <LoRATraining project={project} busy={busy} inspect={inspect} />}
+      {!!clips.length && (
+        <TrainingReview
+          project={project}
+          busy={busy}
+          store={storeProject}
+          reportRows={reportRows}
+          clearReport={() => inspect(undefined)}
+        />
+      )}
     </>
   )
 }
 export function TrainingProjects() {
+  const analytics = workspace((s) => s.trainingTab === 'analysis')
+  const busy = useTraining((s) => s.busy)
   const { data: list, error } = useQuery(catalog)
   const id = useTraining((s) => s.selected) ?? list?.[0]?.id ?? ''
   const detail = useQuery({ ...dataset(id), enabled: !!id })
   if (error || detail.error) return <ErrorView error={error || detail.error!} />
   if (!list || (id && !detail.data)) return <p>正在读取训练项目…</p>
+  if (analytics) {
+    const selected = detail.data
+    return (
+      <div className="trainingProjects">
+        {selected?.clips.length ? (
+          <TrainingAnalysis key={id} project={selected} busy={busy} store={storeProject} />
+        ) : (
+          <section className="box sectionhead">
+            <b>
+              {list.length
+                ? '选择有录音的训练项目，或先导入素材'
+                : '创建训练项目并导入录音后，即可分析素材'}
+            </b>
+            <Button onClick={() => go('training', { trainingTab: 'projects' })}>前往训练项目</Button>
+          </section>
+        )}
+      </div>
+    )
+  }
   return (
     <div className="trainingProjects">
       {id && detail.data ? <ProjectDetail key={id} project={detail.data} /> : <ImportForm />}

@@ -1,0 +1,46 @@
+.readerVoice {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.readerVoice[data-compact='true'] {
+  padding-top: 14px;
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.readerVoice label,
+.readerCache {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.readerVoice select {
+  flex: 1;
+  max-width: 360px;
+  min-width: 0;
+  padding: 7px 9px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  text-overflow: ellipsis;
+}
+.readerCache {
+  flex-wrap: wrap;
+}
+.readerCache button {
+  font-size: 13px;
+  padding: 5px 8px;
+  min-height: 30px;
+}
+.readerVoice[data-compact='true'] .readerCache {
+  justify-content: space-between;
+  gap: 4px;
+}
+.appMenu .speechNotice {
+  display: block;
+  max-width: 230px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 4px 10px;
+}

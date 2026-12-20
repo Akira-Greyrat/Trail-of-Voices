@@ -27,7 +27,7 @@ async function launch(browser, check) {
         PYTHONPATH: path.join(root, 'vendor'),
         PYTHONNOUSERSITE: '1',
         VOICE_STUDIO_DATA: data,
-        VOICE_STUDIO_PREVIEW: '062',
+        VOICE_STUDIO_PREVIEW: '067',
       },
       windowsHide: true,
     },

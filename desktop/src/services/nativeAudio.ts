@@ -12,6 +12,7 @@ export class NativeTrack {
   private revision = 0
   private timer?: number
   private gain = 1
+  private rate = 1
   private commands: Promise<void> = Promise.resolve()
   constructor(
     private source: string,
@@ -67,6 +68,7 @@ export class NativeTrack {
           return
         }
         await this.control('volume', this.gain)
+        if (this.rate !== 1) await this.control('speed', this.rate)
       }
       if (revision !== this.revision || this.stopped) return
       const result = await this.control('play', Math.max(0, at - this.origin))
@@ -83,6 +85,14 @@ export class NativeTrack {
       const at = await this.control('pause')
       if (!this.stopped && at >= 0 && revision === this.revision) this.progress(this.origin + at)
     })
+  }
+  speed(value: number) {
+    if (this.rate === value) return
+    this.rate = value
+    if (this.loaded)
+      void this.enqueue(async () => {
+        await this.control('speed', this.rate)
+      })
   }
   volume(value: number) {
     this.gain = value

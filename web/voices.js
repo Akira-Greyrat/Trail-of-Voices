@@ -417,7 +417,7 @@ function speechControls(v,d){
      <button id="pickRef" title="可多次选择文件，临时替代音色库中的音色">${icon('plus')}选择参考文件 <small>合计 ≤ 120 秒</small></button>
    </div>
    <textarea id="sCaption" aria-label="声音描述" rows="3" maxlength="300" placeholder="描述音色，例如「明るい若い女性の声」"></textarea>
-   <label class="styleField">提示词 <small>可选</small><textarea id="sStyle" maxlength="300" rows="2" placeholder="例如「落ち着いた声で話す」"></textarea></label>
+   <label class="styleField">表演提示 <small>可选</small><textarea id="sStyle" maxlength="300" rows="2" placeholder="例如「落ち着いた声で話す」"></textarea></label>
  </div>
  <div class="speechPanel">
    <div class="line"><b>引导与采样</b><button class="plain" id="resetSpeech" title="恢复引导强度、步数、种子和时长">${icon('refresh')}恢复默认</button></div>

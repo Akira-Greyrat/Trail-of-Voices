@@ -2,7 +2,7 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   base: '/desktop/',
   build: {
-    outDir: 'dist-062',
+    outDir: 'dist-067',
     target: 'es2022',
     license: true,
     rollupOptions: {

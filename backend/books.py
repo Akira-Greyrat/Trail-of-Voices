@@ -3,6 +3,8 @@ import hashlib
 import json
 import os
 import re
+import subprocess
+import tempfile
 import threading
 import time
 import wave
@@ -14,7 +16,8 @@ from fastapi import HTTPException
 from fastapi.responses import FileResponse
 
 import tts
-from common import DATA, load, save
+import pronunciation
+from common import DATA, FF, load, save
 from tts import check
 
 ROOT = DATA / 'books'
@@ -105,7 +108,7 @@ def settings(raw):
             if v not in ('', 'base'):
                 uid(v)
         elif k == 'model':
-            check(v in ('v5', 'v5-int8', 'v4.1', 'v4.1-int8'), '模型无效')
+            check(any(v in options for options in tts.engine.MODELS.values()), '模型无效')
         elif k in ('style', 'voiceCaption'):
             v = string(v, 300, False)
         elif k == 'describe':
@@ -145,7 +148,7 @@ MARK = re.compile(r'</?([a-zA-Z][\w-]*)>|\[([^\]\r\n]+)\]')
 
 
 def control_tags(state):
-    catalog = tts.tag_catalog(state)
+    catalog = tts.tag_catalog(tts.engine.for_model(state, 'v5'))
     scopes = {x['tag'] for x in catalog.get('scopes', [])} | {'soft', 'whisper'}
     phrases = {x['en'] for x in catalog.get('phrases', [])} | {'sigh', 'short pause'}
     return scopes, phrases
@@ -228,7 +231,10 @@ def signature(job, line_id, assets=None):
     key = (r['voice'], r['model'], tuple(r.get('references', [])))
     if key not in assets:
         assets[key] = file_stamps(job)
-    return digest([line_id, job['args'], r['voice'], assets[key]])
+    inputs = [line_id, job['args'], r['voice'], assets[key]]
+    if 'spokenText' in r:
+        inputs.append(r['text'])
+    return digest(inputs)
 
 
 def file_stamps(job):
@@ -257,8 +263,9 @@ def excerpt_spec(book, req):
                seed=0, params=settings(req.get('params')), pin='')
     check(row['params'].get('seed', -1) >= 0, '缺少试听种子')
     state = tts.engine.inspect()
-    subtitle(row['text'], control_tags(state), state['version'] == 'v5')
     job = tts.prepare_job(effective({'roles': {}}, row), state)
+    pronunciation.apply(job, pronunciation.snapshot(book['id'])(row['text']))
+    subtitle(row['text'], control_tags(state), job['engine']['version'] == 'v5')
     public = tts.public_job({'record': dict(job['record'], id='')})
     public.pop('id')
     return dict(kind='tts', label='选区试听', request=job['record'], bookId=book['id'],
@@ -305,21 +312,91 @@ def take_info(path, modified):
         return dict(record, frames=audio.getnframes(), rate=audio.getframerate())
 
 
+def import_recording(key, req, mutex):
+    """Decode outside the scheduler lock, then publish one immutable take and pin it."""
+    revision = req.get('revision')
+    check(type(revision) is int, '请刷新书籍')
+    with mutex:
+        book = read(key, revision)
+        c = find(book, req.get('chapter'))
+        line_id = ident(req.get('line'))
+        row = next((r for r in c['lines'] if r['id'] == line_id), None)
+        check(row and row['text'].strip(), '请先填写本句台词')
+    source = req.get('path')
+    check(isinstance(source, str) and Path(source).is_absolute() and Path(source).is_file(),
+          '请选择存在的本地录音文件')
+    source = Path(source)
+    check(source.suffix.lower() in {'.wav', '.flac', '.mp3', '.aac', '.m4a', '.ogg', '.opus', '.wma'},
+          '请选择 WAV、FLAC、MP3、AAC、M4A、OGG、Opus 或 WMA 录音')
+    base = ROOT / key
+    attempt = tts.uid()
+    dest = base / 'audio' / attempt
+    try:
+        with tempfile.TemporaryDirectory(dir=base) as tmp:
+            staging = Path(tmp) / attempt
+            staging.mkdir()
+            wav = staging / 'sample.wav'
+            cmd = FF + ['-xerror', '-protocol_whitelist', 'file', '-format_whitelist',
+                        'wav,flac,mp3,aac,mov,ogg,asf', '-i', str(source), '-map', '0:a:0',
+                        '-map_metadata', '-1', '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le', str(wav)]
+            result = subprocess.run(cmd, timeout=120, creationflags=tts.flags, capture_output=True)
+            check(not result.returncode and wav.is_file(), '无法读取录音，请检查音频格式和文件完整性')
+            with wave.open(str(wav), 'rb') as audio:
+                check(audio.getnframes() > 0, '录音没有声音数据')
+                duration = audio.getnframes() / audio.getframerate()
+            record = dict(id=attempt, chapterId=c['id'], lineId=line_id, role=row['role'],
+                          text=row['text'], importedFile=source.name, duration=round(duration, 2))
+            save(staging / 'info.json', record)
+            with mutex:
+                read(key, revision)
+                dest.parent.mkdir(exist_ok=True)
+                staging.rename(dest)
+                row['pin'] = attempt
+                try:
+                    write(book)
+                except Exception:
+                    dest.rename(staging)
+                    raise
+        return dict(id=attempt, revision=book['revision'])
+    except subprocess.TimeoutExpired as exc:
+        raise HTTPException(400, '导入录音超时，请检查文件或先裁剪至单句') from exc
+    except (OSError, wave.Error, EOFError) as exc:
+        raise HTTPException(400, '导入失败，请检查录音、磁盘空间和文件权限') from exc
+
+
 def inventory(key, cid):
     takes = {}
-    for path in sorted((ROOT / key / 'audio').glob('*/info.json'), reverse=True):
+    for path in (ROOT / key / 'audio').glob('*/info.json'):
         try:
-            record = take_info(path, path.stat().st_mtime_ns)
+            modified = path.stat().st_mtime_ns
+            record = take_info(path, modified)
             if record['chapterId'] != cid or (path.parent / 'sample.wav').stat().st_size <= 44:
                 continue
-            takes.setdefault(record['lineId'], []).append(record)
+            takes.setdefault(record['lineId'], []).append((modified, record['id'], record))
         except (OSError, KeyError, ValueError, wave.Error, EOFError):
             continue
-    return takes
+    # A render can finish after an import even though its task ID is older.
+    # Each immutable info.json is written when the recording is complete.
+    return {line: [item[2] for item in sorted(history, key=lambda item: item[:2], reverse=True)]
+            for line, history in takes.items()}
 
 
-def plan(book, c, live, line_id=None, recent=()):
+def render_targets(req, chapter):
+    if 'lines' in req:
+        raw = req['lines']
+        check('line' not in req and isinstance(raw, list) and 0 < len(raw) <= 3000, '请选择要生成的台词')
+        targets = {ident(key) for key in raw}
+    elif 'line' in req:
+        targets = {ident(req['line'])}
+    else:
+        return None
+    check(targets.issubset({row['id'] for row in chapter['lines']}), '部分台词已不在本章，请重新选择')
+    return targets
+
+
+def plan(book, c, live, *, targets=None, recent=()):
     state = tts.engine.inspect()
+    read_text = pronunciation.snapshot(book['id'])
     takes = inventory(book['id'], c['id'])
     pending = {t['audioKey']: t['state'] for t in live if t.get('bookId') == book['id']}
     failures = {t['audioKey']: t['msg'] for t in reversed(recent)
@@ -328,13 +405,15 @@ def plan(book, c, live, line_id=None, recent=()):
     statuses, specs, assets = {}, [], {}
     for i, row in enumerate(c['lines'], 1):
         key = row['id']
-        if line_id and key != line_id:
+        if targets is not None and key not in targets:
             continue
         history = takes.get(key, [])
         status = statuses[key] = dict(takes=history, current='', reason='', pending='')
         try:
             check(row['text'], '缺台词')
-            status['subtitle'] = subtitle(row['text'], tags, validate=state.get('version') == 'v5' and not row['pin'])
+            model = (line_settings(row).get('model') or book['roles'].get(row['role'], {}).get('model')
+                     or book.get('defaults', {}).get('model') or state['model'])
+            status['subtitle'] = subtitle(row['text'], tags, validate=model.startswith('v5') and not row['pin'])
             if row['pin']:
                 take = next((t for t in history if t['id'] == row['pin']), None)
                 check(take and take['text'] == row['text'] and take['role'] == row['role'], '选用的录音已失效')
@@ -342,8 +421,9 @@ def plan(book, c, live, line_id=None, recent=()):
                 status['subtitle'] = take.get('subtitle', status['subtitle'])
                 continue
             job = tts.prepare_job(effective(book, row), state)
+            pronunciation.apply(job, read_text(job['record']['text']))
             audio_key = signature(job, key, assets)
-            hit = next((t for t in history if t['audioKey'] == audio_key), None)
+            hit = next((t for t in history if t.get('audioKey') == audio_key), None)
             if hit:
                 status['current'] = hit['id']
                 status['subtitle'] = hit.get('subtitle', status['subtitle'])
@@ -411,14 +491,141 @@ def mix(base, c, statuses):
     return key
 
 
+READER_DEFAULTS = dict(
+    chapter=False, status=False, vertical=False, paged=False, bold=False, highlight=True, progressive=True, speed=1,
+    font='serif', theme='auto', size=21, leading=1.9, tracking=.04, gap=.8, indent=0,
+    top=9, bottom=9, left=18, right=18,
+)
+READER_RANGES = dict(size=(12, 48), leading=(1, 3), tracking=(0, .5), gap=(0, 3),
+                     indent=(0, 4), top=(0, 35), bottom=(0, 35), left=(0, 35), right=(0, 35))
+READER_CHOICES = dict(font=('serif', 'sans', 'kai'), theme=('auto', 'paper', 'green', 'night'))
+
+
+def valid_preference(key, value):
+    if key == 'speed':
+        return type(value) in (int, float) and value in (.5, .75, 1, 1.25, 1.5, 1.75, 2)
+    if key in READER_RANGES:
+        low, high = READER_RANGES[key]
+        return type(value) in (float, int) and low <= value <= high
+    if key in READER_CHOICES:
+        return value in READER_CHOICES[key]
+    return key in READER_DEFAULTS and type(value) is bool
+
+
+def reader_preferences():
+    saved = load(DATA / 'reader.json', {})
+    options = READER_DEFAULTS.copy()
+    if isinstance(saved, dict):
+        options.update((k, v) for k, v in saved.items() if valid_preference(k, v))
+    return options
+
+
+def reading_mark(book):
+    # Keep reading state out of the editable manuscript and its revision counter.
+    try:
+        mark = load(ROOT / uid(book['id']) / 'reading.json')
+    except (ValueError, OSError):
+        return None
+    if not isinstance(mark, dict):
+        return None
+    c = next((c for c in book['chapters'] if c['id'] == mark.get('chapter')), None)
+    if not c or not c['lines']:
+        return None
+    rows = c['lines']
+    index = next((i for i, row in enumerate(rows) if row['id'] == mark.get('line')), None)
+    if index is None:
+        old = mark.get('index')
+        index = min(old, len(rows)-1) if type(old) is int and old >= 0 else 0
+        mark = {}
+    def bounded(field, limit, default=0):
+        v = mark.get(field)
+        return v if type(v) in (int, float) and 0 <= v <= limit else default
+    return dict(chapter=c['id'], index=index, line=rows[index]['id'],
+                offset=int(bounded('offset', 100000)), align=bounded('align', 1),
+                signature=mark.get('signature'), seconds=bounded('seconds', 2147483600))
+
+
 def install(app, mutex, live, enqueue, recent):
+    @app.post('/api/reader/{key}/bookmark/{cid}')
+    def bookmark(key: str, cid: str, req: dict):
+        line = ident(req.get('line'))
+        offset = req.get('offset')
+        check(type(offset) is int and 0 <= offset <= 100000, '阅读位置有误')
+        mark = dict(chapter=cid, line=line, offset=offset, align=number(req.get('align'), 0, 1))
+        signature = req.get('signature')
+        if signature is not None:
+            check(isinstance(signature, str) and re.fullmatch('[0-9a-f]{64}', signature), '章节音频编号无效')
+            mark.update(signature=signature, seconds=number(req.get('seconds'), 0, 2147483600))
+        with mutex:
+            c = find(read(key), cid)
+            index = next((i for i, row in enumerate(c['lines']) if row['id'] == line), None)
+            check(index is not None, '本句已被移除，请重新打开章节')
+            save(ROOT / key / 'reading.json', dict(mark, index=index))
+        return {'ok': True}
+
+    @app.post('/api/reader/preferences')
+    def preferences(req: dict):
+        check(req and all(valid_preference(k, v) for k, v in req.items()), '阅读设置有误')
+        with mutex:
+            options = reader_preferences()
+            options.update(req)
+            save(DATA / 'reader.json', options)
+        return options
+
+    @app.post('/api/reader/{key}/{cid}')
+    def reader(key: str, cid: str):
+        # Always use a single saved revision for both the captions and the mix.
+        with mutex:
+            b = read(key)
+            c = find(b, cid)
+            prefs = reader_preferences()
+            mark = reading_mark(b)
+            if mark and mark['chapter'] != cid:
+                mark = None
+        check(c['lines'], '本章还没有台词')
+        statuses, _ = plan(b, c, [])
+        lines = [dict(id=row['id'], text=statuses[row['id']].get('subtitle', row['text']),
+                      voiced=bool(statuses[row['id']]['current'])) for row in c['lines']]
+        # A partial mix has a dense audio timeline but the manuscript keeps every row.
+        cue_lines = [i for i, line in enumerate(lines) if line['voiced']]
+        missing = len(lines) - len(cue_lines)
+        result = dict(title=b['title'], name=c['title'], lines=lines, missing=missing,
+                      book=key, chapter=cid, mark=mark,
+                      prefs=prefs, defaults=READER_DEFAULTS, limits=READER_RANGES, path='', cues=[], position=0)
+        result['cueLines'] = []
+        if cue_lines:
+            try:
+                # Only the reader skips missing lines. Export still requires a complete chapter.
+                playable = dict(c, lines=[c['lines'][i] for i in cue_lines], lead=0) if missing else c
+                signature = mix(ROOT / key, playable, statuses)
+                folder = ROOT / key / 'exports' / signature
+                result.update(path=f'books/audio/{key}/chapter/{signature}',
+                              cues=load(folder / 'timeline.json'), cueLines=cue_lines,
+                              position=load(folder / 'resume.json', 0) if not mark else 0)
+                if mark and mark['signature'] == signature:
+                    result.update(position=mark['seconds'])
+            except HTTPException as exc:
+                result.update(warning=exc.detail)
+        return result
+
+    @app.post('/api/reader/{key}/position/{signature}')
+    def resume(key: str, signature: str, req: dict):
+        check(re.fullmatch('[0-9a-f]{64}', signature), '章节音频编号无效')
+        folder = ROOT / uid(key) / 'exports' / signature
+        check((folder / 'chapter.wav').is_file(), '章节音频不存在')
+        with mutex:
+            save(folder / 'resume.json', number(req.get('seconds'), 0, 2147483600))
+        return {'ok': True}
+
     @app.get('/api/books')
     def catalog():
         with mutex:
             result = []
             for path in sorted(ROOT.glob('*/book.json'), reverse=True):
                 b = load(path)
-                result.append(dict(id=b['id'], title=b['title'], chapters=[
+                mark = reading_mark(b)
+                progress = dict(chapter=mark['chapter'], index=mark['index']) if mark else None
+                result.append(dict(id=b['id'], title=b['title'], progress=progress, chapters=[
                     dict(id=c['id'], title=c['title'], count=len(c['lines'])) for c in b['chapters']]))
             return result
 
@@ -445,6 +652,8 @@ def install(app, mutex, live, enqueue, recent):
 
     @app.post('/api/books/{key}/{action}')
     def command(key: str, action: str, req: dict):
+        if action == 'import':
+            return import_recording(key, req, mutex)
         with mutex:
             check(type(req.get('revision')) is int, '请刷新书籍')
             b = read(key, req['revision'])
@@ -461,10 +670,11 @@ def install(app, mutex, live, enqueue, recent):
                 prune_excerpts(key)
                 return dict(id=enqueue([spec])[0])
             if action == 'render':
-                line_id = ident(req['line']) if req.get('line') else None
-                statuses, specs = plan(b, c, live(), line_id)
+                targets = render_targets(req, c)
+                statuses, specs = plan(b, c, live(), targets=targets)
                 check(statuses, '没有可生成的台词')
-                if line_id:
+                if 'line' in req:
+                    line_id = req['line']
                     check(not statuses[line_id]['reason'], statuses[line_id]['reason'] or '无法生成')
                 slots = max(0, 500 - len(live()))
                 check(slots or not specs, '队列已满，请稍后补齐')
@@ -479,6 +689,16 @@ def install(app, mutex, live, enqueue, recent):
         if action == 'export' and req.get('open') is True:
             os.startfile(folder)
         return dict(path=f'books/audio/{key}/chapter/{signature}', folder=str(folder), cues=load(folder/'timeline.json'))
+
+    @app.post('/api/books/audio/{key}/{take}/folder')
+    def open_take_folder(key: str, take: str):
+        folder = tts.directory(ROOT / uid(key) / 'audio', uid(take))
+        check((folder / 'sample.wav').is_file(), '录音已移动或不存在')
+        try:
+            os.startfile(folder)
+        except OSError as exc:
+            raise HTTPException(400, '无法打开录音所在文件夹') from exc
+        return {'ok': True}
 
     @app.get('/api/books/audio/{key}/{take}')
     def audio(key: str, take: str):

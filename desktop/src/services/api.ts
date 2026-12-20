@@ -5,12 +5,18 @@ export const client = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, staleTime: 5000 } },
 })
 export const token = location.hash.slice(1)
-export async function request(path: string, body?: unknown, signal?: AbortSignal) {
+export async function request(
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+  options?: Pick<RequestInit, 'keepalive'>,
+) {
   const response = await fetch('/api/' + path, {
     method: body === undefined ? 'GET' : 'POST',
     headers: { authorization: token, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
     signal,
+    ...options,
   })
   if (!response.ok) throw Error((await response.json().catch(() => null))?.detail || '操作未完成')
   return response
@@ -38,6 +44,8 @@ export const size = (n: number) =>
       ? (n / 1e6).toFixed(1) + ' MB'
       : Math.ceil(n / 1e3) + ' KB'
 export const modelName = (k: string) =>
-  'Irodori-TTS ' + k.split('-')[0] + ' Small' + (k.endsWith('-int8') ? ' · 低显存' : '')
+  'Irodori-TTS ' +
+  (k.startsWith('v4-large') ? 'v4 Large' : k.split('-')[0] + ' Small') +
+  (k.endsWith('-int8') ? ' · 低显存' : '')
 export const when = (id: string) =>
   id.slice(4, 6) + '/' + id.slice(6, 8) + ' ' + id.slice(9, 11) + ':' + id.slice(11, 13)

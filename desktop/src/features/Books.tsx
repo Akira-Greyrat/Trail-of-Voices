@@ -1,21 +1,42 @@
+import { Pronunciation } from './Pronunciation'
+import { available as modelReady, family, voiceModel, matches } from '../services/models'
+import { ContextMenu, type Point } from '../components/ContextMenu'
+import { DirectoryPane } from '../components/DirectoryPane'
 import * as Pop from '@radix-ui/react-popover'
-import { ScriptRow, range, inputOf, focusLine, tint, type LineAction, type Span } from './ScriptRow'
+import {
+  ScriptRow,
+  useTakeTime,
+  range,
+  inputOf,
+  focusLine,
+  tint,
+  type LineAction,
+  type Span,
+} from './ScriptRow'
 import { createPortal } from 'react-dom'
-import { issue, Parameters, TagBar, useTags } from './SpeechControls'
+import { issue, Parameters, PerformanceBar, TagBar, useTags } from './SpeechControls'
 import { ask } from '../components/Decision'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { useQuery } from '@tanstack/react-query'
 import { Button, Choice, Icon, Numeric, ErrorView } from '../components/ui'
 import { AudioPlayer } from '../components/AudioPlayer'
-import { api, endpoint, invalidate, queue, refreshQueue, speech, when } from '../services/api'
-import { registerDraftSave, clean, go, notify, report, workspace, setPanel } from '../stores/workspace'
+import { api, choose, endpoint, invalidate, queue, refreshQueue, speech, when } from '../services/api'
+import { registerDraftSave, clean, go, notify, workspace, setPanel } from '../stores/workspace'
 import type { Speech, Take } from '../services/types'
-import { resolveSpeech, line, parseScript, randomSeed, type Line, type Role } from './bookScript'
+import { lazy, Suspense } from 'react'
+import { resolveSpeech, line, randomSeed, type Line, type Role } from './bookScript'
 
 type Selection = { book: string; chapter: string }
-type Catalog = { id: string; title: string; chapters: { id: string; title: string; count: number }[] }[]
-type Status = { failure?: string; current: string; pending: string; reason: string; takes: Take[] }
+export type Catalog = {
+  id: string
+  title: string
+  chapters: { id: string; title: string; count: number }[]
+}[]
+type Recording = Pick<Take, 'id' | 'text' | 'duration' | 'frames' | 'rate'> & { role: string } & (
+    { importedFile: string } | Pick<Take, 'style' | 'voiceName' | 'seed'>
+  )
+type Status = { failure?: string; current: string; pending: string; reason: string; takes: Recording[] }
 type Script = {
   title: string
   revision: number
@@ -73,7 +94,7 @@ function Directory() {
     )
     .filter((b) => b.chapters.length)
   return (
-    <div className="bookTree">
+    <DirectoryPane kind="book">
       <div className="line treehead">
         <b>书籍目录</b>
         <Button icon="panel" aria-label="收起书籍目录" className="plain" onClick={toggleDirectory} />
@@ -115,11 +136,10 @@ function Directory() {
         ))}
       </nav>
       <small>{data.length} 本书 · 本地保存</small>
-    </div>
+    </DirectoryPane>
   )
 }
-const demo =
-  '@pause 0.4\n[旁白] 雨が降り始めた。\n[葵] 聞こえた？\n[pause 1.2]\n[蓮] うん。\n[蓮] うん。'
+const ScriptImport = lazy(() => import('./ScriptImport'))
 export function Books() {
   const dir = select((s) => s.directory)
   return (
@@ -190,20 +210,34 @@ function Chapter({ at }: { at: Selection }) {
   return <Editor at={at} path={path} saved={data} env={env.data} />
 }
 
-type Player = { path: string; label: string; id: number; cues?: [number, number][] }
+type Player = {
+  take?: string
+  toggle?: boolean
+  path: string
+  label: string
+  id: number
+  cues?: [number, number][]
+}
 function BookAudio({
   source,
   lines,
+  onToggleHandled,
+  onPlayingChange,
   onLocate,
 }: {
   source: Player
   lines: Line[]
+  onToggleHandled: () => void
+  onPlayingChange: (playing: boolean) => void
   onLocate: (i: number) => void
 }) {
   const [index, setIndex] = useState(-1)
   const cues = source.cues
   function position(time: number) {
-    if (!cues) return
+    if (!cues) {
+      useTakeTime.setState({ seconds: Math.floor(time * 10) / 10 })
+      return
+    }
     let lo = 0,
       hi = cues.length
     while (lo < hi) {
@@ -215,7 +249,14 @@ function BookAudio({
   }
   return (
     <>
-      <AudioPlayer path={source.path} auto onPosition={position} />
+      <AudioPlayer
+        path={source.path}
+        auto={!!source.cues}
+        toggleRequested={source.toggle}
+        onToggleHandled={onToggleHandled}
+        onPlayingChange={onPlayingChange}
+        onPosition={position}
+      />
       {cues && lines[index] && (
         <button className="plain currentCue" title="定位台词" onClick={() => onLocate(index)}>
           <b>
@@ -234,7 +275,7 @@ const labels: Record<keyof Role, string> = {
   references: '参考音频',
   describe: '来源模式',
   voiceCaption: '声音描述',
-  style: '提示词',
+  style: '表演提示',
   steps: '采样步数',
   seed: '种子',
   scale: '时长倍率',
@@ -249,19 +290,27 @@ const pageSize = 25
 function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: View; env: Speech }) {
   const [draft, setDraft] = useState<Script>()
   const [busy, setBusy] = useState(false)
-  const [input, setInput] = useState('')
+  const importDraft = useRef('')
   const [importing, setImporting] = useState(saved.lines.length === 0)
   const [adding, add] = useState(false)
   const [chapterTitle, setChapterTitle] = useState('')
   const [newName, setNewName] = useState<string | null>(null)
   const [active, setActive] = useState('')
+  const [roleTarget, setRoleTarget] = useState('')
+  const [menu, setMenu] = useState<Point & { name: string }>()
+  const [picked, setPicked] = useState(new Set<string>())
+  const anchor = useRef('')
   const [assign, setAssign] = useState('')
   const [castOpen, showCast] = useState(false)
   const [role, setRole] = useState('')
   const [excerpt, setExcerpt] = useState('')
-  const [spacing, setSpacing] = useState<{ id: string; pos?: number; value: number }>()
+  const [spacing, setSpacing] = useState<{ id: string; pos?: number; value: number; batch?: boolean }>()
   const { dock } = select()
   const tags = useTags(env)
+  const tones = useMemo(
+    () => new Set(tags.filter((t) => !t.scope && t.category === 'tone').map((t) => t.en)),
+    [tags],
+  )
   const visible = workspace((s) => s.panels.books)
   const result = useQuery({
     ...queue,
@@ -275,12 +324,21 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
     else notify(result.msg || '选区试听已取消')
   }, [result, excerpt])
   const [player, play] = useState<Player>()
+  const [playing, setPlaying] = useState(false)
+  const clearToggle = useCallback(() => play((p) => (p?.toggle ? { ...p, toggle: false } : p)), [])
+  const playingTake = playing ? player?.take : undefined
   useLayoutEffect(() => {
     if (player) document.querySelector('.bookPlayer')?.scrollIntoView({ block: 'nearest' })
-  }, [player])
+  }, [player?.id])
   const [page, setPage] = useState(0)
   const [filter, setFilter] = useState(false)
-  const file = useRef<HTMLInputElement>(null)
+  const [speaker, setSpeaker] = useState('')
+  const [query, setQuery] = useState('')
+  const versions = useRef<HTMLDetailsElement>(null)
+  const [multi, setMulti] = useState(false)
+  const [editingText, setEditingText] = useState('')
+  const term = query.trim().normalize('NFKC').toLowerCase()
+  const filtered = !!(filter || speaker || term)
   const doc = draft || saved
   const { lines, roles } = doc
   const roleNames = Object.keys(roles)
@@ -305,7 +363,10 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
     const r = resolved(doc, x)
     if (r.describe && !r.voiceCaption.trim()) return '请填写声音描述'
     if (!r.describe && !r.voice && !r.references.length) return '未分配音色'
-    return env.version === 'v5' ? issue(x.text, tags) : ''
+    const voice = env.voices.find((v) => v.id === r.voice)
+    if (voice?.kind === 'lora' && !matches(voice.base, r.model)) return '模型不匹配'
+    if (!modelReady(env, r.model)) return '模型未配置'
+    return family(r.model) === 'v5' ? issue(x.text, tags) : ''
   }
   const base = 'books/' + at.book + '/'
   const byId = new Map(saved.lines.map((x) => [x.id, x]))
@@ -313,7 +374,7 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
     const prev = byId.get(x.id)
     const old = saved.statuses[x.id]
     const hit = (x.pin && old?.takes.find((t) => t.id === x.pin)) || null
-    if (hit && hit.text === x.text.trim())
+    if (hit && hit.text === x.text.trim() && hit.role === x.role)
       return { current: hit.id, takes: old.takes, pending: '', reason: '' }
     if (
       prev &&
@@ -337,7 +398,8 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
     new Set(lines.filter((_, i) => states[i].reason === '未分配音色').map((x) => x.role)),
   )
   const waiting = states.filter((s) => s.pending).length
-  const available = states.some((s) => !s.pending && !s.current && !s.reason)
+  const canGenerate = env.ready || !!Object.keys(env.linkedModels || {}).length
+
   useLayoutEffect(() => {
     if (!draft) return
     return registerDraftSave(async () => {
@@ -346,21 +408,113 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
     })
   })
   const ready = done > 0 && done === lines.length
-  const indices = lines.map((_, i) => i).filter((i) => !filter || !states[i].current)
+  const indices = lines
+    .map((_, i) => i)
+    .filter((i) => {
+      const x = lines[i]
+      if ((filter && states[i].current) || (speaker && x.role !== speaker)) return false
+      if (!term || x.id === editingText) return true
+      const text = x.text.normalize('NFKC').toLowerCase()
+      return text.includes(term) || text.replace(/<\/?[\w-]+>|\[[^\]]+\]/g, '').includes(term)
+    })
+  const available = indices.some((i) => !states[i].pending && !states[i].current && !states[i].reason)
   const pages = Math.max(1, Math.ceil(indices.length / pageSize))
   const currentPage = Math.min(pages - 1, page)
   const shown = indices.slice(currentPage * pageSize, (currentPage + 1) * pageSize)
   const index = shown.find((i) => lines[i].id === active) ?? shown[0]
   const selected = lines[index]
+  const batch = indices.filter((i) => picked.has(lines[i].id))
+  const count = batch.length
+  const todo = batch.filter((i) => !states[i].pending && !states[i].current && !states[i].reason)
+  useEffect(() => {
+    if (picked.size !== count) setPicked(new Set(batch.map((i) => lines[i].id)))
+  }, [count, picked])
+  function clearPicked() {
+    anchor.current = ''
+    setPicked(new Set())
+  }
+  function resetResults() {
+    clearPicked()
+    setPage(0)
+    setSpacing(undefined)
+    setEditingText('')
+  }
+  function resetFilters() {
+    resetResults()
+    setQuery('')
+    setSpeaker('')
+    setFilter(false)
+  }
+  function exitMulti() {
+    clearPicked()
+    setMulti(false)
+    setSpacing(undefined)
+  }
+  function pickAll(rows: number[]) {
+    setMulti(true)
+    anchor.current = ''
+    setPicked(new Set(rows.map((i) => lines[i].id)))
+  }
+  function togglePicked(i: number, range: boolean) {
+    const key = lines[i].id
+    const from = range ? indices.findIndex((n) => lines[n].id === anchor.current) : -1
+    const to = indices.indexOf(i)
+    const rows = from < 0 ? [i] : indices.slice(Math.min(from, to), Math.max(from, to) + 1)
+    const next = new Set(picked)
+    for (const n of rows) {
+      if (picked.has(key)) next.delete(lines[n].id)
+      else next.add(lines[n].id)
+    }
+    anchor.current = key
+    setPicked(next)
+  }
+  function changePicked(map: (x: Line) => Line) {
+    const next = lines.slice()
+    for (const i of batch) next[i] = map(lines[i])
+    change({ lines: next })
+  }
+  async function removePicked() {
+    if (
+      !(await ask('将从本章移除选中的台词及其间隔，保存后无法撤销。', {
+        title: '移除选中的 ' + count + ' 句？',
+        accept: '确认移除',
+      }))
+    )
+      return
+    const next = lines.filter((x) => !picked.has(x.id))
+    exitMulti()
+    if (!next.length) resetFilters()
+    change({ lines: next })
+    if (!next.length) setImporting(true)
+  }
+  const editingRole = visible ? roleTarget : ''
+  const targetName = editingRole || selected?.role
+  function selectLine(id: string) {
+    setRoleTarget('')
+    setActive(id)
+  }
+  function openDefaults(name: string) {
+    setMenu(undefined)
+    showCast(false)
+    setRoleTarget(name)
+    return setPanel('books', true)
+  }
+  function roleMenu(e: React.MouseEvent, name: string) {
+    e.preventDefault()
+    setMenu({ name, x: e.clientX, y: e.clientY })
+  }
+  useEffect(() => {
+    if (!visible) setRoleTarget('')
+  }, [visible])
   useLayoutEffect(() => {
     if (dock) dock.scrollTop = 0
-  }, [dock, selected?.id])
-  const layer = selected?.params
+  }, [dock, selected?.id, editingRole])
+  const layer = editingRole ? roles[editingRole] : selected?.params
   const p = resolveSpeech(
     env,
-    selected?.role === '旁白' ? { voice: 'base' } : undefined,
+    targetName === '旁白' ? { voice: 'base' } : undefined,
     doc.defaults,
-    roles[selected?.role],
+    editingRole ? undefined : roles[targetName],
     layer,
   )
   function change(patch: Partial<Script>) {
@@ -370,21 +524,26 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
     workspace.setState({ dirty: true })
   }
   function writeLayer(next: Role) {
-    replace(index, { params: next })
+    if (editingRole) change({ roles: { ...roles, [editingRole]: next } })
+    else replace(index, { params: next })
   }
   function bind(name: string, voice: string) {
     const prev = roles[name] || {}
     const r: Role = { ...prev, voice }
     if (prev.references || doc.defaults.references) r.references = []
     if (prev.describe || doc.defaults.describe) r.describe = false
-    if (env.voices.some((v) => v.kind === 'lora' && v.id === voice)) r.model = env.version
+    const item = env.voices.find((v) => v.id === voice)
+    if (item?.kind === 'lora') r.model = voiceModel(env, item, r.model || env.model)
     change({ roles: { ...roles, [name]: r } })
   }
   function update(patch: Role) {
     writeLayer({ ...layer, ...patch })
   }
   function chooseVoice(voice: string) {
-    const profile = voice && voice !== 'base' ? env.profiles[env.version]?.[voice] : undefined
+    if (editingRole) return bind(editingRole, voice)
+    const item = env.voices.find((x) => x.id === voice)
+    const model = voiceModel(env, item, p.model)
+    const profile = voice && voice !== 'base' ? env.profiles[family(model)]?.[voice] : undefined
     const patch: Role = { voice }
     if (p.references.length || profile?.references?.length) patch.references = profile?.references || []
     if (profile) {
@@ -392,7 +551,7 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
       if (profile.steps !== undefined) patch.steps = profile.steps
       if (profile.scale !== undefined) patch.scale = profile.scale
     }
-    if (env.voices.find((x) => x.id === voice)?.kind === 'lora') patch.model = env.version
+    if (item?.kind === 'lora') Object.assign(patch, { model, describe: false })
     update(patch)
   }
   function withRole(x: Line, role: string): Line {
@@ -407,23 +566,26 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
     next[i] = { ...baseLine, pin: '', ...patch }
     change({ lines: next })
   }
-  function addLines(newRows: Line[], lead = 0) {
+  function addLines(newRows: Line[], lead?: number) {
     if (lines.length + newRows.length > 3000) throw Error('每章最多 3000 句，请拆分章节')
     const next = { ...roles }
     for (const row of newRows) if (!Object.hasOwn(next, row.role)) next[row.role] = {}
     const old = lines.slice()
-    if (old.length && lead) old[old.length - 1] = { ...old[old.length - 1], gap: lead }
-    change({ roles: next, lines: old.concat(newRows), lead: lines.length ? doc.lead : lead })
-    setActive(newRows[0].id)
+    if (old.length && lead !== undefined) old[old.length - 1] = { ...old[old.length - 1], gap: lead }
+    change({ roles: next, lines: old.concat(newRows), lead: lines.length ? doc.lead : (lead ?? 0) })
+    resetFilters()
+    setMulti(false)
+    selectLine(newRows[0].id)
     focusLine(newRows[0], newRows[0].text.length)
     setPage(Math.floor(lines.length / pageSize))
-    setFilter(false)
     setImporting(false)
   }
-  async function action(kind: string, updated?: Script, target?: string) {
+  async function action(kind: string, updated?: Script, target?: string | string[]) {
     if (busy) return
     setBusy(true)
     try {
+      const recording = kind === 'import' ? await choose('recording') : ''
+      if (kind === 'import' && !recording) return
       let revision = doc.revision
       const changes = updated || draft
       if (changes) {
@@ -444,14 +606,19 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
         workspace.setState({ dirty: false })
       }
       const req = { revision, chapter: at.chapter }
-      if (kind === 'append') {
+      if (kind === 'import') {
+        await api(base + kind, { ...req, line: target, path: recording })
+        await invalidate(path)
+        if (versions.current && versions.current.dataset.line === target) versions.current.open = true
+        notify('已导入并选用本句录音')
+      } else if (kind === 'append') {
         const next = await api<Selection>(base + kind, { ...req, name: chapterTitle })
         await invalidate('books')
         open(next)
       } else if (kind === 'render') {
         const r = await api<{ count: number; blocked: number; remaining: number }>(base + kind, {
           ...req,
-          line: target,
+          ...(Array.isArray(target) ? { lines: target } : { line: target }),
         })
         notify(
           '新增 ' +
@@ -476,7 +643,12 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
   }
   function hear(id: string, label: string) {
     setExcerpt('')
-    play({ path: 'books/audio/' + at.book + '/' + id, label, id: Date.now() })
+    if (player?.take === id) {
+      play({ ...player, toggle: true })
+      return
+    }
+    setPlaying(false)
+    play({ take: id, toggle: true, path: 'books/audio/' + at.book + '/' + id, label, id: Date.now() })
   }
   function render(i: number) {
     const next = lines.slice()
@@ -498,11 +670,12 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
   })
   function setRows(rows: Line[], at: number, pos = 0) {
     if (rows.length > 3000) throw Error('每章最多 3000 句')
+    resetFilters()
+    setMulti(false)
     change({ lines: rows })
-    setFilter(false)
     setPage(Math.floor(at / pageSize))
     if (rows[at]) {
-      setActive(rows[at].id)
+      selectLine(rows[at].id)
       focusLine(rows[at], pos)
     }
   }
@@ -560,11 +733,9 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
     setRows(rows, i + 1)
   }
   async function operate(i: number, k: LineAction, span: Span) {
-    const x = lines[i],
-      s = states[i]
-    setActive(x.id)
+    const x = lines[i]
+    selectLine(x.id)
     if (k === 'details') return setPanel('books', true)
-    if (k === 'hear') return hear(s.current, '第 ' + (i + 1) + ' 句 · ' + x.role)
     if (k === 'render') return render(i)
     if (k === 'newRole') {
       requestAnimationFrame(() =>
@@ -633,17 +804,51 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
     }
   }
   const gapIndex = lines.findIndex((x) => x.id === spacing?.id)
+  const selectedSpeech = selected && resolved(doc, selected)
   const toolbar = (
     <div className="scriptTools">
-      {selected && env.version === 'v5' && (
-        <TagBar
-          v5
-          tags={tags}
-          text={selected.text}
-          tool={() => inputOf(selected)}
-          setText={(text) => replace(index, { text })}
-        />
+      {multi && (
+        <span className="pickCount" role="status">
+          已选 {count} 句
+        </span>
       )}
+      {multi && (
+        <>
+          {pages > 1 && (
+            <Button className="plain" onClick={() => pickAll(shown)}>
+              仅选本页
+            </Button>
+          )}
+          <Choice
+            label="批量换角色"
+            disabled={!count}
+            value=""
+            options={[['', '换角色'], ...roleNames.map((n) => [n, n] as [string, string])]}
+            onChange={(name) => {
+              if (name) changePicked((x) => (x.role === name ? x : withRole(x, name)))
+            }}
+          />
+        </>
+      )}
+      {!multi &&
+        selectedSpeech &&
+        (family(selectedSpeech.model) === 'v5' ? (
+          <TagBar
+            tags={tags}
+            text={selected.text}
+            tool={() => inputOf(selected)}
+            setText={(text) => replace(index, { text })}
+          />
+        ) : (
+          <PerformanceBar
+            key={selected.id}
+            style={selectedSpeech.style}
+            onChange={(style) => {
+              selectLine(selected.id)
+              replace(index, { params: { ...selected.params, style } })
+            }}
+          />
+        ))}
       <Pop.Root
         open={!!spacing}
         onOpenChange={(b) => {
@@ -653,12 +858,16 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
         <Pop.Anchor asChild>
           <Button
             className="gapButton"
-            title="在光标处插入精确静音"
-            disabled={!selected}
-            onClick={() => operate(index, 'insert', range(selected))}
+            title={multi ? '批量设置句后间隔' : '在光标处插入精确静音'}
+            disabled={multi ? !count : !selected}
+            onClick={() =>
+              multi
+                ? setSpacing({ batch: true, id: '', value: lines[batch[0]].gap })
+                : operate(index, 'insert', range(selected))
+            }
           >
-            <Icon name="plus" />
-            间隔
+            {!multi && <Icon name="plus" />}
+            {multi ? '句后间隔' : '间隔'}
           </Button>
         </Pop.Anchor>
         <Pop.Portal>
@@ -667,11 +876,13 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
               <>
                 <Numeric
                   label={
-                    spacing.pos != null
-                      ? '句中间隔（秒）'
-                      : gapIndex < 0
-                        ? '章首间隔（秒）'
-                        : '第 ' + (gapIndex + 1) + ' 句后间隔（秒）'
+                    spacing.batch
+                      ? '已选 ' + count + ' 句的句后间隔（秒）'
+                      : spacing.pos != null
+                        ? '句中间隔（秒）'
+                        : gapIndex < 0
+                          ? '章首间隔（秒）'
+                          : '第 ' + (gapIndex + 1) + ' 句后间隔（秒）'
                   }
                   min={0}
                   max={60}
@@ -695,7 +906,8 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
                   disabled={!(spacing.value >= 0 && spacing.value <= 60)}
                   onClick={async () => {
                     setSpacing(undefined)
-                    if (spacing.pos != null) await split(gapIndex, spacing.pos, spacing.value)
+                    if (spacing.batch) changePicked((x) => ({ ...x, gap: spacing.value }))
+                    else if (spacing.pos != null) await split(gapIndex, spacing.pos, spacing.value)
                     else if (gapIndex < 0) change({ lead: spacing.value })
                     else replace(gapIndex, { gap: spacing.value, pin: lines[gapIndex].pin })
                   }}
@@ -707,30 +919,96 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
           </Pop.Content>
         </Pop.Portal>
       </Pop.Root>
-      <Button className="plain leadButton" onClick={() => setSpacing({ id: '', value: doc.lead })}>
-        章首 {doc.lead}s
-      </Button>
-      {selected && (
-        <Button
-          aria-label="单句设置"
-          title="单句参数和录音版本"
-          className="plain detailsButton"
-          aria-pressed={visible}
-          icon="settings"
-          onClick={() => setPanel('books', !visible)}
-        >
-          单句
-        </Button>
+      {multi ? (
+        <>
+          <Button
+            className="plain"
+            icon="trash"
+            aria-label="移除选中"
+            title="移除选中"
+            disabled={!count}
+            onClick={removePicked}
+          />
+
+          <Button
+            className="primary detailsButton"
+            icon="speak"
+            disabled={!canGenerate || !todo.length}
+            title="只生成选中且未完成的台词，跳过排队中和配置不完整的句子"
+            onClick={() =>
+              action(
+                'render',
+                undefined,
+                batch.map((i) => lines[i].id),
+              )
+            }
+          >
+            生成选中{todo.length !== count ? ' · ' + todo.length + ' 句' : ''}
+          </Button>
+        </>
+      ) : (
+        <>
+          <Button className="plain leadButton" onClick={() => setSpacing({ id: '', value: doc.lead })}>
+            章首 {doc.lead}s
+          </Button>
+          {selected && (
+            <Button
+              aria-label="单句设置"
+              title="单句参数和录音版本"
+              className="plain detailsButton"
+              aria-pressed={visible && !editingRole}
+              icon="settings"
+              onClick={() => {
+                setRoleTarget('')
+                return setPanel('books', !!editingRole || !visible)
+              }}
+            >
+              单句
+            </Button>
+          )}
+          {selected && (
+            <Button
+              className="plain"
+              disabled={!!states[index].pending || !canGenerate || !!problem(selected)}
+              icon="speak"
+              onClick={() => render(index)}
+            >
+              {states[index].current ? '重新录制' : '生成本句'}
+            </Button>
+          )}
+        </>
       )}
-      {selected && (
-        <Button
-          className="plain"
-          disabled={!!states[index].pending || !env.ready || !!problem(selected)}
-          icon="speak"
-          onClick={() => render(index)}
+      <Button
+        className="plain multiToggle"
+        aria-pressed={multi}
+        onClick={() => {
+          if (multi) exitMulti()
+          else {
+            setSpacing(undefined)
+            setMulti(true)
+          }
+        }}
+      >
+        {multi ? '退出多选' : '多选'}
+      </Button>
+      {multi && (
+        <label
+          className="pickAll"
+          title={filtered ? '全选所有筛选结果（含其他页）' : '全选本章台词（含其他页）'}
         >
-          {states[index].current ? '重新录制' : '生成本句'}
-        </Button>
+          全选
+          <input
+            type="checkbox"
+            className="pickSentence"
+            aria-label={filtered ? '全选筛选结果' : '全选本章'}
+            disabled={!indices.length}
+            checked={count > 0 && count === indices.length}
+            ref={(el) => {
+              if (el) el.indeterminate = count > 0 && count < indices.length
+            }}
+            onChange={(e) => (e.target.checked ? pickAll(indices) : clearPicked())}
+          />
+        </label>
       )}
     </div>
   )
@@ -755,9 +1033,10 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
           <button
             className="speakerChip"
             key={name}
-            title={name}
+            title={name + ' · 右键设置默认生成参数'}
+            onContextMenu={(e) => roleMenu(e, name)}
             style={tint(n)}
-            aria-pressed={castOpen && currentRole === name}
+            aria-pressed={editingRole === name || (castOpen && currentRole === name)}
             onClick={() => {
               setRole(name)
               showCast(true)
@@ -839,6 +1118,13 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
                 ]}
                 onChange={(id) => bind(currentRole, id)}
               />
+              <Button
+                icon="settings"
+                className="plain"
+                title="默认生成参数"
+                aria-label="默认生成参数"
+                onClick={() => openDefaults(currentRole)}
+              />
               <Button icon="library" className="plain" onClick={() => go('library')}>
                 音色库
               </Button>
@@ -859,21 +1145,34 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
     createPortal(
       <div inert={busy} className="bookParams">
         <div className="lineTarget">
-          <b>{selected ? '第 ' + (index + 1) + ' 句 · ' + selected.role : '单句设置'}</b>
+          <b>
+            {editingRole
+              ? editingRole + ' · 默认生成参数'
+              : selected
+                ? '第 ' + (index + 1) + ' 句 · ' + selected.role
+                : '单句设置'}
+          </b>
           <Button
             icon="close"
             className="plain"
-            aria-label="收起单句设置"
+            aria-label={editingRole ? '收起角色设置' : '收起单句设置'}
             onClick={() => setPanel('books', false)}
           />
         </div>
-        {!selected ? (
+        {!editingRole && !selected ? (
           <small>选择一句台词以查看参数和录音。</small>
         ) : (
           <>
-            {(states[index].reason || states[index].failure || selected.pin) && (
+            {editingRole && (
+              <small>
+                适用于本书中该角色的所有章节。单句自定项和已固定的录音会保留。修改后点「保存修改」。
+              </small>
+            )}
+            {!editingRole && (states[index].reason || states[index].failure || selected.pin) && (
               <p className="sideHint">
-                {states[index].reason || states[index].failure || '已固定录音，修改单句参数会取消固定。'}
+                {states[index].reason ||
+                  states[index].failure ||
+                  '已固定此版。取消固定或修改单句参数后，保存时将按当前参数匹配录音，旧版会保留。'}
               </p>
             )}
             {layer && Object.keys(layer).length > 0 && (
@@ -894,45 +1193,112 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
                     <Icon name="close" />
                   </Button>
                 ))}
-                <Button className="plain resetLine" onClick={() => writeLayer({})}>
+                <Button
+                  className="plain resetLine"
+                  title={
+                    editingRole
+                      ? '重置该角色的音色和所有自定参数'
+                      : '清除单句参数和固定版本，使用角色默认参数'
+                  }
+                  onClick={() => writeLayer({})}
+                >
                   全部重置
                 </Button>
               </div>
             )}
-            {!!states[index].takes.length && (
-              <details key={'versions' + selected.id} className="lineVersions">
-                <summary>录音版本 · {states[index].takes.length}</summary>
-                {selected.pin && (
-                  <Button onClick={() => replace(index, { pin: '' })}>恢复跟随角色</Button>
-                )}
-                {states[index].takes.map((t) => (
-                  <div key={t.id}>
+            {!editingRole && (
+              <section className="recordings">
+                <details
+                  key={'versions' + selected.id}
+                  className="lineVersions"
+                  ref={versions}
+                  data-line={selected.id}
+                >
+                  <summary>录音版本 · {states[index].takes.length}</summary>
+                  {!states[index].takes.length && <small>暂无录音，可直接导入本句的配音。</small>}
+                  {selected.pin && (
                     <Button
-                      icon="play"
-                      className="plain"
-                      aria-label={'试听版本 ' + t.id}
-                      onClick={() => hear(t.id, '录音版本 · ' + when(t.id))}
-                    />
-                    <small title={t.text + ' · ' + t.style}>
-                      {when(t.id)} · {t.voiceName} · {t.duration} 秒<br />
-                      种子 {t.seed}
-                    </small>
-                    <Button
-                      disabled={
-                        t.text !== selected.text.trim() ||
-                        (t as Take & { role: string }).role !== selected.role ||
-                        t.id === selected.pin
-                      }
-                      onClick={() => replace(index, { pin: t.id })}
+                      title="保留单句设置和历史录音，若无匹配版本则需重新生成"
+                      onClick={() => replace(index, { pin: '' })}
                     >
-                      {states[index].current === t.id ? '当前版本' : '选用此版'}
+                      取消固定
                     </Button>
-                  </div>
-                ))}
-              </details>
+                  )}
+                  {states[index].takes.map((t, offset, history) => {
+                    const number = history.length - offset
+                    const current = states[index].current === t.id
+                    const mismatch = t.text !== selected.text.trim() || t.role !== selected.role
+                    const label = '版本 #' + number
+                    return (
+                      <div key={t.id} className="takeVersion" data-current={current}>
+                        <span className="versionNumber">#{number}</span>
+                        <Button
+                          icon={playingTake === t.id ? 'pause' : 'play'}
+                          className="plain"
+                          title={(playingTake === t.id ? '暂停' : '试听') + label}
+                          aria-label={(playingTake === t.id ? '暂停' : '试听') + label}
+                          onClick={() =>
+                            hear(t.id, '第 ' + (index + 1) + ' 句 · ' + label + ' · ' + when(t.id))
+                          }
+                        />
+                        <small
+                          title={
+                            'importedFile' in t
+                              ? t.importedFile + ' · ' + t.text
+                              : t.text + ' · ' + t.style
+                          }
+                        >
+                          {when(t.id)} · {t.duration} 秒
+                          <span>
+                            {'importedFile' in t
+                              ? '导入 · ' + t.importedFile
+                              : t.voiceName + ' · 种子 ' + t.seed}
+                          </span>
+                        </small>
+                        <Button
+                          className="plain"
+                          icon="folder"
+                          title="打开所在文件夹"
+                          aria-label={'打开所在文件夹 · ' + label}
+                          onClick={() => api('books/audio/' + at.book + '/' + t.id + '/folder', {})}
+                        />
+                        <Button
+                          className="plain versionChoice"
+                          aria-label={(current ? '当前版本' : '选用版本') + ' #' + number}
+                          aria-pressed={current}
+                          title={
+                            mismatch
+                              ? '台词或角色已变更，仅可试听'
+                              : current
+                                ? t.id === selected.pin
+                                  ? '当前版本已固定'
+                                  : '当前版本，点击固定'
+                                : '选用并固定' + label
+                          }
+                          disabled={mismatch || t.id === selected.pin}
+                          onClick={() => replace(index, { pin: t.id })}
+                        >
+                          <span aria-hidden="true">{current && <Icon name="check" />}</span>
+                        </Button>
+                      </div>
+                    )
+                  })}
+                </details>
+                <Button
+                  className="plain importRecording"
+                  icon="plus"
+                  disabled={!selected.text.trim()}
+                  title={
+                    selected.text.trim() ? '保存剧本并导入本地录音，自动选用新版本' : '请先填写本句台词'
+                  }
+                  onClick={() => action('import', undefined, selected.id)}
+                >
+                  导入录音
+                </Button>
+              </section>
             )}
             <Parameters
-              key={selected.id}
+              key={editingRole ? 'role:' + editingRole : selected.id}
               v={env}
               p={p}
               voice={p.voice}
@@ -968,6 +1334,20 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
         </div>
 
         <div className="actions">
+          <Pronunciation
+            book={at.book}
+            chapter={at.chapter}
+            draft={!!draft}
+            source={selected?.text || ''}
+            options={selected ? resolved(doc, selected) : { model: env.model }}
+            select={(ids) => {
+              resetFilters()
+              setMulti(true)
+              setPicked(new Set(ids))
+              setPage(Math.floor(lines.findIndex((x) => x.id === ids[0]) / pageSize))
+              setImporting(false)
+            }}
+          />
           <Button icon="panel" className="plain" aria-label="切换书籍目录" onClick={toggleDirectory}>
             <span>书籍目录</span>
           </Button>
@@ -998,8 +1378,8 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
         <section className="bookOverview">
           <div className="line bookActions">
             <div className="actions">
-              {!env.ready && (
-                <Button className="plain" onClick={() => go('home', { ttsTab: true })}>
+              {!canGenerate && (
+                <Button className="plain" onClick={() => go('home', { setupTab: 'speech' })}>
                   配置环境 ›
                 </Button>
               )}
@@ -1021,10 +1401,19 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
               <Button
                 icon="speak"
                 className="primary"
-                disabled={!env.ready || !available}
-                onClick={() => action('render')}
+                disabled={multi || !canGenerate || !available}
+                title={
+                  multi
+                    ? '多选模式请用生成选中'
+                    : filtered
+                      ? '只补齐筛选结果中缺少的配音'
+                      : '补齐本章缺少的配音'
+                }
+                onClick={() =>
+                  action('render', undefined, filtered ? indices.map((i) => lines[i].id) : undefined)
+                }
               >
-                补齐配音
+                {filtered ? '补齐筛选结果' : '补齐配音'}
               </Button>
             </div>
           </div>
@@ -1045,10 +1434,13 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
             key={player.id}
             source={player}
             lines={lines}
+            onPlayingChange={setPlaying}
+            onToggleHandled={clearToggle}
             onLocate={(i) => {
-              setFilter(false)
+              resetFilters()
+              setMulti(false)
               setPage(Math.floor(i / pageSize))
-              setActive(lines[i].id)
+              selectLine(lines[i].id)
               requestAnimationFrame(() =>
                 document.getElementById('book-' + lines[i].id)?.scrollIntoView({ block: 'center' }),
               )
@@ -1057,21 +1449,75 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
         </section>
       )}
       {side}
+      {menu && (
+        <ContextMenu point={menu} close={() => setMenu(undefined)}>
+          <small>{menu.name}</small>
+          <Button icon="settings" onClick={() => openDefaults(menu.name)}>
+            默认生成参数
+          </Button>
+          <Button
+            icon="check"
+            disabled={!indices.some((i) => lines[i].role === menu.name)}
+            onClick={() => {
+              setMenu(undefined)
+              pickAll(indices.filter((i) => lines[i].role === menu.name))
+            }}
+          >
+            {filtered ? '选中结果中该角色的台词' : '选中该角色本章台词'}
+          </Button>
+        </ContextMenu>
+      )}
       <section className="box script">
         <div className="line scriptHeading">
           <h2>章节剧本</h2>
-          <div className="actions">
-            {lines.length > 0 && (
+          {lines.length > 0 && (
+            <div className="scriptFilters">
+              <Choice
+                label="按角色筛选"
+                value={speaker}
+                options={[['', '全部角色'], ...roleNames.map((n) => [n, n] as [string, string])]}
+                onChange={(name) => {
+                  resetResults()
+                  setSpeaker(name)
+                }}
+              />
+              <label className="bookSearch">
+                <Icon name="scan" />
+                <input
+                  type="search"
+                  aria-label="搜索台词"
+                  placeholder="搜索台词"
+                  value={query}
+                  onChange={(e) => {
+                    resetResults()
+                    setQuery(e.target.value)
+                  }}
+                />
+              </label>
               <Button
-                className="plain"
+                className="plain showMissing"
+                aria-pressed={filter}
                 onClick={() => {
+                  resetResults()
                   setFilter(!filter)
-                  setPage(0)
                 }}
               >
-                {filter ? '显示全部' : '仅看未完成'}
+                仅看未完成
               </Button>
-            )}
+              {filtered && (
+                <Button
+                  className="plain resetScript"
+                  icon="close"
+                  title="清除筛选"
+                  aria-label="清除全部筛选"
+                  onClick={resetFilters}
+                >
+                  {indices.length} 句
+                </Button>
+              )}
+            </div>
+          )}
+          <div className="actions">
             <Button icon="file" onClick={() => setImporting(!importing)}>
               {importing ? '收起导入' : '导入剧本'}
             </Button>
@@ -1081,62 +1527,21 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
           </div>
         </div>
         {importing && (
-          <div className="bookImport">
-            <p>
-              每行一句，未标角色时使用旁白。用 [角色] 分配台词，用 [pause 1.2] 设置上一句后的静音间隔。
-            </p>
-            <textarea
-              rows={6}
-              aria-label="剧本原文"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder={demo}
+          <Suspense fallback={<small>正在打开剧本编辑器…</small>}>
+            <ScriptImport
+              draft={importDraft}
+              roles={roles}
+              existing={lines.length}
+              tags={tags}
+              model={doc.defaults.model || env.model}
+              onAppend={addLines}
             />
-            <div className="actions">
-              <input
-                hidden
-                ref={file}
-                type="file"
-                accept=".txt,text/plain"
-                onChange={async (e) => {
-                  const f = e.target.files?.[0]
-                  e.target.value = ''
-                  if (!f) return
-                  try {
-                    if (f.size > 5000000) throw Error('请分章导入小于 5 MB 的剧本')
-                    setInput(new TextDecoder('utf-8', { fatal: true }).decode(await f.arrayBuffer()))
-                  } catch (e) {
-                    report(e instanceof TypeError ? '请选择 UTF-8 文本' : e)
-                  }
-                }}
-              />
-              <Button icon="folder" onClick={() => file.current?.click()}>
-                选择 TXT
-              </Button>
-              <Button className="plain" onClick={() => setInput(demo)}>
-                填入示例
-              </Button>
-              <Button
-                className="primary"
-                disabled={!input.trim()}
-                onClick={() => {
-                  const parsed = parseScript(
-                    input,
-                    new Set(tags.filter((t) => !t.scope).map((t) => t.en)),
-                  )
-                  addLines(parsed.lines, parsed.lead)
-                  setInput('')
-                }}
-              >
-                追加到本章
-              </Button>
-            </div>
-          </div>
+          </Suspense>
         )}
 
         {!!lines.length && (
           <>
-            {toolbar}
+            {(indices.length > 0 || multi) && toolbar}
             {shown.map((i) => {
               const x = lines[i],
                 s = states[i]
@@ -1153,23 +1558,42 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
                   i={i}
                   x={x}
                   stamp={starts[i]}
+                  duration={s.takes.find((t) => t.id === s.current)?.duration}
+                  playing={playingTake === s.current}
+                  onHear={() => {
+                    selectLine(x.id)
+                    hear(s.current, '第 ' + (i + 1) + ' 句 · ' + x.role)
+                  }}
                   names={roleNames}
-                  active={selected === x}
-                  ready={env.ready}
+                  active={!multi && !editingRole && selected === x}
+                  checked={multi ? picked.has(x.id) : undefined}
+                  editing={(focused) => setEditingText(focused ? x.id : '')}
+                  canMoveUp={i > 0 && indices.includes(i - 1)}
+                  toggle={(range) => togglePicked(i, range)}
+                  roleMenu={(e) => roleMenu(e, x.role)}
+                  ready={canGenerate}
                   current={!!s.current}
-                  last={i === lines.length - 1}
+                  last={!indices.includes(i + 1)}
                   pending={!!s.pending}
                   reason={s.reason}
                   info={info}
-                  v5={env.version === 'v5'}
-                  select={() => setActive(x.id)}
+                  tones={tones}
+                  v5={family(resolved(doc, x).model) === 'v5'}
+                  select={() => selectLine(x.id)}
                   run={(k, span) => operate(i, k, span)}
                   patch={(patch) => replace(i, patch)}
                   paste={(text) => paste(i, text)}
                 />
               )
             })}
-            {!indices.length && <p>本章已全部配音</p>}
+            {!indices.length && (
+              <div className="emptyScript">
+                <span>{filter && !term && !speaker ? '本章已全部配音' : '没有匹配的台词'}</span>
+                <Button className="plain" onClick={resetFilters}>
+                  清除筛选
+                </Button>
+              </div>
+            )}
             {pages > 1 && (
               <div className="actions bookPages">
                 <Button disabled={!currentPage} onClick={() => setPage(currentPage - 1)}>

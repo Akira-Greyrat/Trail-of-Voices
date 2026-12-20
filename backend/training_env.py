@@ -1,4 +1,4 @@
-"""Read-only discovery and serial, offline training checks for Irodori v5."""
+"""Read-only discovery and serial, offline training checks for Irodori."""
 import hashlib
 import json
 import os
@@ -17,11 +17,31 @@ PROBE = Path(__file__).with_name('training_probe.py').resolve()
 REPORT = DATA/'training-check.json'
 
 
+def selected():
+    return engine.env.prefs().get('trainingVersion', 'v5')
+
+
+def resolve(version=None):
+    version = selected() if version is None else version
+    if version not in ('v4.1', 'v5'):
+        raise ValueError('请选择 V4.1 Small 或 V5 Small 标准版')
+    return engine.for_version(version)
+
+
+def report_file(version):
+    return REPORT if version == 'v5' else REPORT.with_name('training-check-v4.json')
+
+
+def recipe_path(info):
+    name = 'train_v5_small_lora.yaml' if info['version']=='v5' else 'train_v4_small_lora.yaml'
+    return info['script'].parent/'configs'/name
+
+
 def describe(info):
     paths = info['paths']
     v5 = info['version'] == 'v5'
-    root = info['script'].parent if info['script'] and v5 else None
-    recipe = root/'configs/train_v5_small_lora.yaml' if root else None
+    root = info['script'].parent if info['script'] else None
+    recipe = recipe_path(info) if root else None
     trainer = root/'train.py' if root else None
     items = []
     signature = []
@@ -34,18 +54,18 @@ def describe(info):
                 stat = p.stat()
                 signature.append((str(p), stat.st_size, stat.st_mtime_ns))
 
-    row('Python 3.12 · Irodori v5', '选择 Irodori TTS Desktop v5 根目录。', info['python'] if v5 else None)
-    row('训练入口与 LoRA 配置', '检查 v5 运行目录中的 train.py 和训练配置。', trainer, recipe)
-    layer = paths['torch'] if v5 else None
+    row('Python 3.12 · Irodori v5' if v5 else 'Python 3.10 · Irodori v4', '选择对应版本的 Irodori Desktop 目录。', info['python'])
+    row('训练入口与 LoRA 配置', '检查对应版本运行目录中的 train.py 和训练配置。', trainer, recipe)
+    layer = paths['torch']
     row('PyTorch · CUDA', '选择已有计算环境或从本地导入匹配的 WHL。',
         layer/'torch/lib/torch_cuda.dll' if layer else None,
         layer/'torchaudio/__init__.py' if layer else None)
-    model = paths.get('v5')
-    row('v5 Small 标准版与分词器', '训练需要标准版和分词器，INT8 仅用于生成。', model,
+    model = paths.get(info['version'])
+    row(info['version']+' Small 标准版与分词器', '训练需要标准版和分词器，INT8 仅用于生成。', model,
         model.parent/'tokenizer/tokenizer.json' if model else None,
         model.parent/'tokenizer/tokenizer_config.json' if model else None)
     row('Semantic DACVAE', '在生成资源目录中选择已有编解码器。', paths['codec'])
-    if info['python'] and v5:
+    if info['python']:
         packages = info['python'].parent/'Lib/site-packages'
         for name in ('peft', 'accelerate', 'transformers', 'yaml', 'safetensors'):
             for folder in (packages, layer):
@@ -56,14 +76,14 @@ def describe(info):
     for source in (PROBE, Path(__file__)):
         signature.append(source.stat().st_mtime_ns)
     key = hashlib.sha256(json.dumps(signature).encode()).hexdigest()
-    return dict(checks=items, ready=all(item['ok'] for item in items),
+    return dict(version=info['version'], checks=items, ready=all(item['ok'] for item in items),
                 key=key, free=shutil.disk_usage(DATA).free)
 
 
 def status():
-    result = describe(engine.inspect())
+    result = describe(resolve())
     try:
-        last = load(REPORT, {})
+        last = load(report_file(result['version']), {})
     except (OSError, ValueError):
         last = {}
     if result['ready'] and isinstance(last, dict) and last.get('key') == result['key']:
@@ -71,14 +91,16 @@ def status():
     return result
 
 
-def reveal(index):
-    items = describe(engine.inspect())['checks']
+def reveal(index, version=None):
+    items = describe(resolve(version))['checks']
     if type(index) is not int or not 0 <= index < len(items) or not items[index]['ok']:
         raise ValueError('该文件尚未就绪，请重新检测')
     os.startfile(Path(items[index]['path']).parent)
 
 
-def prepare(info, trial, key=None):
+def prepare(info, trial, key=None, version=None):
+    if version and version != info['version']:
+        raise ValueError('训练版本不匹配')
     state = describe(info)
     if not state['ready']:
         raise ValueError('请先配置训练环境中缺失的文件')
@@ -86,16 +108,17 @@ def prepare(info, trial, key=None):
         raise ValueError('运行环境已变化，请重新发起检查')
     if trial and state['free'] < 1024**3:
         raise ValueError('试训练前请在数据目录所在磁盘留出 1 GiB 空间')
-    return dict(kind=KIND, label='训练环境', model='v5 Small',
+    return dict(kind=KIND, label='训练环境', model=info['version']+' Small',
                 text='LoRA 一步试训练' if trial else '验证训练环境',
-                request=dict(trial=trial, key=state['key']))
+                request=dict(trial=trial, key=state['key'], version=info['version']))
 
 
 def runtime(info, trial):
     paths = info['paths']
-    spec = dict(trial=trial, model=str(paths['v5']), codec=str(paths['codec']),
-                torch=str(paths['torch']), recipe=str(info['script'].parent/'configs/train_v5_small_lora.yaml'),
-                files=[(str(paths[k].parent/name), sha) for k in ('v5','codec')
+    version = info['version']
+    spec = dict(trial=trial, version=version, model=str(paths[version]), codec=str(paths['codec']),
+                torch=str(paths['torch']), recipe=str(recipe_path(info)),
+                files=[(str(paths[k].parent/name), sha) for k in (version,'codec')
                        for name, _, sha in engine.files(k)])
     env = engine.process_env(info)
     env.update(HF_DATASETS_OFFLINE='1', WANDB_MODE='disabled', PYTHONIOENCODING='utf-8')
@@ -107,8 +130,8 @@ def runtime(info, trial):
 class Probe:
     """One queue attempt. Only this interpreter owns the CUDA context."""
     def __init__(self, task):
-        info = engine.inspect()
         request = task['request']
+        info = resolve(request.get('version','v5'))
         prepare(info, **request)
         self.progress = dict(percent=1, msg='正在启动训练检查')
         self.cancelled = False
@@ -151,7 +174,7 @@ class Probe:
             if code or not self.report.get('passed'):
                 self.report.update(passed=False, msg=self.report.get('error') or
                                    '检查进程异常退出或超时，请检查内存及驱动。' + line)
-            save(REPORT, self.report)
+            save(report_file(self.report.get('version','v5')), self.report)
             return dict(state='done' if self.report['passed'] else 'error', msg=self.report['msg'])
         finally:
             timeout.cancel()

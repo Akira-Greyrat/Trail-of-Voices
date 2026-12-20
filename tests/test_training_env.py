@@ -51,6 +51,35 @@ class TrainingChecks(unittest.TestCase):
         self.info['version'] = 'v4.1'
         self.assertFalse(training.describe(self.info)['ready'])
 
+    def test_independent_version_reports_and_frozen_check(self):
+        recipe = self.info['script'].parent/'configs/train_v4_small_lora.yaml'
+        recipe.touch()
+        v4 = dict(self.info, version='v4.1', paths={**self.info['paths'],'v4.1':self.home/'model.safetensors'})
+        prefs = {'trainingVersion':'v4.1'}
+        with patch.object(training.engine.env,'prefs',return_value=prefs), \
+             patch.object(training.engine,'inspect',return_value=self.info), \
+             patch.object(training.engine,'runtimes',return_value={'v4.1':v4,'v5':self.info}):
+            request = training.prepare(training.resolve(), True)['request']
+            self.assertEqual(request['version'],'v4.1')
+            training.report_file('v4.1').write_text(json.dumps(dict(**request, passed=True)), 'utf8')
+            self.assertTrue(training.status()['report']['passed'])
+            prefs['trainingVersion'] = 'v5'
+            self.assertNotIn('report',training.status())
+            self.assertEqual(training.resolve()['version'],'v5')
+            self.assertEqual(training.prepare(training.resolve(request['version']),**request)['request'],request)
+            with self.assertRaisesRegex(ValueError,'训练版本不匹配'):
+                training.prepare(training.resolve(),**request)
+            with self.assertRaises(ValueError):
+                training.resolve('v4-large-int8')
+
+    def test_no_fallback_to_another_training_base(self):
+        with patch.object(training.engine,'inspect',return_value=self.info), \
+             patch.object(training.engine,'runtimes',return_value={'v5':self.info}):
+            missing = training.resolve('v4.1')
+            self.assertEqual(missing['version'],'v4.1')
+            self.assertFalse(training.describe(missing)['ready'])
+            self.assertIsNone(missing['python'])
+
     def test_report_and_queued_task_are_bound_to_files(self):
         with patch.object(training.engine, 'inspect', return_value=self.info):
             request = training.prepare(self.info, True)['request']

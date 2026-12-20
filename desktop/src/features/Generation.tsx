@@ -1,17 +1,19 @@
+import { Pronunciation } from './Pronunciation'
 import { ask } from '../components/Decision'
 import { create } from 'zustand'
 import { useCallback, useRef, useState, useLayoutEffect } from 'react'
-import { Parameters, useTags, TagBar, issue } from './SpeechControls'
+import { Parameters, PerformanceBar, useTags, TagBar, issue } from './SpeechControls'
 import { useQuery } from '@tanstack/react-query'
 import { Button, Choice, Icon, Meter, ErrorView } from '../components/ui'
 import { AudioPlayer } from '../components/AudioPlayer'
-import { api, choose, modelName, queue, refreshQueue, speech, when } from '../services/api'
+import { api, choose, queue, refreshQueue, speech, when } from '../services/api'
 import type { Profile, Speech, Take } from '../services/types'
-import { current, editor, flush, reuse, selectVoice, update } from '../stores/profiles'
+import { available, family, options } from '../services/models'
+import { changeModel, current, editor, flush, reuse, selectVoice, update } from '../stores/profiles'
 import { go, notify, togglePanel } from '../stores/workspace'
 import { change, stop } from './Queue'
 
-const settings = () => go('home', { ttsTab: true })
+const settings = () => go('home', { setupTab: 'speech' })
 const usePreview = create(() => ({ pending: '', playing: '' }))
 const clearRequest = () => usePreview.setState({ pending: '' })
 const openOutput = (id: string) => api('tts/outputs/' + id + '/open', {})
@@ -198,6 +200,11 @@ function Output({ v, x }: { v: Speech; x: Take }) {
         </div>
       </div>
       <p>{x.text}</p>
+      {x.spokenText && (
+        <p>
+          <small>实际读音 · {x.spokenText}</small>
+        </p>
+      )}
       <AudioPlayer
         key={x.id}
         path={'tts/audio/outputs/' + x.id}
@@ -214,10 +221,11 @@ function Editor({ v, p, voice }: { v: Speech; p: Profile; voice: string }) {
   const { data: q } = useQuery({ ...queue, enabled: false })
   const tags = useTags(v)
   const [preview, setPreview] = useState(false)
+  useLayoutEffect(() => setPreview(false), [p.model])
   const latestTask = q?.recent?.[0]
   const failure =
     latestTask?.state === 'error' && ['preload', 'tts'].includes(latestTask.kind) ? latestTask : null
-  const v5 = v.version === 'v5',
+  const v5 = family(p.model) === 'v5',
     busy = q?.state === 'running',
     lines = batch
       ? text
@@ -267,14 +275,17 @@ function Editor({ v, p, voice }: { v: Speech; p: Profile; voice: string }) {
   return (
     <section className="box speechEditor">
       <div className="line editorTop">
-        <TagBar
-          tags={tags}
-          preview={preview}
-          text={text}
-          tool={() => tool.current}
-          setText={setText}
-          v5={v5}
-        />
+        {v5 ? (
+          <TagBar
+            tags={tags}
+            preview={preview}
+            text={text}
+            tool={() => tool.current}
+            setText={setText}
+          />
+        ) : (
+          <PerformanceBar style={p.style} onChange={(style) => update({ style })} />
+        )}
         <div className="editorStatus">
           <button
             id="batchSpeech"
@@ -307,7 +318,9 @@ function Editor({ v, p, voice }: { v: Speech; p: Profile; voice: string }) {
         <div id="tagPreview" onClick={() => setPreview(false)}>
           {text.split(/(\[[^\]\n]+\]|<\/?[a-z]+>)/gi).map((s, i) => {
             if (!(i % 2)) return s
-            const t = tags.find((x) => x.en === s.replace(/^<\/?|^\[|[>\]]$/g, ''))
+            const t = tags.find(
+              (x) => !!x.scope === s.startsWith('<') && x.en === s.replace(/^<\/?|^\[|[>\]]$/g, ''),
+            )
             return (
               <mark data-tag={t?.category} key={i}>
                 {s.startsWith('</') ? '结束' : ''}
@@ -364,7 +377,13 @@ function Editor({ v, p, voice }: { v: Speech; p: Profile; voice: string }) {
           )
         )}
         <small className="synthShortcut">Ctrl + Enter</small>
-        <Button id="synthesize" className="primary" icon="speak" disabled={!v.ready} onClick={submit}>
+        <Button
+          id="synthesize"
+          className="primary"
+          icon="speak"
+          disabled={!available(v, p.model)}
+          onClick={submit}
+        >
           {batch ? '批量' : ''}
           {busy || q?.held || q?.waiting ? '加入队列' : batch ? '生成' : '生成语音'}
         </Button>
@@ -409,10 +428,10 @@ export function Generation() {
   useLayoutEffect(() => {
     if (
       v &&
-      (!p || state.version !== v.version || (state.voice && !v.voices.some((x) => x.id === state.voice)))
+      (!p || state.primary !== v.model || (state.voice && !v.voices.some((x) => x.id === state.voice)))
     )
       selectVoice(v)
-  }, [v, p, state.version, state.voice])
+  }, [v, p, state.primary, state.voice])
   if (error) return <ErrorView error={error} />
   if (!v || !p) return <p>正在读取本地音色与模型…</p>
   const output = v.history.find((x) => x.id === state.take) || v.history[0]
@@ -430,14 +449,12 @@ export function Generation() {
         <Choice
           label="基础模型"
           value={p.model}
-          options={[v.version, v.version + '-int8'].map((k) => [
-            k,
-            modelName(k) + (v.paths[k] ? '' : '（未配置）'),
-          ])}
-          onChange={(model) => update({ model })}
+          options={options(v)}
+          onChange={(model) => changeModel(v, model)}
         />
-        <Preload model={p.model} ready={v.ready && !!v.paths[p.model]} />
+        <Preload model={p.model} ready={available(v, p.model)} />
         <div className="actions">
+          <Pronunciation source={state.text} options={{ ...p, voice: state.voice }} />
           <Button icon="panel" className="plain" onClick={togglePanel}>
             参数设置
           </Button>
@@ -446,9 +463,9 @@ export function Generation() {
           </Button>
         </div>
       </header>
-      {!v.ready && (
+      {!available(v, p.model) && (
         <section className="box banner">
-          生成环境待配置<Button onClick={settings}>去配置</Button>
+          所选模型或运行环境待配置<Button onClick={settings}>去配置</Button>
         </section>
       )}
       <Editor v={v} p={p} voice={state.voice} />

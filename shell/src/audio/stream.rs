@@ -88,7 +88,12 @@ pub struct Stream {
     silence: u16,
 }
 impl Stream {
-    pub fn start(path: &Path, at: f64, end: Option<f64>) -> Result<Option<Self>, String> {
+    pub fn start(
+        path: &Path,
+        at: f64,
+        end: Option<f64>,
+        speed: f64,
+    ) -> Result<Option<Self>, String> {
         let mut reader = open(path)?;
         let spec = reader.spec();
         let frame = |seconds: f64| (seconds * spec.sample_rate as f64).round() as u32;
@@ -100,14 +105,30 @@ impl Stream {
         if first >= last {
             return Ok(None);
         }
-        reader.seek(first).map_err(|e| e.to_string())?;
-        let mut input = samples(reader).take((last - first) as usize * spec.channels as usize);
+        let mut input: Box<dyn Iterator<Item = std::io::Result<f32>> + Send> = if speed == 1. {
+            reader.seek(first).map_err(|e| e.to_string())?;
+            Box::new(
+                samples(reader)
+                    .take((last - first) as usize * spec.channels as usize)
+                    .map(|s| s.map_err(std::io::Error::other)),
+            )
+        } else {
+            Box::new(super::tempo::Tempo::open(
+                path,
+                first as f64 / spec.sample_rate as f64,
+                last - first,
+                speed,
+            )?)
+        };
         let size = FRAMES * spec.channels as usize;
         let first_block = input
             .by_ref()
             .take(size)
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| e.to_string())?;
+        if first_block.is_empty() {
+            return Err("无法读取音频".into());
+        }
         let (output, blocks) = mpsc::sync_channel(3);
         let clock = Clock::default();
         let failed = clock.failed.clone();

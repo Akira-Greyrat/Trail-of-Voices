@@ -1,0 +1,310 @@
+import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { request } from '../services/api'
+import { layout, type Point } from './readingLayout'
+import type { Page } from './Reader'
+
+// Cues are half-open, so silence between sentences has no highlighted text.
+function locate(cues: Page['cues'], t: number) {
+  let lo = 0,
+    hi = cues.length
+  while (lo < hi) {
+    const m = (lo + hi) >>> 1
+    if (cues[m][0] <= t) lo = m + 1
+    else hi = m
+  }
+  const previous = lo - 1
+  return { previous, active: previous >= 0 && t < cues[previous][1] ? previous : -1 }
+}
+function secondsAt(page: Page, point: Point) {
+  const ordinal = page.cueLines.findIndex((line) => line >= point.index)
+  // Unvoiced text seeks to the next recording. After the last one, replay it.
+  if (ordinal < 0) return page.cues.at(-1)?.[0] ?? 0
+  const cue = page.cues[ordinal]
+  if (page.cueLines[ordinal] !== point.index) return cue[0]
+  const size = page.lines[point.index].text.length || 1
+  return cue[0] + ((cue[1] - cue[0]) * Math.min(size - 1, point.offset)) / size
+}
+function audioPoint(page: Page, ordinal: number, time: number): Point {
+  const index = page.cueLines[ordinal]
+  const [start, end] = page.cues[ordinal]
+  const count = page.lines[index].text.length
+  const offset = Math.floor(((time - start + 0.000001) / Math.max(0.001, end - start)) * count)
+  return { index, offset: Math.max(0, Math.min(count - 1, offset)), align: 0.35 }
+}
+
+export function useReadingProgress(
+  page: Page,
+  flow: RefObject<HTMLDivElement | null>,
+  paper: RefObject<HTMLDivElement | null>,
+  prefs: Page['prefs'],
+  open: boolean,
+) {
+  const signature = page.path.split('/').pop() || undefined
+  const initial =
+    page.mark && signature !== page.mark.signature ? secondsAt(page, page.mark) : page.position
+  const first = locate(page.cues, initial)
+  const point = useRef<Point>(
+    page.mark ??
+      (initial > 0 && first.previous >= 0
+        ? audioPoint(page, first.previous, initial)
+        : { index: 0, offset: 0, align: 0 }),
+  )
+  const seconds = useRef(initial)
+  const active = useRef(-1)
+  const [cursorLine, setCursorLine] = useState(point.current.index)
+  const readRange = useRef<Range | null>(null)
+  const [index, setIndex] = useState(-1)
+  const [seek, jump] = useState(initial ? { time: initial, play: false } : undefined)
+  const [pages, setPages] = useState({ page: 0, count: 1 })
+  const [error, fail] = useState('')
+  const expected = useRef(0)
+  const pending = useRef<number | undefined>(undefined)
+  const delayed = useRef<number | undefined>(undefined)
+  const writing = useRef(Promise.resolve())
+  const saved = useRef('')
+  const syncing = useRef<number | null>(initial > 0 ? initial : null)
+  const swipe = useRef<{ x: number; y: number } | null>(null)
+
+  function payload() {
+    const { index, offset, align } = point.current
+    return { line: page.lines[index].id, offset, align, signature, seconds: seconds.current }
+  }
+  const route = 'reader/' + page.book + '/bookmark/' + page.chapter
+  function persist() {
+    clearTimeout(delayed.current)
+    const data = payload()
+    const key = JSON.stringify(data)
+    if (saved.current !== key) {
+      saved.current = key
+      writing.current = writing.current.then(async () => {
+        try {
+          await request(route, data, undefined, { keepalive: true })
+          fail('')
+        } catch {
+          saved.current = ''
+          fail('阅读进度保存失败，请重新打开章节后重试')
+        }
+      })
+    }
+    return writing.current
+  }
+  function queueSave() {
+    clearTimeout(delayed.current)
+    delayed.current = window.setTimeout(persist, 350)
+  }
+  function measure() {
+    const view = flow.current!
+    const { page, count, position } = layout(view)
+    expected.current = position
+    setPages((old) => (old.page === page && old.count === count ? old : { page, count }))
+  }
+  function restore() {
+    if (!flow.current || pending.current !== undefined) return
+    layout(flow.current).place(point.current)
+    measure()
+  }
+  function highlight(i: number, offset: number) {
+    const rows = flow.current?.querySelector('article')?.children
+    if (i !== active.current) {
+      rows?.[active.current]?.classList.remove('readingNow')
+      rows?.[i]?.classList.add('readingNow')
+      active.current = i
+      setIndex(i)
+    }
+    // Paint the spoken prefix without splitting text nodes used by pagination
+    // or changing the user's selection. Offsets are estimated from cue time.
+    const range = readRange.current
+    const node = rows?.[i]?.firstElementChild?.firstChild
+    if (!range) return
+    if (!(node instanceof Text)) {
+      range.collapse()
+      return
+    }
+    let end = Math.min(offset + 1, node.length)
+    const code = node.data.charCodeAt(end)
+    if (code >= 0xdc00 && code <= 0xdfff) end++
+    if (range.startContainer !== node) range.setStart(node, 0)
+    if (range.endContainer !== node || range.endOffset !== end) range.setEnd(node, end)
+  }
+  function select(next: Point, play: boolean) {
+    clearTimeout(pending.current)
+    pending.current = undefined
+    point.current = next
+    setCursorLine(next.index)
+    if (page.path) {
+      const time = secondsAt(page, next)
+      if (Math.abs(seconds.current - time) > 0.00001) syncing.current = time
+      seconds.current = time
+      highlight(page.lines[next.index].voiced ? next.index : -1, next.offset)
+      jump({ time, play })
+    }
+    queueSave()
+  }
+  function finishScroll() {
+    if (pending.current === undefined || !flow.current) return
+    const view = layout(flow.current)
+    if (view.paged) view.go(view.page)
+    select(layout(flow.current).visible(), false)
+    measure()
+  }
+  function scrolled() {
+    const view = flow.current!
+    const pos =
+      view.dataset.paged === 'true'
+        ? view.dataset.vertical === 'true'
+          ? view.scrollTop
+          : view.scrollLeft
+        : view.dataset.vertical === 'true'
+          ? -view.scrollLeft
+          : view.scrollTop
+    if (Math.abs(pos - expected.current) < 0.1) return
+    expected.current = pos
+    clearTimeout(pending.current)
+    pending.current = window.setTimeout(finishScroll, 140)
+  }
+  function move(delta: number) {
+    const view = layout(flow.current!)
+    if (view.paged) {
+      const target = Math.max(0, Math.min(view.count - 1, view.page + delta))
+      if (target === view.page) return
+      view.go(target)
+      select(layout(flow.current!).visible(), false)
+      measure()
+    } else {
+      view.scroll(view.position + delta)
+      scrolled()
+    }
+  }
+  function keypress(key: string) {
+    const view = layout(flow.current!)
+    const backwards =
+      key === 'PageUp' || key === 'ArrowUp' || key === (view.vertical ? 'ArrowRight' : 'ArrowLeft')
+    const step = view.paged
+      ? 1
+      : key.startsWith('Page')
+        ? view.extent * 0.9
+        : prefs.size * prefs.leading * 2
+    const full = view.paged ? view.count : view.length
+    move(key === 'Home' ? -full : key === 'End' ? full : backwards ? -step : step)
+  }
+  const position = useCallback(
+    (time: number) => {
+      if (pending.current !== undefined || !flow.current) return
+      // Ignore pre-seek ticks from the previous part of the audio.
+      if (syncing.current !== null) {
+        if (Math.abs(time - syncing.current) > 0.08) return
+        syncing.current = null
+      }
+      // HTML media time is rounded to microseconds. An echoed seek must
+      // not select the last character of the previous page.
+      if (Math.abs(time - seconds.current) < 0.00001) return
+      seconds.current = time
+      const { active: current, previous } = locate(page.cues, time)
+      // Seeking to silence keeps the preceding sentence visible, without
+      // highlighting it. Leading silence belongs to the chapter start.
+      const next = audioPoint(page, Math.max(0, previous), time)
+      highlight(page.cueLines[current] ?? -1, next.offset)
+      if (next.index !== point.current.index) setCursorLine(next.index)
+      if (next.index === point.current.index && next.offset === point.current.offset) return
+      point.current = next
+      const view = layout(flow.current)
+      view.place(next, true)
+      if (view.position !== layout(flow.current).position) measure()
+    },
+    [page],
+  )
+  const listen = useCallback(
+    (i: number) => {
+      select({ index: i, offset: 0, align: 0.35 }, true)
+      restore()
+    },
+    [page],
+  )
+
+  useLayoutEffect(() => {
+    if (page.path && typeof Highlight !== 'undefined' && CSS.highlights) {
+      readRange.current = new Range()
+      CSS.highlights.set('read-prefix', new Highlight(readRange.current))
+    }
+    if (page.lines[point.current.index].voiced)
+      highlight(page.cueLines[first.active] ?? -1, point.current.offset)
+    const observer = new ResizeObserver(restore)
+    observer.observe(flow.current!)
+    const timer = window.setInterval(persist, 5000)
+    function saveNow() {
+      finishScroll()
+      void persist()
+    }
+    function onHide() {
+      if (document.hidden) saveNow()
+    }
+    document.addEventListener('visibilitychange', onHide)
+    window.addEventListener('pagehide', saveNow)
+    return () => {
+      if (readRange.current) {
+        CSS.highlights.delete('read-prefix')
+        readRange.current = null
+      }
+      observer.disconnect()
+      window.removeEventListener('pagehide', saveNow)
+      document.removeEventListener('visibilitychange', onHide)
+      clearInterval(timer)
+      saveNow()
+    }
+  }, [])
+  useLayoutEffect(restore, [prefs, open])
+  useLayoutEffect(() => {
+    const el = paper.current!
+    let last = -Infinity
+    function wheel(e: WheelEvent) {
+      if (e.ctrlKey) return
+      e.preventDefault()
+      const horizontal = Math.abs(e.deltaX) > Math.abs(e.deltaY)
+      const delta = horizontal ? (prefs.vertical ? -e.deltaX : e.deltaX) : e.deltaY
+      if (prefs.paged) {
+        if (Math.abs(delta) < 1 || e.timeStamp - last < 180) return
+        last = e.timeStamp
+        move(Math.sign(delta))
+      } else {
+        const factor =
+          e.deltaMode === 1 ? prefs.size : e.deltaMode === 2 ? layout(flow.current!).extent : 1
+        move(delta * factor)
+      }
+    }
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => el.removeEventListener('wheel', wheel)
+  }, [prefs])
+  function touchStart(t: React.TouchEvent) {
+    const { clientX: x, clientY: y } = t.touches[0]
+    swipe.current = t.touches.length === 1 ? { x, y } : null
+  }
+  function touchEnd(t: React.TouchEvent) {
+    if (!prefs.paged || !swipe.current) return
+    const finger = t.changedTouches[0]
+    const dx = swipe.current.x - finger.clientX,
+      dy = swipe.current.y - finger.clientY
+    swipe.current = null
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 40 || !window.getSelection()?.isCollapsed) return
+    move(Math.sign(Math.abs(dx) > Math.abs(dy) ? (prefs.vertical ? -dx : dx) : dy))
+  }
+  const after = page.cueLines.findIndex((line) => line > cursorLine)
+  const before = page.cueLines.findIndex((line) => line >= cursorLine)
+  return {
+    previousLine: page.cueLines[(before < 0 ? page.cueLines.length : before) - 1],
+    nextLine: page.cueLines[after],
+    pages,
+    index,
+    seek,
+    error,
+    position,
+    listen,
+    persist,
+    finishScroll,
+    scrolled,
+    move,
+    keypress,
+    restore,
+    touchStart,
+    touchEnd,
+  }
+}

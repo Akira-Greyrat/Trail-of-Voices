@@ -1,0 +1,146 @@
+<p align="center">
+  <img src="docs/images/cover.png" width="100%" alt="声の軌跡 · Trail of Voices">
+</p>
+
+<p align="center">
+  <a href="README.md">简体中文</a>　·　<strong>English</strong>　·　<a href="README.ja.md">日本語</a>
+</p>
+
+<h1 align="center">Trail of Voices · 声の軌跡</h1>
+
+<p align="center">A local voice studio for Japanese audiobooks. Cast a scene, compare takes line by line, and export a chapter with timed subtitles.</p>
+
+<p align="center">
+  <code>Windows x64</code>　<code>v0.6.7 preview</code>　<a href="LICENSE">AGPL-3.0</a>
+</p>
+
+<p align="center">
+  <a href="#start">Quick start</a>　·　<a href="#script">Try a scene</a>　·　<a href="#tour">Screenshots</a>　·　<a href="#build">Build from source</a>
+</p>
+
+![The Station Across the Sea with three speaking roles, line timings, and performance controls](docs/images/chapter.png)
+
+**One line sounds off? Record just that line again.** Click its timestamp to listen, compare saved takes, or import your own recording. Chapter playback, the WAV mix, and SRT subtitles all follow the same sequence and gaps.
+
+<a id="start"></a>
+## Quick start
+
+[Download the Windows x64 installer or portable ZIP](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/tag/v0.6.7-preview.1). The installer adds a Start menu shortcut for the current user. Uninstalling keeps projects and downloaded resources.
+
+**With a portable build**, extract the entire folder to a writable location and launch `声の軌跡 0.6.7 预览.exe`. Keep the runtime and resources alongside the executable. If you downloaded the repository as a ZIP, start with [Build from source](#build).
+
+The desktop interface is in Simplified Chinese. The labels below match the app. Open **首页** (Home) to check which resources are already available.
+
+| Goal | Open | What you need |
+| --- | --- | --- |
+| Read or listen to your recordings | 有声书 → 阅读 | A saved script. You can import audio per line without a synthesis model |
+| Isolate dialogue from audio or video | 首页 → 分离提取 | CPU or NVIDIA CUDA 12.8 runtime and one separation model |
+| Synthesize Japanese speech | 首页 → 生成与训练 | NVIDIA CUDA, a trusted Irodori TTS Desktop installation, PyTorch, the Japanese codec, and one base model |
+| Train a character LoRA | 训练 → 训练环境 | Standard V5 Small or V4.1 Small, recordings of one speaker, and verified transcripts |
+
+> Already have Irodori TTS Desktop? Select its installation folder first. The app checks neighboring installations and previously linked folders. The generation page lists ready models only. The portable build excludes Irodori, PyTorch, and synthesis weights. Choose the training model separately on the training page.
+
+<a id="script"></a>
+## Try a scene from *The Station Across the Sea*
+
+1. Open **有声书** (Audiobooks) and create a book. Under **导入剧本** (Import script), paste the scene below or open the [complete TXT example](docs/examples/station.txt) with **选择 TXT**. Click **追加到本章** to append it.
+2. Give 澪 and 蓮 a voice. Choose **基础音色** to try the base voice. Right-click a character to set defaults, then override individual lines as needed.
+3. Select **补齐配音** to generate missing lines, or open **录音版本** to import your own takes. Once every line has audio, choose **整章试听** to listen or **导出 WAV + SRT** to export.
+
+```text
+@pause 0.4
+[旁白] 雨が上がると、海の向こうに小さな駅が現れた。
+[pause 0.6]
+[澪] ねえ、あの灯り、昨日も見えた？
+[蓮] ううん。あそこはずっと海だったよ。
+```
+
+`[旁白]` marks narration. `@pause 0.4` sets a default gap of 0.4 seconds. The standalone `[pause 0.6]` changes the gap after the preceding line to 0.6 seconds. Use **停顿** for an expressive hesitation and **间隔** for a measured silence on the chapter timeline.
+
+Write the script yourself or use the optional [Chinese formatting prompt](AI提示词.md) with an AI tool of your choice. Review the returned script in the editor before adding it to the chapter.
+
+<a id="tour"></a>
+## Inside the studio
+
+### Audition a voice before committing to a chapter
+
+Open **生成** to try a line with different delivery notes, guidance values, sampling steps, or seeds. Search history by voice or dialogue and restore the line and its settings. For batches, enable **逐行生成** and manage individual jobs in **任务队列** in the title bar.
+
+![A Japanese line, output waveform, generation history, and sampling controls](docs/images/generation.png)
+
+| Base model | Performance controls | LoRA compatibility |
+| --- | --- | --- |
+| V5 Small | Reference audio or a voice description, plus inline delivery, sound, and pause tags | Matching standard model |
+| V4.1 Small / V4 Large | Reference audio and line-level delivery instructions | Matching standard or low-VRAM variant |
+
+**音色库** stores reference recordings, isolated clips, and LoRA folders or ZIP packages. Organize voices with groups and tags, listen to multiple references, and back up individual voices. Consecutive jobs can reuse the loaded model.
+
+### Give a name the right reading
+
+For 小鳥遊澪, add `小鳥遊 → たかなし` and `澪 → みお` in **发音词典**. Book entries take precedence over global ones. Within each scope, the longest match wins. Compare two readings using the same seed and review affected lines before saving. The script and subtitles retain the original spelling, and pinned takes stay selected.
+
+![Book-specific pronunciation entries and a preview of the text sent to the speech model](docs/images/dictionary.png)
+
+### Listen as you read
+
+Open **阅读**, choose a book, then select a chapter. Click a sentence to play from there. Space pauses or resumes playback. Each book remembers your place across reading and listening. Click a blank area to choose paged or continuous reading in either horizontal or vertical text, adjust fonts, spacing, margins and colors, or toggle the chapter title and playback status. With at least one recording available, use the play button at the top of reading settings to listen. Playback skips unvoiced lines.
+
+| Follow the active line | Open reading settings |
+| --- | --- |
+| [![Immersive reading with the current sentence highlighted](docs/images/reading.png)](docs/images/reading.png) | [![Vertical reading on warm paper](docs/images/preferences.png)](docs/images/preferences.png) |
+
+### Prepare recordings for training
+
+Use HTDemucs or HTDemucs FT to isolate vocals, or Bandit v2 to separate dialogue, music, and effects. Split by subtitles or voice activity, then use reference clips to help identify speakers. Review overlapping voices by ear.
+
+**训练 → 数据分析** shows usable duration, clip lengths, repeated lines, and unusual speech rates. Click a histogram bar to listen to the corresponding clips. After review, you can train a LoRA, resume from a checkpoint, compare samples, and save the result to your voice library.
+
+![Training analysis for a sample dataset with a duration histogram and suggested clips to review](docs/images/training.png)
+
+<a id="build"></a>
+## Build from source
+
+The repository contains source code. Supply the runtime and weights separately. On Windows x64, install WebView2, Node.js 22.12+, npm, Rust with the MSVC toolchain, Visual Studio C++ Build Tools, and the Windows SDK. Run these PowerShell commands from the repository root.
+
+1. Place a self-contained Python 3.10 x64 environment in `runtime/python/`, including `python.exe`, the standard library, Tk, and pip. Put `ffmpeg.exe` and `ffprobe.exe` in `runtime/ffmpeg/`.
+2. Install the [Python dependencies](requirements.txt). The app manages PyTorch and torchaudio separately.
+
+```powershell
+& .\runtime\python\python.exe -m pip install --no-deps -r requirements.txt
+```
+
+3. For speaker-based clipping, place `silero.onnx`, `eres2net.onnx`, and `campplus.onnx` in `models/`. See [BUNDLED](backend/environment.py) for checksums. Skip these for full-track vocal isolation. Automatic Japanese transcription also needs Whisper small.
+4. Build the frontend and the Tauri preview, which is enabled by default.
+
+```powershell
+npm.cmd --prefix desktop ci
+npm.cmd --prefix desktop run build
+cargo build --manifest-path shell/Cargo.toml --release --locked
+Copy-Item -LiteralPath .\shell\target\release\voicestudio.exe -Destination '声の軌跡 0.6.7 预览.exe'
+& '.\声の軌跡 0.6.7 预览.exe'
+```
+
+<details>
+<summary>Source layout, legacy controls, and tests</summary>
+
+- [shell](shell/) manages the Tauri 2 window, native playback, and the local service.
+- [desktop](desktop/) contains the React and TypeScript interface and desktop regression tests.
+- [backend](backend/) runs FastAPI, the task queue, Python inference workers, and exports.
+- [web](web/) contains the legacy interface and shared styles. After editing `ui/controls.jsx`, rebuild `web/controls.js` and the [third-party notices](web/controls.NOTICE.txt).
+
+```powershell
+npm.cmd --prefix ui ci
+npm.cmd --prefix ui run build
+```
+
+For portable builds targeting machines without WebView2, supply `runtime/MicrosoftEdgeWebview2Setup.exe`. See the [desktop notes](desktop/README.md) for more build and test instructions in Chinese.
+
+</details>
+
+## Data and licensing
+
+Inference, audio processing, and exports run locally. The preview stores projects and settings in `data-preview/` by default. The stable app uses `data/`. Close the running app and back up projects before upgrading. If you use an external AI tool to prepare scripts, check what you are sharing.
+
+[User guide in Chinese](使用说明.md) · [Desktop notes in Chinese](desktop/README.md) · [Report an issue](https://github.com/Akira-Greyrat/Trail-of-Voices/issues)
+
+The project uses [GNU AGPL v3](LICENSE). See the [Bandit v2 notice](vendor/bandit_v2/NOTICE) and [Apache 2.0 license](vendor/bandit_v2/LICENSE) for the adapted code. Model weights have separate terms. Use only voices, recordings, and texts you have permission to use.

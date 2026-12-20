@@ -1,5 +1,6 @@
 //! The UI identifies an app-owned audio asset, never an arbitrary file path.
 mod stream;
+mod tempo;
 use rodio::{OutputStream, Sink, Source};
 use std::{
     fs,
@@ -29,27 +30,55 @@ fn resolve(data: &Path, source: &str) -> Result<PathBuf, String> {
             }));
             (*uid, "info.json", "sample.wav".to_owned())
         }
+        ["tts", "audio", "voices", uid, index]
+            if valid(uid) && matches!(index.parse::<u8>(), Ok(1..=99)) =>
+        {
+            roots.push(data.join("voices"));
+            (*uid, "info.json", format!("sample-{index}.wav"))
+        }
         ["books", "audio", uid, take] if valid(uid) && valid(take) => {
             roots.push(data.join("books"));
             let sep = std::path::MAIN_SEPARATOR;
-            (*uid, "book.json", format!("audio{sep}{take}{sep}sample.wav"))
+            (
+                *uid,
+                "book.json",
+                format!("audio{sep}{take}{sep}sample.wav"),
+            )
         }
         ["books", "audio", uid, "chapter", key]
-            if valid(uid) && key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()) => {
+            if valid(uid) && key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()) =>
+        {
             roots.push(data.join("books"));
             let sep = std::path::MAIN_SEPARATOR;
-            (*uid, "book.json", format!("exports{sep}{key}{sep}chapter.wav"))
+            (
+                *uid,
+                "book.json",
+                format!("exports{sep}{key}{sep}chapter.wav"),
+            )
         }
         ["training", "audio", uid, run, attempt, side @ ("a" | "b")]
-            if valid(uid) && valid(attempt) && run.len() == 32
-                && run.bytes().all(|b| b.is_ascii_hexdigit()) => {
+            if valid(uid)
+                && valid(attempt)
+                && run.len() == 32
+                && run.bytes().all(|b| b.is_ascii_hexdigit()) =>
+        {
             roots.push(data.join("training"));
             let sep = std::path::MAIN_SEPARATOR;
-            (*uid, "project.json", format!("runs{sep}{run}{sep}auditions{sep}{attempt}{sep}{side}{sep}sample.wav"))
+            (
+                *uid,
+                "project.json",
+                format!("runs{sep}{run}{sep}auditions{sep}{attempt}{sep}{side}{sep}sample.wav"),
+            )
         }
-        ["training", "audio", uid, key] if valid(uid) && key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()) => {
+        ["training", "audio", uid, key]
+            if valid(uid) && key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()) =>
+        {
             roots.push(data.join("training"));
-            (*uid, "project.json", format!("clips{}{key}.wav", std::path::MAIN_SEPARATOR))
+            (
+                *uid,
+                "project.json",
+                format!("clips{}{key}.wav", std::path::MAIN_SEPARATOR),
+            )
         }
         ["projects", uid, track @ ("vox" | "mix" | "music" | "sfx")] if valid(uid) => {
             let prefs: serde_json::Value = fs::read(data.join("preferences.json"))
@@ -94,6 +123,7 @@ enum Action {
     Load(PathBuf, f64, Option<f64>, f32),
     Play(f64),
     Volume(f64),
+    Speed(f64),
     Pause,
     Position,
     Stop,
@@ -113,13 +143,15 @@ struct Player {
     sink: Option<Sink>,
     clock: Clock,
     rate: u32,
+    speed: f64,
     start: f64,
     volume: f32,
 }
 impl Player {
     fn play(&mut self, at: f64) -> Reply {
         self.sink.take();
-        let Some(stream) = Stream::start(&self.path, self.origin + at, self.end)? else {
+        let Some(stream) = Stream::start(&self.path, self.origin + at, self.end, self.speed)?
+        else {
             return Ok(-1.);
         };
         if self.output.is_none() {
@@ -137,7 +169,7 @@ impl Player {
     fn position(&self) -> Reply {
         let position = self.clock.read(self.rate)?;
         Ok(if self.sink.as_ref().is_some_and(|s| !s.empty()) {
-            self.start + position
+            self.start + position * self.speed
         } else {
             -1.
         })
@@ -155,6 +187,7 @@ fn dispatch(current: &mut Option<Player>, id: String, action: Action) -> Reply {
             sink: None,
             clock: Clock::default(),
             rate: 1,
+            speed: 1.,
             start: 0.,
             volume,
         });
@@ -169,6 +202,15 @@ fn dispatch(current: &mut Option<Player>, id: String, action: Action) -> Reply {
             player.volume = value.clamp(0., 1.) as f32;
             if let Some(sink) = &player.sink {
                 sink.set_volume(player.volume);
+            }
+        }
+        Action::Speed(speed) => {
+            if player.speed != speed {
+                let at = player.position()?;
+                player.speed = speed;
+                if at >= 0. {
+                    return player.play(at);
+                }
             }
         }
         Action::Pause => {
@@ -213,7 +255,10 @@ pub async fn track_overview(
     source: String,
     engine: tauri::State<'_, Engine>,
 ) -> Result<(f64, Vec<f32>), String> {
-    if !source.starts_with("tts/audio/") && !source.starts_with("training/audio/") && !source.starts_with("books/audio/") {
+    if !source.starts_with("tts/audio/")
+        && !source.starts_with("training/audio/")
+        && !source.starts_with("books/audio/")
+    {
         return Err("音轨请使用项目波形".into());
     }
     let data = engine.data.clone();
@@ -250,6 +295,7 @@ pub async fn clip_control(
     let op = match action.as_str() {
         "play" => Action::Play(value.max(0.)),
         "volume" => Action::Volume(value),
+        "speed" if (0.5..=2.).contains(&value) => Action::Speed(value),
         "pause" => Action::Pause,
         "position" => Action::Position,
         "stop" => Action::Stop,

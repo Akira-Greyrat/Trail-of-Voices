@@ -112,10 +112,11 @@ class Checkpoints(unittest.TestCase):
     def test_cancel_does_not_replace_previous_pair(self):
         save(self.work/'pair.json',dict(attempt='prior'))
         task = dict(request=dict(a='base',b=cp.FINAL),attempt='20260101_000000_000001')
-        with patch.object(cp,'validate',return_value=(self.work,{},{})),patch.object(cp.tts_session,'Session') as worker:
+        with patch.object(cp,'validate',return_value=(self.work,{'version':'v4.1'},{})),patch.object(cp.tts_session,'Session') as worker:
             session = cp.Session(task)
             session.cancel()
             self.assertEqual(session.wait()['state'],'stopped')
+            worker.assert_called_once_with({'version':'v4.1'},'v4.1')
             worker.return_value.run.assert_not_called()
             worker.return_value.close.assert_called_once()
         self.assertEqual(cp.details(self.work)['pair']['attempt'],'prior')

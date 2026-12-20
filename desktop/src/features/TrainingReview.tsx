@@ -1,4 +1,6 @@
-import { useEffect, useState, useRef } from 'react'
+import { useBatch, BatchBar, CompareTakes } from './TrainingBatch'
+import { summarize } from './trainingStats'
+import { useMemo, useEffect, useState, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api, queue, refreshQueue } from '../services/api'
 import { workspace, notify, clean } from '../stores/workspace'
@@ -243,9 +245,14 @@ function ClipEditor({
       {c.machine && <small>机器初稿　{c.machine}</small>}
       <p className="clipMetrics">
         {c.fault ||
-          ['已保存选区', 'RMS ' + c.rms + ' dBFS', '近满幅 ' + c.clipping + '%', ...c.problems].join(
-            ' · ',
-          )}
+          [
+            '已保存选区',
+            'RMS ' + c.rms + ' dBFS',
+            '近满幅 ' + c.clipping + '%',
+            '低电平 ' + c.silence + '%',
+            'P10 ' + c.floorDb + ' dBFS',
+            ...c.problems,
+          ].join(' · ')}
       </p>
       {stale && <p role="alert">转写或录音已更新。请先载入最新台词。</p>}
       <div className="line">
@@ -292,17 +299,70 @@ function ClipEditor({
 }
 
 export function TrainingReview({
+  subset,
+  reportRows,
+  clearReport,
+  scores,
   project,
   store,
   busy,
 }: {
+  reportRows?: { label: string; ids: string[] }
+  clearReport?: () => void
+  scores?: Map<string, number>
+  subset?: string[]
   project: Dataset
   store: Save
   busy: boolean
 }) {
-  const { clips, id } = project
+  const { id } = project
+  const batch = useBatch(project, store)
+  const dirty = workspace((s) => s.dirty)
+  const stats = useMemo(() => summarize(project), [project])
+  const issues = useMemo(
+    () =>
+      new Map(
+        [
+          ...stats.issues,
+          ['超出训练时长', stats.blocked] as [string, Recording[]],
+          ['静音或损坏', stats.states[3][1]] as [string, Recording[]],
+        ].map(([k, rows]) => [k, new Set(rows.map((c) => c.id))]),
+      ),
+    [stats],
+  )
+  const [filters, choose] = useState<string[]>([])
+  const [every, requireAll] = useState(false)
+  const [expanded, expand] = useState(false)
+  const [comparing, compare] = useState(false)
+  const locked = dirty || busy || batch.pending
+  function reset() {
+    batch.clear()
+    compare(false)
+    play('')
+  }
+  function changeFilters(next: string[], all = every) {
+    if (dirty) return notify('请先保存或撤销当前修改')
+    reset()
+    choose(next)
+    requireAll(all)
+  }
+  function selected(rows: Recording[]) {
+    if (!subset) return rows
+    const byId = new Map(rows.map((c) => [c.id, c]))
+    return subset.flatMap((key) => byId.get(key) || [])
+  }
+  const clips = selected(project.clips)
+  const reportIds = useMemo(() => reportRows && new Set(reportRows.ids), [reportRows])
+  useEffect(() => {
+    if (!reportRows) return
+    reset()
+    search('')
+    show('all')
+    choose([])
+    document.querySelector('.trainingClips')?.scrollIntoView({ block: 'start' })
+  }, [reportRows])
   const base = 'training/projects/' + id
-  const [active, play] = useState('')
+  const [active, play] = useState(subset?.[0] || '')
   const [filter, search] = useState('')
   const [view, show] = useState<Filter>('all')
   const { data: q } = useQuery(queue)
@@ -339,13 +399,27 @@ export function TrainingReview({
   function visible(rows: Recording[]) {
     const list = rows.filter(
       (c) =>
-        match(c, view) && (c.label + ' ' + c.text).toLowerCase().includes(filter.trim().toLowerCase()),
+        (!reportIds || reportIds.has(c.id)) &&
+        match(c, view) &&
+        (!filters.length ||
+          (every
+            ? filters.every((k) => issues.get(k)?.has(c.id))
+            : filters.some((k) => issues.get(k)?.has(c.id)))) &&
+        (c.label + ' ' + c.text).toLowerCase().includes(filter.trim().toLowerCase()),
     )
     return view === 'mismatch' ? list.sort((a, b) => severity(b) - severity(a)) : list
   }
   const shown = visible(clips)
+  const visibleIds = new Set(shown.map((c) => c.id))
+  const groups = stats.repeated
+    .map(([, rows]) => rows.filter((c) => visibleIds.has(c.id)))
+    .filter((rows) => rows.length > 1)
+  useEffect(() => {
+    batch.clear()
+    compare(false)
+  }, [project.updated])
   function advance(updated: Dataset) {
-    const remaining = visible(updated.clips)
+    const remaining = visible(selected(updated.clips))
     const order = shown.slice(index + 1).concat(shown.slice(0, index))
     const candidates = new Set(remaining.map((c) => c.id))
     play(order.find((c) => candidates.has(c.id))?.id || remaining[0]?.id || '')
@@ -355,6 +429,7 @@ export function TrainingReview({
   const targets = pending.filter((c) => c.length <= 30)
   async function select(key: string) {
     if (!(await clean())) return
+    compare(false)
     play(key)
   }
   async function transcribe() {
@@ -373,11 +448,17 @@ export function TrainingReview({
             aria-label="搜索训练素材"
             placeholder="搜索台词或来源"
             value={filter}
-            onChange={(e) => search(e.target.value)}
+            disabled={dirty || batch.pending}
+            onChange={(e) => {
+              reset()
+              search(e.target.value)
+            }}
           />
-          <Button icon="mic" disabled={busy || !!activeJob || !targets.length} onClick={transcribe}>
-            补转写{targets.length ? ' · ' + targets.length : ''}
-          </Button>
+          {!subset && (
+            <Button icon="mic" disabled={busy || !!activeJob || !targets.length} onClick={transcribe}>
+              补转写{targets.length ? ' · ' + targets.length : ''}
+            </Button>
+          )}
         </div>
       </div>
       {task ? (
@@ -400,34 +481,140 @@ export function TrainingReview({
             : last.msg}
         </p>
       ) : null}
-      {!!pending.length && (
+      {!subset && !!pending.length && (
         <small>
           Whisper small 仅补全本项目的空白台词，机器稿需复核。
           {pending.length > targets.length ? '超过 30 秒的录音请先裁剪。' : ''}
         </small>
       )}
-      <TrainingQuality project={project} store={store} busy={busy} />
-      <div className="reviewTabs">
-        {options.map(([k, title]) => (
-          <button
-            key={k}
-            id={k === 'mismatch' ? 'paceFilter' : undefined}
-            aria-pressed={view === k}
-            onClick={async () => {
-              if (await clean()) {
-                play('')
-                show(k)
-                if (k === 'mismatch') {
-                  search('')
-                  document.getElementById('paceFilter')?.scrollIntoView({ block: 'center' })
-                }
-              }
+      {!subset && (
+        <>
+          <TrainingQuality project={project} store={store} busy={busy} />
+          <div className="reviewTabs">
+            {options.map(([k, title]) => (
+              <button
+                key={k}
+                id={k === 'mismatch' ? 'paceFilter' : undefined}
+                aria-pressed={view === k}
+                onClick={async () => {
+                  if (await clean()) {
+                    reset()
+                    clearReport?.()
+                    show(k)
+                    if (k === 'mismatch') {
+                      search('')
+                      choose([])
+                      clearReport?.()
+                      document.getElementById('paceFilter')?.scrollIntoView({ block: 'center' })
+                    }
+                  }
+                }}
+              >
+                {title} <span>{clips.filter((c) => match(c, k)).length}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {reportRows && (
+        <div className="batchStrip">
+          <b>
+            检查报告 · {reportRows.label} · {reportRows.ids.length} 条
+          </b>
+          <Button
+            disabled={locked}
+            onClick={() => {
+              reset()
+              clearReport?.()
             }}
           >
-            {title} <span>{clips.filter((c) => match(c, k)).length}</span>
-          </button>
-        ))}
+            退出报告筛选
+          </Button>
+        </div>
+      )}
+      <div className="batchTools">
+        <Button aria-expanded={expanded} onClick={() => expand(!expanded)} icon="settings">
+          异常筛选{filters.length ? ' · ' + filters.length : ''}
+        </Button>
+        {filters.length > 0 && (
+          <Button className="plain" disabled={locked} onClick={() => changeFilters([])}>
+            清除筛选
+          </Button>
+        )}
+        <small>{shown.length} 条</small>
+        <div className="batchRight">
+          {!!groups.length && (
+            <Button
+              disabled={locked}
+              aria-pressed={comparing}
+              onClick={() => {
+                play('')
+                compare(!comparing)
+              }}
+            >
+              {comparing ? '收起对比' : '同句对比 · ' + groups.length + ' 组'}
+            </Button>
+          )}
+          <Button aria-pressed={batch.mode} disabled={batch.pending} onClick={batch.toggle}>
+            {batch.mode ? '退出多选' : '多选'}
+          </Button>
+        </div>
       </div>
+      {expanded && (
+        <div className="issueChoices">
+          <div className="line">
+            <b>匹配条件</b>
+            <div>
+              <button
+                disabled={locked}
+                aria-pressed={!every}
+                onClick={() => changeFilters(filters, false)}
+              >
+                任一满足
+              </button>
+              <button
+                disabled={locked}
+                aria-pressed={every}
+                onClick={() => changeFilters(filters, true)}
+              >
+                全部满足
+              </button>
+            </div>
+          </div>
+          <div className="issueTags">
+            {Array.from(issues, ([k, set]) => {
+              const count = clips.filter(
+                (c) =>
+                  (!reportIds || reportIds.has(c.id)) &&
+                  match(c, view) &&
+                  set.has(c.id) &&
+                  (c.label + ' ' + c.text).toLowerCase().includes(filter.trim().toLowerCase()),
+              ).length
+              const on = filters.includes(k)
+              return (
+                <button
+                  key={k}
+                  aria-pressed={on}
+                  disabled={locked || (!on && !count)}
+                  onClick={() => changeFilters(on ? filters.filter((x) => x !== k) : [...filters, k])}
+                >
+                  {k} <b>{count}</b>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+      {comparing && !!groups.length && (
+        <CompareTakes
+          id={id}
+          groups={groups}
+          batch={batch}
+          locked={locked}
+          close={() => compare(false)}
+        />
+      )}
+      {batch.mode && <BatchBar batch={batch} rows={shown} after={reset} locked={locked} />}
       {view === 'mismatch' && (
         <div className="line rateIntro">
           <small>
@@ -459,37 +646,54 @@ export function TrainingReview({
           next={index >= 0 && index + 1 < shown.length ? () => select(shown[index + 1].id) : undefined}
           close={() => select('')}
           store={store}
-          busy={busy}
+          busy={busy || batch.pending}
         />
       )}
       <div className="datasetRows">
-        {shown.map((c) => (
-          <button
+        {shown.map((c, i) => (
+          <div
             key={c.id}
-            aria-pressed={c.id === active}
-            className="recordingRow"
-            title={c.id === active ? '收起编辑' : '试听并编辑 ' + c.label}
-            onClick={() => select(c.id === active ? '' : c.id)}
+            className={batch.mode ? 'batchRow' : 'clipRow'}
+            data-chosen={batch.mode && batch.chosen.has(c.id)}
           >
-            <Icon name={c.id === active ? 'close' : 'play'} />
-            <span>
-              <b className={c.text ? '' : 'missingTranscript'}>{c.text || '待补台词'}</b>
-              <small>
-                {suspect(c) && (
-                  <strong className="paceCount">
-                    {c.pace?.flag === 'fast' ? '偏快' : '偏慢'} · {Number(c.pace!.rate.toFixed(2))}{' '}
-                    字/秒　
-                  </strong>
-                )}
-                {c.suggestion && <strong>有对照稿　</strong>}
-                {c.label}
-                {c.start != null && c.end != null ? ' · ' + clock(c.start) + ' – ' + clock(c.end) : ''}
-                {c.problems.length ? ' · ' + c.problems.join('、') : ''}
-              </small>
-            </span>
-            <span className={'qualityTag ' + c.state}>{status(c)}</span>
-            <small>{clock(c.length)}</small>
-          </button>
+            <button
+              disabled={batch.pending}
+              aria-pressed={c.id === active}
+              className="recordingRow"
+              title={c.id === active ? '收起编辑' : '试听并编辑 ' + c.label}
+              onClick={() => select(c.id === active ? '' : c.id)}
+            >
+              <Icon name={c.id === active ? 'close' : 'play'} />
+              <span>
+                <b className={c.text ? '' : 'missingTranscript'}>{c.text || '待补台词'}</b>
+                <small>
+                  {suspect(c) && (
+                    <strong className="paceCount">
+                      {c.pace?.flag === 'fast' ? '偏快' : '偏慢'} · {Number(c.pace!.rate.toFixed(2))}{' '}
+                      字/秒　
+                    </strong>
+                  )}
+                  {c.suggestion && <strong>有对照稿　</strong>}
+                  {scores?.has(c.id) && <strong>相似度 {scores.get(c.id)}　</strong>}
+                  {c.label}
+                  {c.start != null && c.end != null ? ' · ' + clock(c.start) + ' – ' + clock(c.end) : ''}
+                  {c.problems.length ? ' · ' + c.problems.join('、') : ''}
+                </small>
+              </span>
+              <span className={'qualityTag ' + c.state}>{status(c)}</span>
+              <small>{clock(c.length)}</small>
+            </button>
+            {batch.mode && (
+              <input
+                type="checkbox"
+                aria-label={'选择 ' + c.label}
+                title="按住 Shift 连选"
+                checked={batch.chosen.has(c.id)}
+                disabled={batch.pending}
+                onChange={(e) => batch.mark(shown, i, (e.nativeEvent as MouseEvent).shiftKey)}
+              />
+            )}
+          </div>
         ))}
         {!shown.length && (
           <p>{view === 'mismatch' && !filter ? '暂无待核对的错配提示' : '没有匹配的素材'}</p>

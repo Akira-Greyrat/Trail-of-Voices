@@ -13,12 +13,14 @@ import { api, client, machine, speech, queue, projects } from './services/api'
 import type { Page, Machine } from './services/types'
 import { workspace, clean, go, collapse, togglePanel, report } from './stores/workspace'
 import { subscribe, closeEvents } from './services/events'
-import { flush } from './stores/profiles'
+import { available } from './services/models'
+import { current, editor, flush } from './stores/profiles'
 import { Button, Icon, Logo, ErrorView, type Glyph } from './components/ui'
 import { Queue, Downloads } from './features/Queue'
 import { Home } from './features/Home'
 import { Settings, flushSettings } from './features/Settings'
 import { Library } from './features/Library'
+import { Reader } from './features/Reader'
 import { Books, BookTree } from './features/Books'
 import { TrainingTree } from './features/TrainingProjects'
 import { Training, trainingInfo } from './features/Training'
@@ -32,6 +34,9 @@ import '../../web/voices.css'
 import './theme.css'
 import './books.css'
 import './workbench.css'
+import './library.css'
+import './features/settingsDesk.css'
+import { WorkspaceMenu } from './components/ContextMenu'
 
 type DesktopWindow = Record<
   'minimize' | 'startDragging' | 'close' | 'toggleMaximize',
@@ -44,9 +49,10 @@ const nav: [Page, string, Glyph][] = [
   ['home', '首页', 'home'],
   ['extract', '分离提取', 'separate'],
   ['generate', '生成', 'speak'],
-  ['books', '有声书', 'book'],
   ['training', '训练', 'training'],
   ['library', '音色库', 'library'],
+  ['books', '有声书', 'book'],
+  ['reader', '阅读', 'guide'],
   ['sys', '设置', 'settings'],
 ]
 async function quit() {
@@ -81,11 +87,11 @@ function TitleBar() {
       >
         <Logo />
         <span>声の軌跡</span>
-        <em>0.6.2 预览</em>
+        <em>0.6.7 预览</em>
       </div>
       <Downloads />
       <Queue />
-      {page !== 'library' && (
+      {page !== 'library' && page !== 'reader' && (
         <Button
           id="toggleTree"
           title="切换右侧栏"
@@ -106,18 +112,27 @@ function TitleBar() {
   )
 }
 function StatusBar({ system }: { system: Machine }) {
-  const { page, ttsTab } = workspace()
+  const { page, setupTab, setupVersion } = workspace()
+  const selectedModel = editor((s) => current(s)?.model)
   const tts =
-    page === 'books' || page === 'generate' || page === 'library' || (page === 'home' && ttsTab)
+    page === 'books' ||
+    page === 'generate' ||
+    page === 'library' ||
+    (page === 'home' && setupTab === 'speech')
   const { data: v } = useQuery({ ...speech, enabled: tts })
   const task = useQuery({ ...queue, enabled: false }).data
   const check = useQuery({ ...trainingInfo, enabled: page === 'training' }).data
+  const viewed = page === 'home' && setupVersion ? v?.environments?.[setupVersion] : undefined
   const ready =
-    page === 'training'
-      ? check?.ready && check.report?.passed
-      : tts
-        ? v?.ready
-        : system.media && system.paths[system.engine] && system.paths[system.general.separator]
+    page === 'home' && setupTab === 'dictionary'
+      ? true
+      : page === 'training'
+        ? check?.ready && check.report?.passed
+        : tts
+          ? page === 'generate' && selectedModel && v
+            ? available(v, selectedModel)
+            : (viewed?.ready ?? v?.ready)
+          : system.media && system.paths[system.engine] && system.paths[system.general.separator]
   return (
     <div id="statusbar" className={ready ? '' : 'pending'}>
       <div>
@@ -134,9 +149,11 @@ function StatusBar({ system }: { system: Machine }) {
       </div>
       <span>
         {page === 'training'
-          ? 'LoRA · v5'
+          ? 'LoRA · ' + (check?.version || '…')
           : tts
-            ? v?.model
+            ? page === 'generate'
+              ? selectedModel || v?.model
+              : viewed?.model || v?.model
             : system.engine === 'cu128'
               ? 'CUDA 12.8'
               : 'CPU'}
@@ -207,6 +224,7 @@ function App() {
   return (
     <>
       <Decision />
+      <WorkspaceMenu />
       <TitleBar />
       <aside id="rail">
         {nav.map(([id, label, icon]) => (
@@ -243,6 +261,8 @@ function App() {
             <Separation system={v} />
           ) : page === 'books' ? (
             <Books />
+          ) : page === 'reader' ? (
+            <Reader />
           ) : page === 'training' ? (
             <Training system={v} />
           ) : page === 'library' ? (

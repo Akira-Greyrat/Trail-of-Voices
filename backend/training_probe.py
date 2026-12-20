@@ -1,6 +1,6 @@
-"""Run only in the selected Irodori v5 interpreter, never inside the API process."""
+"""Run only in the selected Irodori interpreter, never inside the API process."""
 import gc
-import hashlib
+from training_fit import checksum
 import json
 import math
 import sys
@@ -17,9 +17,8 @@ def check(spec, work):
     sys.path.insert(0, str(Path.cwd()))
     emit(percent=5, msg='核验标准权重、分词器和编解码器')
     for filename, expected in spec['files']:
-        with open(filename, 'rb') as source:
-            if hashlib.file_digest(source, 'sha256').hexdigest() != expected:
-                raise ValueError('SHA-256 校验失败，请更换文件 · ' + filename)
+        if checksum(Path(filename)) != expected:
+            raise ValueError('SHA-256 校验失败，请更换文件 · ' + filename)
     emit(percent=15, msg='检查 PyTorch、PEFT 和 CUDA')
     import torch
     import torchaudio
@@ -30,7 +29,7 @@ def check(spec, work):
     import train
     from safetensors import safe_open
     from irodori_tts.config import ModelConfig
-    from irodori_tts.checkpoint import build_tokenizer
+    version = spec['version']
     from irodori_tts.codec import DACVAECodec
 
     if not torch.cuda.is_available():
@@ -52,13 +51,19 @@ def check(spec, work):
             raise ValueError('模型缺少离线文本编码器配置')
         config = json.loads(meta['config_json'])
     recipe['model'] = {f.name: config[f.name] for f in fields(ModelConfig) if f.name in config}
-    build_tokenizer(ModelConfig(**recipe['model']), tokenizer_dir=model.parent/'tokenizer',
-                    local_files_only=True)
+    if version == 'v4.1':
+        from dataclasses import replace
+        config = replace(ModelConfig(**recipe['model']), text_tokenizer_repo=str(model.parent/'tokenizer'))
+        train.build_text_tokenizer(config, local_files_only=True)
+    else:
+        from irodori_tts.checkpoint import build_tokenizer
+        build_tokenizer(ModelConfig(**recipe['model']), tokenizer_dir=model.parent/'tokenizer',
+                        local_files_only=True)
     if not spec['trial']:
         emit(percent=100, msg='依赖、模型文件及 CUDA 验证通过', passed=True)
         return
     if free < model.stat().st_size + 1024**3:
-        raise RuntimeError('可用显存不足，请确保有 5.5 GiB 空闲显存后再试')
+        raise RuntimeError('可用显存不足，请先释放显存后再试')
     torch.cuda.reset_peak_memory_stats()
     if spec.get('formal'):
         sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -91,7 +96,7 @@ def check(spec, work):
     out_dir = work/'checkpoints'
     sys.argv = [train.__file__, '--config', str(recipe_path), '--manifest', str(manifest),
                 '--output-dir', str(out_dir), '--init-checkpoint', str(model), '--device', 'cuda']
-    emit(percent=60, msg='加载 v5 标准模型，执行一步 LoRA 训练')
+    emit(percent=60, msg='加载 '+version+' 标准模型，执行一步 LoRA 训练')
     metrics = {}
 
     def event(name, data):
@@ -133,7 +138,7 @@ if __name__ == '__main__':
     except Exception as exc:
         message = (str(exc) or type(exc).__name__)[-500:]
         if isinstance(exc, ImportError):
-            message = '无法加载训练依赖，请选择包含完整训练组件的 Irodori v5 目录。' + message
+            message = '无法加载训练依赖，请选择包含完整训练组件的 对应版本的 Irodori 目录。' + message
         emit(error=message)
         raise
     finally:

@@ -4,6 +4,7 @@ from uuid import uuid4
 from pathlib import Path
 from fastapi import HTTPException
 import tts
+import pronunciation
 import training_env
 import training_asr
 import training_lora
@@ -15,13 +16,16 @@ from task_queue import TaskQueue
 LABELS = {'process':'分离提取', 'match':'重新分析', 'export':'导出素材', 'fill':'补转写'}
 
 
-def generation_specs(request):
+def generation_specs(request, *, comparison=None):
     lines = request.get('lines',[request.get('text')])
     tts.check(isinstance(lines,list) and 1<=len(lines)<=200,'每批可提交 1 至 200 条台词')
     engine = tts.engine.inspect()
+    read = comparison or pronunciation.snapshot()
     specs = []
     for line in lines:
         job = tts.prepare_job(dict(request,text=line),engine)
+        if comparison is None or specs:
+            pronunciation.apply(job, read(job['record']['text']))
         # Freeze actual random seeds and effective parameters, never a live model or interpreter object.
         public = tts.public_job({'record':dict(job['record'],id='')})
         public.pop('id')
@@ -38,8 +42,8 @@ def generation_specs(request):
 
 def preload_spec(model, engine=None):
     engine = engine or tts.engine.inspect()
-    version = engine['version']
-    tts.check(engine['ready'] and model in (version, version+'-int8') and engine['paths'][model],
+    engine = tts.engine.for_model(engine, model)
+    tts.check(engine['ready'] and model in tts.engine.MODELS[engine['version']] and engine['paths'].get(model),
               '请先到首页配置生成环境和所选基础模型')
     return dict(kind='preload', label='模型预加载', text='预加载生成模型', model=model)
 
@@ -86,6 +90,9 @@ class DesktopExecutor:
         if t['kind']=='preload':
             return False
         if t['kind']=='tts':
+            if t.get('readerKey'):
+                import reader_speech
+                return reader_speech.cached(t['readerKey'])
             if t.get('bookId'):
                 import books
                 return books.completed(t)
@@ -101,13 +108,13 @@ class DesktopExecutor:
             auditions.validate(t)
             return
         if t['kind']==training_lora.KIND:
-            training_lora.check_environment(tts.engine.inspect(),t['request']['key'])
+            training_lora.check_environment(training_env.resolve(t['request'].get('version','v5')),t['request']['key'])
             return
         if t['kind']==training_asr.KIND:
             training_asr.environment()
             return
         if t['kind']==training_env.KIND:
-            training_env.prepare(tts.engine.inspect(), **t['request'])
+            training_env.prepare(training_env.resolve(t['request'].get('version','v5')), **t['request'])
             return
         if t['kind']=='preload':
             preload_spec(t['model'])
@@ -151,9 +158,11 @@ class DesktopExecutor:
             state=tts.engine.inspect()
             if t['kind']=='preload':
                 spec=preload_spec(t['model'],state)
-                job=dict(engine=state,preload=True,record=dict(spec,voice='',voiceName='',steps=0,references=[]))
+                job=dict(engine=tts.engine.for_model(state, t['model']),preload=True,record=dict(spec,voice='',voiceName='',steps=0,references=[]))
             else:
                 job=tts.prepare_job(t['request'],state)
+                if 'spokenText' in t['request']:
+                    pronunciation.apply(job, t['request']['spokenText'])
                 if t.get('bookId'):
                     import books
                     books.attach(t, job)
@@ -166,6 +175,9 @@ class DesktopExecutor:
                 if t['kind']=='preload':
                     tts.task['msg']='正在预加载生成模型'
             def wait():
+                if t.get('readerKey'):
+                    import reader_speech
+                    return reader_speech.render(job, t['readerKey'])
                 tts.run_queue(job)
                 return tts.progress()
             return wait

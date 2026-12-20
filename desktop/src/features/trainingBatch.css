@@ -1,0 +1,136 @@
+.trainingClips .batchTools,
+.batchRight,
+.batchStrip,
+.batchStrip label,
+.issueTags,
+.compareChoices,
+.reportFacts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.batchTools {
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+}
+.batchRight,
+.batchStrip label {
+  margin-left: auto;
+}
+.trainingClips .batchTools button,
+.issueChoices button,
+.issueTags button,
+.compareChoices button,
+.batchStrip button {
+  font-size: 13px;
+  padding: 5px 10px;
+}
+.batchTools button[aria-pressed='true'],
+.issueChoices button[aria-pressed='true'],
+.compareChoices button[aria-pressed='true'] {
+  background: var(--highlight);
+  color: var(--rx-ink);
+  border-color: transparent;
+}
+.issueChoices,
+.trainReport,
+.takeCompare,
+.batchStrip {
+  margin: 10px 0;
+  background: var(--soft);
+  border-radius: 8px;
+  padding: 12px 14px;
+  font-size: 13px;
+}
+.trainingClips .batchStrip {
+  background: var(--highlight);
+  padding: 8px 12px;
+}
+#main .batchStrip .actions {
+  margin: 0;
+}
+.batchStrip label {
+  gap: 12px;
+  cursor: pointer;
+}
+.issueChoices .line > div {
+  display: flex;
+  gap: 4px;
+}
+.issueTags,
+.compareChoices {
+  margin-top: 10px;
+}
+.issueTags button {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-weight: 400;
+}
+.issueTags button:enabled b {
+  color: var(--rx-ink);
+}
+.issueTags button[aria-pressed='true'] {
+  border-color: var(--brand);
+}
+.trainReport .issueTags {
+  margin-bottom: 8px;
+}
+.trainReport .line b {
+  font-size: 15px;
+}
+.reportFacts {
+  gap: 6px 20px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.trainingClips .qualityTag.review {
+  display: inline-block;
+  grid-template-columns: none;
+}
+.batchRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 38px;
+  align-items: center;
+  gap: 5px;
+  border-radius: 6px;
+}
+.batchRow[data-chosen='true'] {
+  background: color-mix(in srgb, var(--brand) 9%, transparent);
+}
+.trainingClips :is(.batchRow, .batchStrip) input[type='checkbox'] {
+  margin: 0;
+  justify-self: center;
+  accent-color: var(--brand);
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+.trainingClips .takeCompare p {
+  color: var(--ink);
+  font-size: 15px;
+  margin: 10px 0;
+}
+.takeCompare .player {
+  margin: 10px 0;
+}
+.compareChoices {
+  max-height: 110px;
+  overflow: auto;
+}
+.takeCompare .line small {
+  flex: 1;
+  min-width: 115px;
+}
+@container (max-width:680px) {
+  .trainingClips .batchStrip .actions {
+    order: 3;
+    width: 100%;
+  }
+  .batchRight {
+    gap: 4px;
+  }
+  .batchTools button {
+    padding-inline: 7px;
+  }
+}

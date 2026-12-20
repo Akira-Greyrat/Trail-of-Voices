@@ -10,14 +10,27 @@ from pathlib import Path
 import environment as env
 from common import ROOT
 
-# Hugging Face snapshots. Both variants of each Small model use the same tokenizer.
+# Hugging Face snapshots. Both variants of each model use the same tokenizer.
+MODELS = {'v5': ('v5', 'v5-int8'),
+          'v4.1': ('v4.1', 'v4.1-int8', 'v4-large-int8', 'v4-large')}
+
+
+def base_id(key):
+    family = key.removesuffix('-int8')
+    return family if family == 'v4-large' else family + '-small'
+
+
 TOKENIZERS = {
+    'v4-large': ((33384387, 'f5b325224482ec441ec5fbe2a5ac08c3758e0f9605f6e54368e31f736fcfb01d'),
+                 (802, '1007769ea58b3c60a23a2ec21d99625f3433a18913492b9a7ea525759e312713')),
     'v5': ((6721090, '49db3a9c8fd42d33e573900414a3533867ba50119853cea8efeca9c451b2d785'),
            (928, 'f099107fde98d0c2d77a759f0f0212ae941ae2c55251be1f95147e0d0a9dc877')),
     'v4.1': ((6718495, '6a0734cf21c802169defaffe719bc2ef12bb9d0be37e54b61ed27aa89394723d'),
              (668, 'd229a271c64de1a7939d20d3665498e873fa91d5ee2edf135d73ec752cb9c9d3')),
 }
 PINS = {
+    'v4-large': ('2e0c55428ce97268a507f1feeb2478f8d9148e8b', 13152893348, '0f3de3cdcb8cb82ac2d0089f2c051ab99e12eb7270625d06e3d1d303bad9e63c'),
+    'v4-large-int8': ('bdef9592db4426bd1c99ccdf0cfc3a213223fb61', 3839580074, 'b044816d341ae0f56137241d6d9821fe563b63412b693e6fc411d051116eb83a'),
     'v5': ('041d283300abd513046421c706165700e0b2c1dd', 4747968826, '2f586748437a555f8d319b4c9b80c17563a50542715a6565ac351022c35ba718'),
     'v5-int8': ('2863dc44857293adfc90f3a54fb1480f38d6adea', 1421459076, '8aa5745e21f6271ccbcc70946f5002defa1f9070966b309c54c9e5dd0e68f9ea'),
     'v4.1': ('2b28324dc263ed5e6638b3cf3dd94c82ead07b4b', 3064295596, 'c85de88c01700cb53538e706f128ebcb1b8513ad21d7d0e75f58bc82cdbf89f6'),
@@ -35,15 +48,17 @@ WHEELS = {
 def repository(key):
     if key == 'codec':
         return 'Semantic-DACVAE-Japanese-32dim'
-    return 'Irodori-TTS-'+key.split('-')[0]+'-Small'+('-Quantized' if '-' in key else '')
+    family = key.removesuffix('-int8')
+    name = 'v4-Large' if family == 'v4-large' else family+'-Small'
+    return 'Irodori-TTS-'+name+('-Quantized' if key.endswith('-int8') else '')
 
 
 def files(key):
     _, size, digest = PINS[key]
     if key == 'codec':
         return [('weights.pth', size, digest)]
-    weights = 'int8-weight-only/model.safetensors' if '-' in key else 'model.safetensors'
-    tok, cfg = TOKENIZERS[key.split('-')[0]]
+    weights = 'int8-weight-only/model.safetensors' if key.endswith('-int8') else 'model.safetensors'
+    tok, cfg = TOKENIZERS[key.removesuffix('-int8')]
     return [(weights, size, digest), ('tokenizer/tokenizer.json', *tok), ('tokenizer/tokenizer_config.json', *cfg)]
 
 
@@ -81,8 +96,12 @@ def resolve_model(key, folders):
 def inspect():
     prefs = env.prefs()
     root = Path(prefs['ttsRuntime']) if prefs.get('ttsRuntime') else None
+    return inspect_runtime(root, prefs)
+
+
+def inspect_runtime(root, prefs, version='v5'):
     dest = Path(prefs.get('ttsFolder', ROOT/'resources/tts'))
-    version, python, script = 'v5', None, None
+    python, script = None, None
     if root:
         try:
             version, python, script = runtime(root)
@@ -103,18 +122,68 @@ def inspect():
                   (p/'torchaudio/__init__.py').is_file()), None)
     paths = {'torch':layer}
     assets = {'torch':sum(w[1] for w in WHEELS[version])}
-    for key in ('codec', version, version+'-int8'):
+    for key in ('codec', *MODELS[version]):
         paths[key] = resolve_model(key, roots)
         assets[key] = sum(f[1] for f in files(key))
     default = prefs.get('ttsModel')
-    if default not in (version,version+'-int8') or not paths[default]:
-        default = version if paths[version] or not paths[version+'-int8'] else version+'-int8'
+    if default not in MODELS[version] or not paths[default]:
+        default = next((key for key in MODELS[version] if paths[key]), version)
     ready = bool(python and layer and paths['codec'])
     disk = next((p for p in (dest,*dest.parents) if p.is_dir()),None)
     free = shutil.disk_usage(disk).free if disk else 0
     return dict(version=version, root=root, folder=dest, free=free, python=python, script=script,
                 paths=paths, sizes=assets, model=default, ready=ready and bool(paths[default]),
                 training=ready and bool(paths[version]) and (script.parent/'train.py').is_file())
+
+
+def runtimes(state):
+    """Keep discovery independent of model readiness, including installs missing a training base."""
+    found = {state['version']: state} if state.get('python') else {}
+    root = state.get('root')
+    if not root or not state.get('python'):
+        return found
+    prefs = env.prefs()
+    siblings = root.parent.parent if (root.name == 'Irodori-TTS-Desktop'
+               and root.parent.name.startswith('Irodori-TTS-Desktop-')) else root.parent
+    roots = [Path(p) for p in prefs.get('ttsRuntimes', {}).values()]
+    roots.extend([siblings/'Irodori TTS Desktop', siblings/'Irodori-TTS-Desktop',
+                  *siblings.glob('Irodori-TTS-Desktop-*/Irodori-TTS-Desktop')])
+    for path in dict.fromkeys(roots):
+        if path == root:
+            continue
+        try:
+            version = runtime(path)[0]
+        except ValueError:
+            continue
+        if version not in found:
+            found[version] = inspect_runtime(path, prefs)
+    return found
+
+
+def for_version(version):
+    if version not in ('v5','v4.1'):
+        raise ValueError('无效的环境版本')
+    primary = inspect()
+    if primary['version'] == version:
+        return primary
+    alt = runtimes(primary).get(version)
+    if alt:
+        return alt
+    return inspect_runtime(None, env.prefs(), version)
+
+
+def alternatives(state):
+    if '_alternatives' not in state:
+        state['_alternatives'] = {key: alt for version, alt in runtimes(state).items()
+                                  if version != state['version'] and alt['ready']
+                                  for key in MODELS[version] if alt['paths'][key]}
+    return state['_alternatives']
+
+
+def for_model(state, key):
+    if isinstance(key, str) and key not in MODELS[state['version']] and key in PINS:
+        return alternatives(state).get(key, state)
+    return state
 
 
 def process_env(info):
@@ -129,7 +198,7 @@ def verify_models(info):
     for key, path in info['paths'].items():
         if key=='torch' or not path:
             continue
-        root = path.parent.parent if '-' in key else path.parent
+        root = path.parent.parent if key.endswith('-int8') else path.parent
         for name, _, sha in files(key):
             if not env.valid(root/name,sha):
                 raise ValueError('模型文件校验失败 · '+str(root/name))
@@ -172,10 +241,12 @@ def install_torch(info, source, mirror):
         Path(temp).rename(target)
 
 
-def install(key, source=None, mirror=False):
-    info = inspect()
+def install(key, source=None, mirror=False, info=None):
+    info = info or inspect()
     if key not in info['sizes'] or (source and key!='torch'):
         raise ValueError('请选择匹配的组件')
+    if info['paths'].get(key):
+        raise ValueError('已找到本地组件，无需重复安装')
     if info['free'] < info['sizes'][key]+(6500000000 if key=='torch' else 0):
         raise ValueError('资源目录空间不足')
     dest = info['folder']

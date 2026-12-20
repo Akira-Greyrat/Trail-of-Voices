@@ -1,0 +1,524 @@
+.dirGrip {
+  position: absolute;
+  right: -5px;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  touch-action: none;
+  cursor: ew-resize;
+  z-index: 4;
+}
+.dirGrip::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  border-radius: 2px;
+}
+.dirGrip:is(:hover, :active, :focus-visible)::before {
+  background: var(--brand);
+}
+.appMenu {
+  min-width: 185px;
+  max-width: min(320px, 90vw);
+  max-height: min(70vh, var(--radix-popover-content-available-height));
+  overflow: auto;
+  display: grid;
+  gap: 2px;
+  padding: 5px;
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 25px #0002;
+}
+.appMenu button {
+  border: none;
+  justify-content: flex-start;
+  text-align: left;
+  background: transparent;
+  padding: 9px 12px;
+  overflow-wrap: anywhere;
+}
+.appMenu button:is(:hover, :focus-visible),
+.appMenu button[aria-pressed='true'] {
+  background: var(--highlight);
+  color: var(--rx-ink);
+  outline: none;
+}
+.appMenu small {
+  padding: 7px 10px;
+  color: var(--muted);
+}
+.appMenu button .ico:last-child:not(:first-child) {
+  margin-left: auto;
+}
+.destructive,
+.appMenu .destructive,
+.voiceOps .destructive {
+  color: #cc5043;
+}
+.voiceShade.overlay {
+  position: fixed;
+  inset: 0;
+  max-width: none;
+  width: 100%;
+  height: 100%;
+  background: #10191d57;
+  z-index: 65;
+  display: grid;
+  place-items: center;
+}
+.voiceShade .voiceForm {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  gap: 14px;
+  padding: 22px;
+  width: min(560px, 94vw);
+  max-height: 92vh;
+  box-shadow: 0 18px 60px #0f222637;
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 12px;
+}
+.voiceForm h2,
+.voiceDesk h2 {
+  margin: 0;
+  font-size: 17px;
+}
+.voiceForm .sectionhead,
+.voiceDirectory > .line,
+.refHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+}
+.voiceForm .sectionhead {
+  margin: 0;
+}
+.voiceForm > label,
+.importFields label:not(.adapterOption) {
+  display: grid;
+  gap: 5px;
+  font-weight: 600;
+}
+.voiceForm input,
+.voiceForm textarea,
+.voiceForm .choice {
+  min-width: 0;
+  width: 100%;
+  font-weight: 400;
+}
+.voiceForm small,
+.voiceDesk small,
+.voiceDesk p {
+  font-size: 12px;
+  color: var(--muted);
+}
+.voiceForm .sourceRow {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.voiceForm .sourceRow button {
+  flex: none;
+}
+.voiceForm [role='alert'] {
+  color: #c64731;
+}
+.voiceForm .adapterOption {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--soft);
+  margin-top: 6px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.voiceForm .adapterOption:has(:checked) {
+  background: var(--highlight);
+  box-shadow: inset 0 0 0 1px var(--brand);
+}
+.voiceForm .adapterOption input {
+  width: 16px;
+  min-height: 0;
+  accent-color: var(--brand);
+}
+.voiceForm .adapterOption span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.voiceForm .adapterOption small {
+  display: block;
+}
+#main.library {
+  padding: 0;
+  overflow: hidden;
+}
+#main.library > .voiceDesk {
+  display: flex;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  margin: 0;
+}
+.voiceDirectory {
+  position: relative;
+  width: min(var(--dirWidth), 41cqw);
+  min-width: 235px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  border-right: 1px solid var(--line);
+  padding: 19px 14px 0;
+  background: color-mix(in srgb, var(--soft) 38%, transparent);
+}
+.voiceDirectory > .line h2 {
+  font-size: 16px;
+  margin-right: auto;
+}
+.voiceDirectory > .line .plain {
+  padding: 6px;
+}
+.librarySearch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 82px;
+  align-items: stretch;
+  gap: 7px;
+}
+.librarySearch .bookSearch {
+  margin: 0;
+  padding: 0 9px;
+  height: 36px;
+  gap: 6px;
+}
+.librarySearch .bookSearch input {
+  margin: 0;
+  min-height: 0;
+  font-weight: 400;
+  min-width: 0;
+  width: 100%;
+  font-size: 13px;
+  outline: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  box-shadow: none;
+  height: 34px;
+}
+.librarySearch .choice button {
+  font-size: 13px;
+  padding: 5px 9px;
+  min-height: 36px;
+}
+.voiceDirectory #voiceGrid {
+  flex: 1;
+  display: block;
+  margin: 0 -8px;
+  padding: 0 6px;
+  overflow: auto;
+}
+.voiceDirectory summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 13px;
+  padding: 9px 5px;
+  font-weight: 600;
+}
+.voiceDirectory summary small {
+  float: right;
+  font-weight: 400;
+}
+.voiceDirectory details {
+  padding-bottom: 9px;
+}
+.voiceDirectory details > small {
+  padding: 8px;
+}
+#voiceGrid .voiceCard {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0;
+  margin: 3px 0;
+  border-radius: 8px;
+  padding: 10px;
+  cursor: pointer;
+}
+.voiceCard:hover {
+  background: var(--soft);
+}
+.voiceCard[aria-current='true'] {
+  background: var(--highlight);
+  box-shadow: inset 3px 0 var(--brand);
+}
+.voiceDirectory button.voicePick {
+  color: var(--ink);
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  justify-content: flex-start;
+  gap: 10px;
+  min-width: 0;
+  text-align: left;
+}
+.voicePick > span:last-child {
+  min-width: 0;
+}
+.voicePick b,
+.voicePick small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.voicePick b {
+  font-weight: 600;
+}
+.voicePick small {
+  margin-top: 3px;
+}
+.voiceDirectory .moreVoice {
+  color: var(--muted);
+  padding: 4px;
+  min-width: 26px;
+  letter-spacing: 1px;
+  font-size: 12px;
+}
+.voiceBadges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 6px 0 0 46px;
+  grid-column: 1/-1;
+}
+.voiceBadges span {
+  padding: 1px 6px;
+  font-size: 11px;
+  border: 1px solid color-mix(in srgb, var(--muted) 24%, transparent);
+  color: var(--muted);
+  border-radius: 4px;
+  max-width: 100px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.voiceAvatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  font-weight: 600;
+  color: white;
+  font-size: 16px;
+}
+.voiceDetail {
+  min-width: 0;
+  flex: 1;
+  padding: 20px clamp(16px, 3cqw, 48px);
+  overflow: auto;
+  container-type: inline-size;
+}
+.voiceDetail > * {
+  max-width: 1050px;
+  margin-inline: auto;
+}
+.voiceDetail header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.voiceDetail .actions,
+.voiceOps,
+.voiceTags,
+.voiceWelcome > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.voiceProfile {
+  margin-top: 28px;
+}
+.profileHead {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.profileHead .voiceAvatar {
+  width: 56px;
+  height: 56px;
+  font-size: 23px;
+}
+.profileHead > div:not(.actions) {
+  flex: 1;
+  min-width: min(180px, 100%);
+  overflow-wrap: anywhere;
+}
+.profileHead h2 {
+  font-size: 21px;
+  line-height: 1.35;
+  margin-bottom: 5px;
+}
+.voiceProfile p,
+.voiceTranscript {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.85;
+  font-size: 14px;
+}
+.voiceTags {
+  margin-top: 22px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.voiceTags b {
+  margin-right: 8px;
+}
+.voiceTags input {
+  width: 116px;
+  font-size: 13px;
+  min-height: 30px;
+  padding: 4px 8px;
+}
+.voiceTags .plain {
+  background: var(--highlight);
+  color: var(--rx-ink);
+  font-size: 13px;
+  padding: 4px 8px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.voiceTags .plain .ico {
+  width: 14px;
+  height: 14px;
+}
+.voiceProfile h3 {
+  margin: 22px 0 12px;
+  font-size: 15px;
+}
+.voiceProfile .refHead {
+  margin: 18px 0 10px;
+}
+.voiceProfile .refHead h3 {
+  margin: 0;
+}
+.voiceProfile .refHead button {
+  color: var(--rx-ink);
+}
+.voiceTranscript,
+.voiceNotice {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.voiceNotice {
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.voiceOps {
+  margin-top: 24px;
+}
+.voiceOps .destructive {
+  margin-left: auto;
+}
+.voiceWelcome {
+  min-height: 65%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+}
+.voiceWelcome > span {
+  border-radius: 20px;
+  background: var(--highlight);
+  color: var(--rx-ink);
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 18px;
+}
+.voiceWelcome > span .ico {
+  width: 31px;
+  height: 31px;
+}
+.voiceWelcome p {
+  margin: 9px 0 20px;
+  font-size: 14px;
+}
+.voiceWelcome > div {
+  justify-content: center;
+}
+@container (max-width:520px) {
+  .voiceDetail .actions button,
+  .voiceOps button {
+    font-size: 13px;
+    padding-inline: 8px;
+  }
+  .voiceProfile .player {
+    flex-wrap: wrap;
+  }
+  .voiceProfile .wave {
+    min-width: 90px;
+  }
+}
+
+.voiceForm .player {
+  margin: 8px 0 0;
+}
+.voiceForm .player input {
+  min-height: 0;
+}
+.voiceForm .player .wave {
+  min-width: 80px;
+}
+
+.voiceShade .voiceForm:has(.importFields) {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  width: min(625px, 94vw);
+  padding: 17px 21px;
+  gap: 12px;
+}
+.importFields {
+  display: grid;
+  gap: 11px;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-y: auto;
+  padding: 3px 8px 3px 3px;
+  margin-inline: -3px -8px;
+}
+.importFields label input,
+.importFields label textarea {
+  margin: 0;
+}
+.nameAndTags {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.importFooter .primary {
+  width: 100%;
+}
+.importFooter [role='alert'] {
+  margin-bottom: 8px;
+}

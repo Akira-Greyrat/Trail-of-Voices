@@ -1,0 +1,264 @@
+.ta {
+  container-type: inline-size;
+  display: grid;
+  gap: 14px;
+  font-variant-numeric: tabular-nums;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ta .box {
+  margin: 0;
+  padding: 16px 18px;
+  min-width: 0;
+}
+.ta .sectionhead {
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+.ta .sectionhead > b,
+.taOverview .line > b {
+  font-size: 16px;
+}
+.ta h3 {
+  font-size: 13px;
+  margin: 0 0 8px;
+}
+.taColumns,
+.taFour,
+.taKpis,
+.taQuantiles,
+.taLinks {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+}
+.taFour {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 24px;
+  margin: 16px 0 10px;
+}
+.taKpis {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 6px 0 12px;
+}
+.taKpis strong {
+  display: block;
+  font-size: clamp(18px, 2.6cqw, 26px);
+  font-weight: 600;
+}
+.taKpis > div:first-child strong,
+.taStates button:first-child b {
+  color: var(--rx-ink);
+}
+.taKpis > div + div {
+  border-left: 1px solid var(--line);
+  padding-left: 16px;
+}
+.taStates,
+.taPhones,
+.taAdvice {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ta :is(.taStates, .taLinks, .taDist, .taRepeat, .taPhones, .taSwitch, .taAdvice) button {
+  border: 0;
+  background: var(--soft);
+  font-size: 13px;
+  padding: 5px 10px;
+  color: var(--ink);
+  min-width: 0;
+}
+.ta :is(.taStates, .taLinks, .taDist, .taRepeat, .taPhones, .taSwitch, .taAdvice) button:hover:enabled,
+.ta .taSwitch button[aria-pressed='true'] {
+  color: var(--rx-ink);
+  background: var(--highlight);
+}
+.ta .taAdvice {
+  margin-top: 14px;
+  padding: 9px 12px;
+  background: color-mix(in srgb, var(--brand) 8%, transparent);
+  border-radius: 6px;
+  align-items: center;
+  font-size: 13px;
+}
+.taAdvice b {
+  color: var(--rx-ink);
+}
+.taAdvice.attention {
+  background: color-mix(in srgb, #d58a22 11%, transparent);
+}
+.taAdvice.attention b,
+.taLinks button:enabled b {
+  color: #9c5206;
+}
+.night .taAdvice.attention b,
+.night .taLinks button:enabled b {
+  color: #ffbf75;
+}
+.ta .taSwitch {
+  display: flex;
+  gap: 2px;
+}
+.taPlot {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  margin: 25px 0 5px;
+}
+.ta .taPlot button {
+  display: block;
+  border: 0;
+  min-width: 0;
+  overflow: visible;
+  font-size: 11px;
+  color: var(--muted);
+  border-radius: 0;
+  padding: 0;
+  background: none;
+  opacity: 1;
+}
+.ta .taPlot button > div {
+  height: 104px;
+  border-bottom: 1px solid var(--line);
+  background: repeating-linear-gradient(to top, transparent 0 25px, var(--line) 25px 26px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.taPlot i {
+  width: 65%;
+  max-width: 36px;
+  background: var(--brand);
+  border-radius: 3px 3px 0 0;
+  position: relative;
+  font-style: normal;
+}
+.taPlot button:enabled i {
+  min-height: 2px;
+}
+.taPlot button:enabled:hover > div {
+  background: var(--highlight);
+}
+.ta .taPlot small {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.taPlot span {
+  display: block;
+  padding-top: 5px;
+}
+.taQuantiles {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.taQuantiles b {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+}
+.taLinks {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin: 14px 0;
+}
+.ta .taLinks button {
+  justify-content: space-between;
+  padding: 8px 10px;
+}
+.ta .taDist button,
+.ta .taRepeat button {
+  width: 100%;
+  background: transparent;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  padding: 5px 3px;
+  gap: 10px;
+  font-size: 12px;
+}
+.ta .taDist button > i,
+.taDist i i {
+  display: block;
+  height: 6px;
+  border-radius: 4px;
+  background: var(--line);
+}
+.taDist i i {
+  background: var(--brand);
+}
+.ta .taRepeat button {
+  grid-template-columns: minmax(0, 1fr) auto;
+  color: var(--rx-ink);
+}
+.taRepeat > div {
+  max-height: 140px;
+  overflow: auto;
+}
+.taRepeat span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.taDeep .taColumns {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+}
+.taDeep .taLinks {
+  display: flex;
+  flex-wrap: wrap;
+}
+.ta .taPhones {
+  margin-top: 10px;
+  gap: 5px;
+}
+.ta .taPhones button {
+  padding: 4px 7px;
+}
+.ta .qualityBody {
+  display: block;
+}
+.ta .qualityStats {
+  margin: 0;
+  border: 1px solid var(--line);
+}
+.taReturn {
+  overflow-wrap: anywhere;
+}
+@container (max-width:940px) {
+  .taFour {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+}
+@container (max-width:790px) {
+  .taColumns,
+  .taDeep .taColumns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .taCheck .taLinks {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container (max-width:560px) {
+  .taKpis,
+  .taCheck .taLinks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .taKpis > div:nth-child(3) {
+    border: 0;
+    padding-left: 0;
+  }
+  .taFour {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .taQuantiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

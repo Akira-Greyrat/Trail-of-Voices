@@ -12,6 +12,7 @@ from training_lora import run_path
 from training_projects import require
 import tts
 import tts_session
+import training_env
 
 KIND = 'training_compare'
 FINAL = 'checkpoint_final'
@@ -124,7 +125,8 @@ def publish_step(work, name):
     report = load(work/'result.json')
     step = str(item['step'])+' 步'
     voice = tts.create_voice(dict(name=report['name']+' · '+step, kind='lora',path=str(folder),
-                            note='v5 Small · 中间检查点 · '+step),trained_base='v5-small')
+                            note=report.get('version','v5')+' Small · 中间检查点 · '+step),
+                            trained_base=report.get('version','v5')+'-small')
     record = dict(id=voice['id'],name=voice['name'])
     save(marker,record)
     return record
@@ -152,8 +154,9 @@ def validate(task):
     a,b = request['a'],request['b']
     require(isinstance(a,str) and isinstance(b,str) and a in ids and b in ids and a!=b,
             '请选择两个不同且完整的检查点')
-    info = tts.engine.inspect()
-    job = tts.prepare_job(dict(text=request['text'],seed=request['seed'],model='v5'),info)
+    version = load(work/'result.json',{}).get('version','v5')
+    info = training_env.resolve(version)
+    job = tts.prepare_job(dict(text=request['text'],seed=request['seed'],model=version),info)
     return work, info, job['args']
 
 
@@ -162,8 +165,9 @@ def prepare(key, run, data):
     require(type(seed) is int and 0<=seed<=2147483647,'请填写 0 至 2147483647 的整数种子')
     request = dict(a=data.get('a'), b=data.get('b'), text=data.get('text'), seed=seed)
     spec = dict(kind=KIND,trainingId=key,runId=run,label='检查点试听',text=request['text'],
-                model='v5 Small · A/B',request=request)
-    validate(spec)
+                request=request)
+    _, info, _ = validate(spec)
+    spec['model'] = info['version']+' Small · A/B'
     return spec
 
 
@@ -199,7 +203,7 @@ class Session:
 
     def wait(self):
         try:
-            self.worker = tts_session.Session(self.info,'v5')
+            self.worker = tts_session.Session(self.info,self.info['version'])
             for i, side in enumerate(('a','b')):
                 dest = self.work/'auditions'/self.attempt/side
                 require(dest.resolve()==dest,'试听路径无效')

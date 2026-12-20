@@ -1,6 +1,6 @@
 [package]
 name = "voicestudio"
-version = "0.6.2-preview.1"
+version = "0.6.7-preview.1"
 edition = "2021"
 build = "build.rs"
 

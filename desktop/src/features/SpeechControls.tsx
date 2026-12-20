@@ -1,8 +1,9 @@
 import { useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Button, Choice, Icon, Numeric } from '../components/ui'
-import { choose, endpoint, modelName } from '../services/api'
+import { choose, endpoint } from '../services/api'
 import type { Profile, Sample, Speech } from '../services/types'
+import { family, options, matches } from '../services/models'
 import { defaults, editor } from '../stores/profiles'
 import { go, notify } from '../stores/workspace'
 import { voiceType } from './Library'
@@ -33,7 +34,7 @@ export function Parameters({
       onChange={(value) => update({ [k]: value })}
     />
   )
-  const v5 = v.version === 'v5'
+  const v5 = family(p.model) === 'v5'
   return (
     <section className="box" id="speechParameters">
       <div className="speechPanel">
@@ -49,11 +50,13 @@ export function Parameters({
           <Choice
             label="基础模型"
             value={p.model}
-            options={[v.version, v.version + '-int8'].map((k) => [
-              k,
-              modelName(k) + (v.paths[k] ? '' : '（未配置）'),
-            ])}
-            onChange={(model) => update({ model })}
+            options={options(v)}
+            onChange={(model) => {
+              const item = v.voices.find((x) => x.id === voice)
+              if (item?.kind === 'lora' && !matches(item.base, model))
+                return notify('请先选择与模型匹配的音色')
+              update({ model, ...(family(model) !== 'v5' ? { describe: false } : {}) })
+            }}
           />
         )}
         {v5 && (
@@ -126,14 +129,14 @@ export function Parameters({
           </>
         )}
         <label className="styleField">
-          提示词 <small>可选</small>
+          表演提示 <small>可选</small>
           <textarea
             id="sStyle"
             rows={2}
             maxLength={300}
             value={p.style}
             onChange={(e) => update({ style: e.target.value })}
-            placeholder="例如「落ち着いた声で話す」"
+            placeholder="例如「少し不安そうに、ゆっくり話す」"
           />
         </label>
       </div>
@@ -141,7 +144,7 @@ export function Parameters({
         <div className="line">
           <b>引导与采样</b>
           {!book && (
-            <Button icon="refresh" className="plain" onClick={() => update(defaults(v.version))}>
+            <Button icon="refresh" className="plain" onClick={() => update(defaults(family(p.model)))}>
               恢复默认
             </Button>
           )}
@@ -175,10 +178,21 @@ export function Parameters({
     </section>
   )
 }
-type Tag = { category: string; en: string; zh: string; scope?: boolean }
-interface Catalog {
+export type Tag = {
+  category: string
+  en: string
+  zh: string
+  scope?: boolean
+  group?: string
+  tier?: number
+  common?: boolean
+  order?: number
+}
+export interface Catalog {
+  source?: 'irodori'
   scopes?: { tag: string; zh: string }[]
   phrases?: Tag[]
+  groups?: { id: string; zh: string }[]
 }
 export function issue(text: string, tags: Tag[]) {
   if (text.length > 500) return '超过 500 字'
@@ -198,122 +212,289 @@ export function issue(text: string, tags: Tag[]) {
 }
 
 export function useTags(v: Speech) {
-  const { data } = useQuery({ ...endpoint<Catalog>('tts/tags'), enabled: v.version === 'v5' })
+  const { data } = useQuery({
+    ...endpoint<Catalog>('tts/tags'),
+    enabled: v.version === 'v5' || !!v.linkedModels?.v5,
+  })
   return useMemo(() => {
+    const groups = new Map(data?.groups?.map((g, i) => [g.id, { label: g.zh, order: i }]))
     const tags: Tag[] = [
       ...(
         data?.scopes || [
           { tag: 'soft', zh: '轻柔' },
           { tag: 'whisper', zh: '耳语' },
         ]
-      ).map((t) => ({ en: t.tag, zh: t.zh, category: 'tone', scope: true })),
+      ).map((t) => ({
+        en: t.tag,
+        zh: t.zh,
+        category: 'tone',
+        scope: true,
+        group: '选区',
+        order: -1,
+        common: true,
+      })),
       ...(data?.phrases || [
         { en: 'sigh', zh: '叹气', category: 'sound' },
         { en: 'short pause', zh: '短暂停顿', category: 'pause' },
       ]),
     ]
-    return tags
+    return tags.map((t) => {
+      const group = groups.get(t.group || '')
+      return group ? { ...t, group: group.label, order: group.order } : t
+    })
   }, [data])
+}
+// V4 conditions the whole utterance on a caption. Keep these cues out of spoken text.
+const performanceCues = {
+  tone: [
+    ['轻柔', '優しく穏やかに話す', '温柔'],
+    ['开心', '明るく楽しそうに話す', '开心'],
+    ['不安', '少し不安そうに話す', '紧张'],
+    ['生气', '怒りを込めて話す', '生气'],
+    ['惊讶', '驚いたように話す', '惊讶'],
+    ['悲伤', '悲しげに話す', '低落'],
+  ],
+  sound: [
+    ['耳语', 'ささやくように話す', '呼吸'],
+    ['带着笑意', '笑いを含んだ声で話す', '笑声'],
+    ['叹息', 'ため息交じりに話す', '呼吸'],
+    ['哽咽', '声を詰まらせながら話す', '哭泣'],
+    ['颤声', '震える声で話す', '发声'],
+    ['气喘', '息を切らしながら話す', '呼吸'],
+  ],
+  pause: [
+    ['稍作停顿', '短く間を取りながら話す', '短停'],
+    ['长停顿', '長めの間を取って話す', '长停'],
+    ['迟疑', 'ためらいながら話す', '迟疑'],
+    ['断断续续', '途切れ途切れに話す', '迟疑'],
+    ['从容换气', 'ゆっくり息継ぎをしながら話す', '换气'],
+    ['紧凑连读', '間を空けずに続けて話す', '连读'],
+  ],
+}
+const categoryNames = { tone: '语气', sound: '声音', pause: '停顿' }
+type Category = keyof typeof categoryNames
+const categories = Object.keys(categoryNames) as Category[]
+const hints = {
+  tone: '[语气] 影响后文，通常持续到下一处语气。选区标签只作用于选中文字。',
+  sound: '声音发生在光标处。可放在开口前、句中或句末。',
+  pause: '停顿发生在光标处，时长由模型决定。精确静音请在章节中使用「间隔」。',
+}
+const cues = categories.flatMap((category) =>
+  performanceCues[category].map(([zh, en, group]) => ({
+    category,
+    zh,
+    en,
+    group,
+  })),
+)
+function tagKey(t: Tag) {
+  return (t.scope ? 'scope' : t.category) + ':' + t.en
+}
+function TagChoices({
+  category,
+  tags,
+  recent,
+  apply,
+  whole,
+}: {
+  category: Category
+  tags: Tag[]
+  recent: Tag[]
+  apply: (tag: Tag) => void
+  whole: boolean
+}) {
+  const [query, search] = useState('')
+  const [group, chooseGroup] = useState('全部')
+  const options = useMemo(
+    () =>
+      tags
+        .filter((t) => t.category === category)
+        .sort(
+          (a, b) => Number(!!b.scope) - Number(!!a.scope) || Number(!!b.common) - Number(!!a.common),
+        ),
+    [category, tags],
+  )
+  const groups = useMemo(() => {
+    const names = new Set(
+      [...options].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).map((t) => t.group),
+    )
+    return [
+      '全部',
+      '最近',
+      ...(options.some((t) => t.common && !t.scope) ? ['常用'] : []),
+      ...Array.from(names).filter((s): s is string => !!s && s !== categoryNames[category]),
+    ]
+  }, [options, category])
+  const q = query.trim().toLowerCase()
+  const items = (group === '最近' ? recent.filter((t) => t.category === category) : options).filter(
+    (t) =>
+      (group === '全部' || group === '最近' || (group === '常用' && t.common) || group === t.group) &&
+      [t.en, t.zh, t.group].some((s) => s?.toLowerCase().includes(q)),
+  )
+  return (
+    <>
+      <div className="tagQuery">
+        <Icon name="scan" />
+        <input
+          id="tagSearch"
+          type="search"
+          value={query}
+          aria-label={'搜索' + categoryNames[category]}
+          placeholder={whole ? '搜索中文或日文' : '搜索中文、英文或类别'}
+          onChange={(e) => search(e.target.value)}
+        />
+        <small>{items.length} 项</small>
+      </div>
+      <div className="tagGroups" role="group" aria-label={categoryNames[category] + '类别'}>
+        {groups.map((name) => (
+          <button key={name} aria-pressed={group === name} onClick={() => chooseGroup(name)}>
+            {name}
+          </button>
+        ))}
+      </div>
+      <div id="tagItems" key={group + ':' + q} data-tag={category}>
+        {items.map((t) => (
+          <button key={tagKey(t)} data-en={t.en} title={t.en} onClick={() => apply(t)}>
+            <b>{t.zh}</b>
+            <code>{whole ? t.en : t.scope ? '<' + t.en + '>…</' + t.en + '>' : '[' + t.en + ']'}</code>
+          </button>
+        ))}
+        {!items.length && (
+          <small>{group === '最近' && !q ? '还没有使用记录' : '没有匹配项，请更换关键词或类别'}</small>
+        )}
+      </div>
+      <small>
+        {whole
+          ? '作用于整句，不改变台词。' + (category === 'pause' ? '停顿位置和时长由模型决定。' : '')
+          : hints[category]}
+      </small>
+    </>
+  )
+}
+function PickerBar({
+  tags,
+  apply,
+  whole = false,
+  disabled = false,
+  importing = false,
+}: {
+  tags: Tag[]
+  apply: (t: Tag) => boolean
+  whole?: boolean
+  disabled?: boolean
+  importing?: boolean
+}) {
+  const [picker, open] = useState('')
+  const [recent, save] = useState<Tag[]>([])
+  return (
+    <div id={importing ? 'importTags' : 'tagBar'}>
+      {categories.map((category) => (
+        <Pop.Root
+          key={category}
+          open={picker === category}
+          onOpenChange={(b) => open(b ? category : '')}
+        >
+          <Pop.Trigger
+            data-tag={category}
+            disabled={disabled}
+            title={whole ? 'V4 · 添加到整句表演提示' : hints[category]}
+          >
+            <Icon name={category} />
+            {categoryNames[category]}
+          </Pop.Trigger>
+          <Pop.Portal>
+            <Pop.Content
+              id="tagPicker"
+              align="start"
+              sideOffset={8}
+              collisionPadding={10}
+              onCloseAutoFocus={(e) => e.preventDefault()}
+            >
+              {whole && <b>V4 · 添加到表演提示</b>}
+              <TagChoices
+                tags={tags}
+                category={category}
+                whole={whole}
+                recent={recent}
+                apply={(t) => {
+                  if (apply(t)) save([t, ...recent.filter((x) => tagKey(x) !== tagKey(t))].slice(0, 40))
+                  open('')
+                }}
+              />
+            </Pop.Content>
+          </Pop.Portal>
+        </Pop.Root>
+      ))}
+    </div>
+  )
+}
+export function PerformanceBar({
+  style,
+  onChange,
+}: {
+  style: string
+  onChange: (value: string) => void
+}) {
+  return (
+    <PickerBar
+      whole
+      tags={cues}
+      apply={({ en: cue }) => {
+        if (style.includes(cue)) {
+          notify('表演提示已包含这一项')
+          return false
+        }
+        const next = [style.trimEnd(), cue].filter(Boolean).join('\n')
+        if (next.length > 300) {
+          notify('添加后表演提示超过 300 字，请先精简')
+          return false
+        }
+        onChange(next)
+        notify('已添加到表演提示 · ' + cue)
+        return true
+      }}
+    />
+  )
 }
 export function TagBar({
   tags,
   preview = false,
   text,
-  tool,
-  setText,
-  v5,
+  insertTag,
+  ...editorProps
 }: {
   tags: Tag[]
   preview?: boolean
   text: string
-  tool: () => HTMLTextAreaElement | null
-  setText: (value: string) => void
-  v5: boolean
-}) {
-  const [picker, open] = useState(''),
-    [search, filter] = useState(''),
-    [recent, save] = useState<Tag[]>([]),
-    [latest, setLatest] = useState(false)
+} & (
+  | { insertTag: (t: Tag) => boolean; tool?: never; setText?: never }
+  | { insertTag?: never; tool: () => HTMLTextAreaElement | null; setText: (value: string) => void }
+)) {
   function insert(t: Tag) {
-    const el = tool()
-    if (!el) return
+    if (insertTag) return insertTag(t)
+    const { tool, setText } = editorProps
+    const el = tool!()
+    if (!el) return false
     const a = el.selectionStart,
       b = t.scope ? el.selectionEnd : a
+    if (t.scope && (!text.slice(a, b).trim() || text.slice(a, b).includes('\n'))) {
+      notify('请先选中同一行内的台词，再添加范围语气')
+      el.focus()
+      return false
+    }
     const prefix = t.scope ? '<' + t.en + '>' : '[' + t.en + ']',
       suffix = t.scope ? '</' + t.en + '>' : ''
-    if (el.maxLength > 0 && text.length + prefix.length + suffix.length > el.maxLength)
-      return notify('插入后超过字数上限')
-    setText(text.slice(0, a) + prefix + text.slice(a, b) + suffix + text.slice(b))
-    const pos = b + prefix.length + (b === a ? 0 : suffix.length)
-    save([t, ...recent.filter((x) => x.en !== t.en)].slice(0, 40))
-    open('')
+    if (el.maxLength > 0 && text.length + prefix.length + suffix.length > el.maxLength) {
+      notify('插入后超过字数上限')
+      return false
+    }
+    setText!(text.slice(0, a) + prefix + text.slice(a, b) + suffix + text.slice(b))
+    const pos = b + prefix.length + suffix.length
     requestAnimationFrame(() => {
       el.focus()
       el.setSelectionRange(pos, pos)
     })
+    return true
   }
-  return (
-    <div id="tagBar">
-      {v5 ? (
-        (['tone', 'sound', 'pause'] as const).map((category, i) => (
-          <Pop.Root
-            key={category}
-            open={picker === category}
-            onOpenChange={(b) => {
-              open(b ? category : '')
-              filter('')
-              setLatest(false)
-            }}
-          >
-            <Pop.Trigger data-tag={category} disabled={preview}>
-              <Icon name={category} />
-              {['语气', '声音', '停顿'][i]}
-            </Pop.Trigger>
-            <Pop.Portal>
-              <Pop.Content
-                id="tagPicker"
-                align="start"
-                sideOffset={8}
-                collisionPadding={10}
-                onCloseAutoFocus={(e) => e.preventDefault()}
-              >
-                <div className="line">
-                  <button aria-pressed={latest} onClick={() => setLatest(true)}>
-                    最近
-                  </button>
-                  <button aria-pressed={!latest} onClick={() => setLatest(false)}>
-                    全部
-                  </button>
-                  <input
-                    type="search"
-                    id="tagSearch"
-                    placeholder="搜索中文或英文"
-                    value={search}
-                    onChange={(e) => filter(e.target.value)}
-                  />
-                </div>
-                <div id="tagItems" data-tag={category}>
-                  {(latest ? recent : tags)
-                    .filter(
-                      (t) =>
-                        t.category === category &&
-                        (t.zh + t.en).toLowerCase().includes(search.toLowerCase()),
-                    )
-                    .map((t, n) => (
-                      <button key={n} data-en={t.en} title={t.en} onClick={() => insert(t)}>
-                        <b>{t.zh}</b>
-                        <code>{t.en}</code>
-                      </button>
-                    ))}
-                </div>
-                <small>标记插入光标位置，语气可以包裹选中的台词。</small>
-              </Pop.Content>
-            </Pop.Portal>
-          </Pop.Root>
-        ))
-      ) : (
-        <b>日语台词</b>
-      )}
-    </div>
-  )
+  return <PickerBar tags={tags} apply={insert} disabled={preview} importing={!!insertTag} />
 }

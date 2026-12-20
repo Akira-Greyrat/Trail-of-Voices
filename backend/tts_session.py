@@ -77,7 +77,7 @@ class Session:
 
     def run(self, folder, request, update):
         marker = '@voice-event '+folder.name+' '
-        data = dict(checkpoint=self.checkpoint, codec=self.codec, marker=marker,
+        data = dict(model=self.model, checkpoint=self.checkpoint, codec=self.codec, marker=marker,
                     output=str(folder/'sample.wav'), request=request, preload=request is None)
         with (folder/'synthesis.log').open('w', encoding='utf-8') as log:
             print(f'[worker] pid={self.proc.pid} reused={self.loaded}', file=log, flush=True)

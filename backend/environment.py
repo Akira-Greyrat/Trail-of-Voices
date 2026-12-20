@@ -60,7 +60,10 @@ def gpu_stats():
     return None
 
 def gpu():
-    stats=gpu_stats()
+    return describe_gpu(gpu_stats())
+
+
+def describe_gpu(stats):
     if stats:
         return f"{stats['name']} · 可用显存 {stats['free']/1024:.1f} / {stats['total']/1024:.1f} GB"
     return ''
@@ -98,16 +101,18 @@ def local_paths():
 def info():
     cfg=prefs()
     folder=base()
-    gpu_info=gpu()
+    stats=gpu_stats()
+    gpu_info=describe_gpu(stats)
     tag=cfg.get('engine') or ('cu128' if gpu_info else 'cpu')
     paths=local_paths()
     locations={k:str(paths.get(k,'')) for k in SIZE}
     existing=next((p for p in [folder,*folder.parents] if p.is_dir()),None)
     free=shutil.disk_usage(existing).free if existing else 0
-    return dict(gpu=gpu_info,engine=tag,folder=str(folder),free=free,root=str(cfg.get('projects',DATA/'projects')),sizes=SIZE,paths=locations,
+    return dict(gpu=gpu_info,vramMB=stats['total'] if stats else None,engine=tag,folder=str(folder),free=free,root=str(cfg.get('projects',DATA/'projects')),sizes=SIZE,paths=locations,
                 python=sys.executable,media=all(shutil.which(tool) for tool in ('ffmpeg','ffprobe')),
                 bundled={k:valid(MODELS/k,v) for k,v in BUNDLED.items()},
                 collapsed=cfg.get('collapsed',True),panels=cfg.get('panels',{}),sidebarWidth=cfg.get('sidebarWidth',340),
+                bookWidth=cfg.get('bookWidth',220),voiceWidth=cfg.get('voiceWidth',314),
                 locations={key:str(p) for key,p in paths.items()},transfer=transfer)
 def report(**kw):
     global transfer

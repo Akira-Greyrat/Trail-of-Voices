@@ -6,6 +6,7 @@ import wave
 from functools import lru_cache
 
 import training_quality as quality
+from training_cache import features
 from common import SR, load, save
 from training_projects import directory, mutation, require
 
@@ -22,6 +23,7 @@ def measure(path, modified, size, start, end):
     import numpy as np
     count = clipped = peak = 0
     energy = 0.
+    frame_levels = []
     with wave.open(str(path)) as fp:
         if fp.getparams()[:3] != (1, 2, SR):
             raise ValueError('格式错误')
@@ -40,22 +42,38 @@ def measure(path, modified, size, start, end):
             count += x.size
             peak = max(peak, x.max())
             clipped += int((x >= 32760).sum())
-            energy += float((x*x).sum())
+            squares = x*x
+            energy += float(squares.sum())
+            # 20 ms RMS, including the final partial frame without zero padding.
+            frame = SR // 50
+            powers = np.add.reduceat(squares, np.arange(0, x.size, frame))
+            if x.size % frame:
+                powers[-1] *= frame / (x.size % frame)
+            frame_levels.extend(10*np.log10(np.maximum(powers/(frame*32768**2), 1e-12)))
     rms = 20*math.log10(max(1.e-6, math.sqrt(energy/count)/32768))
-    return round(rms, 1), round(100*clipped/count, 3), int(peak)
+    levels = np.asarray(frame_levels)
+    return (round(rms, 1), round(100*clipped/count, 3), int(peak),
+            round(100*float(np.mean(levels < -50)), 1), round(float(np.percentile(levels, 10)), 1))
 
 
-def describe(folder, item):
+def describe(folder, item, cache=None):
     start = item.get('trimStart', 0)
     end = item.get('trimEnd', item['seconds'])
     length = round(end-start, 4)
     problems = []
     error = ''
-    rms = clipping = None
+    rms = clipping = silence = floor = None
     path = audio_path(folder, item['id'])
     try:
         stat = path.stat()
-        rms, clipping, peak = measure(path, stat.st_mtime_ns, stat.st_size, start, end)
+        stamp = [stat.st_mtime_ns, stat.st_size, start, end]
+        metrics = cache.read('levels1', item['id'], stamp) if cache else None
+        if not (isinstance(metrics, list) and len(metrics) == 5 and
+                all(isinstance(n, (float, int)) and math.isfinite(n) for n in metrics)):
+            metrics = measure(path, *stamp)
+            if cache:
+                cache.write('levels1', item['id'], stamp, metrics)
+        rms, clipping, peak, silence, floor = metrics
         if peak == 0:
             error = '选区静音'
         if length < 1:
@@ -72,12 +90,13 @@ def describe(folder, item):
     state = ('excluded' if item.get('excluded') else 'broken' if error else
              'missing' if not item['text'].strip() else 'review' if needs_check else 'ready')
     return dict(item, trimStart=start, trimEnd=end, length=length, revision=item.get('revision', 0),
-                problems=problems, fault=error, rms=rms, clipping=clipping, state=state)
+                silence=silence, floorDb=floor, problems=problems, fault=error, rms=rms, clipping=clipping, state=state)
 
 
 def review(record):
     folder = directory(record['id'])
-    clips = [describe(folder, item) for item in record['clips']]
+    with features(folder) as cache:
+        clips = [describe(folder, item, cache) for item in record['clips']]
     stats = quality.analyze(clips,record.get('paceRules',quality.DEFAULT_RULES))
     return dict(record, clips=clips, quality=stats)
 
@@ -93,7 +112,7 @@ def set_rules(key,data):
 
 
 def publish(folder, record):
-    record['updated'] = time.time_ns()//1000000
+    record['updated'] = max(record.get('updated', 0)+1, time.time_ns()//1000000)
     save(folder/'project.json', record)
 
 
@@ -127,3 +146,49 @@ def edit(key, clip, data):
         require(item['excluded'] or not checked['fault'], checked['fault']+'，请调整选区或排除本条')
         publish(folder, record)
     return review(record)
+
+
+def batch(key, data):
+    """Validate the complete selection before publishing a single project revision."""
+    action, items = data.get('action'), data.get('clips')
+    require(action in ('confirm', 'exclude', 'restore'), '请选择批量操作')
+    require(isinstance(items, list) and items, '请选择录音')
+    with mutation:
+        folder = directory(key)
+        record = load(folder/'project.json')
+        stale = '素材已更新，请重新选择后再操作'
+        require(record['updated'] == data.get('updated'), stale)
+        selected = set()
+        by_id = {c['id']: c for c in record['clips']}
+        for item in items:
+            require(isinstance(item, dict) and isinstance(item.get('id'), str), '无效的录音编号')
+            cid = item['id']
+            require(cid in by_id and cid not in selected, '录音不存在或重复')
+            require(type(item.get('revision')) is int and
+                    item['revision'] == by_id[cid].get('revision', 0), stale)
+            selected.add(cid)
+        before = review(record)
+        changes = 0
+        for c in before['clips']:
+            if c['id'] not in selected:
+                continue
+            item = by_id[c['id']]
+            if action == 'confirm':
+                pace = c.get('pace') or {}
+                pending = pace.get('flag') and not pace.get('checked')
+                if c['state'] not in ('review', 'ready') or (c.get('verified') and not pending):
+                    continue
+                item['verified'] = True
+                if pending:
+                    item['rateReviewed'] = True
+            else:
+                excluded = action == 'exclude'
+                if bool(item.get('excluded')) == excluded:
+                    continue
+                item['excluded'] = excluded
+            item['revision'] = c['revision']+1
+            changes += 1
+        if changes:
+            publish(folder, record)
+        return dict(project=review(record) if changes else before, changed=changes,
+                    skipped=len(items)-changes)

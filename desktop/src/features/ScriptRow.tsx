@@ -1,3 +1,4 @@
+import { create } from 'zustand'
 import { useRef, useState, type CSSProperties } from 'react'
 import * as Pop from '@radix-ui/react-popover'
 import { Button, Icon } from '../components/ui'
@@ -11,7 +12,6 @@ export const tint = (i: number) =>
 export type Span = { start: number; end: number }
 export type LineAction =
   | 'details'
-  | 'hear'
   | 'render'
   | 'excerpt'
   | 'split'
@@ -50,12 +50,25 @@ function clock(t: number) {
     (n % 10)
   )
 }
+// Keep the playback clock local to its label instead of re-rendering the whole chapter.
+export const useTakeTime = create(() => ({ seconds: 0 }))
+function Elapsed() {
+  return <span>{clock(useTakeTime((s) => s.seconds))}</span>
+}
 export function ScriptRow({
   x,
   i,
   stamp,
+  duration,
+  playing,
+  onHear,
   names,
   active,
+  checked,
+  editing,
+  canMoveUp,
+  toggle,
+  roleMenu,
   ready,
   current,
   last,
@@ -63,6 +76,7 @@ export function ScriptRow({
   reason,
   info,
   v5,
+  tones,
   select,
   run,
   patch,
@@ -71,8 +85,16 @@ export function ScriptRow({
   x: Line
   i: number
   stamp: number | null
+  duration?: number
+  playing: boolean
+  onHear: () => void
   names: string[]
   active: boolean
+  editing: (focused: boolean) => void
+  canMoveUp: boolean
+  checked?: boolean
+  toggle: (range: boolean) => void
+  roleMenu: (e: React.MouseEvent) => void
   ready: boolean
   current: boolean
   last: boolean
@@ -80,6 +102,7 @@ export function ScriptRow({
   reason: string
   info: string
   v5: boolean
+  tones: Set<string>
   select: () => void
   run: (action: LineAction, span: Span) => unknown
   patch: (patch: Partial<Line>) => void
@@ -110,30 +133,36 @@ export function ScriptRow({
   }
   const point = menu?.start ?? 0
   const valid = !!x.text.slice(0, point).trim() && !!x.text.slice(point).trim()
+  const length = duration != null ? duration.toFixed(1) + ' 秒' : ''
+  const timeLabel = stamp != null ? clock(stamp) : length || '--:--.-'
+  const timing = stamp != null ? '章内起点 ' + clock(stamp) : '前文尚未配音，章内起点待定'
   const renderLabel = current ? '重新录制' : '生成本句'
   const canRender = ready && !pending && !reason && !!x.text.trim()
   return (
     <div
       id={'book-' + x.id}
-      className={'sentence scriptRow' + (active ? ' targeted' : '')}
+      className={'sentence scriptRow' + (active ? ' targeted' : '') + (checked ? ' picked' : '')}
       style={tint(names.indexOf(x.role))}
     >
       <Button
         className="timePlay plain"
-        aria-label={'试听' + where}
-        title={current ? '试听本句' : info}
+        aria-label={(playing ? '暂停' : '试听') + where}
+        title={
+          current ? (playing ? '暂停试听' : '试听本句') + ' · 时长 ' + length + ' · ' + timing : info
+        }
         disabled={!current}
-        onClick={() => act('hear')}
+        onClick={onHear}
       >
-        <Icon name="play" />
-        <span>{stamp == null ? '--:--.-' : clock(stamp)}</span>
+        <Icon name={playing ? 'pause' : 'play'} />
+        {playing ? <Elapsed /> : <span>{timeLabel}</span>}
       </Button>
       <button
         className="speakerChip"
         aria-label={where + '角色'}
         aria-haspopup="dialog"
         aria-expanded={menu?.kind === 'role'}
-        title={x.role}
+        title={x.role + ' · 右键设置默认生成参数'}
+        onContextMenu={roleMenu}
         onClick={(e) => {
           const r = e.currentTarget.getBoundingClientRect()
           open('role', r.left, r.bottom)
@@ -148,7 +177,13 @@ export function ScriptRow({
             n % 2 ? (
               <mark
                 key={n}
-                className={s.startsWith('<') ? 'tone' : /pause|hesitation/.test(s) ? 'pause' : 'sound'}
+                className={
+                  s.startsWith('<') || tones.has(s.slice(1, -1))
+                    ? 'tone'
+                    : /pause|hesitation/.test(s)
+                      ? 'pause'
+                      : 'sound'
+                }
               >
                 {s}
               </mark>
@@ -165,7 +200,11 @@ export function ScriptRow({
           aria-label={where + '台词'}
           placeholder="输入台词"
           value={x.text}
-          onFocus={select}
+          onFocus={() => {
+            select()
+            editing(true)
+          }}
+          onBlur={() => editing(false)}
           onCompositionStart={(e) => e.currentTarget.parentElement?.classList.add('composing')}
           onCompositionEnd={(e) => e.currentTarget.parentElement?.classList.remove('composing')}
           onClick={select}
@@ -229,6 +268,16 @@ export function ScriptRow({
           <Icon name="settings" />
         )}
       </Button>
+      {checked !== undefined && (
+        <input
+          type="checkbox"
+          className="pickSentence"
+          checked={checked}
+          title="选择台词，按住 Shift 连选"
+          aria-label={'选择' + where}
+          onChange={(e) => toggle((e.nativeEvent as MouseEvent).shiftKey)}
+        />
+      )}
       <Pop.Root
         open={!!menu}
         onOpenChange={(b) => {
@@ -277,16 +326,16 @@ export function ScriptRow({
                     </Button>
                   </>
                 )}
-                {v5 && (
+                {checked === undefined && (
                   <>
                     <Button icon="tone" onClick={() => mark('tone')}>
-                      {chosen ? '为选区添加语气' : '插入语气'}
+                      {v5 ? (chosen ? '为选区添加语气' : '插入语气') : '整句语气'}
                     </Button>
                     <Button icon="sound" onClick={() => mark('sound')}>
-                      插入声音
+                      {v5 ? '插入声音' : '整句声音'}
                     </Button>
                     <Button icon="pause" onClick={() => mark('pause')}>
-                      插入停顿
+                      {v5 ? '插入停顿' : '整句停顿'}
                     </Button>
                   </>
                 )}
@@ -315,7 +364,7 @@ export function ScriptRow({
                   与下一句合并
                 </Button>
                 <div className="moveLine">
-                  <Button disabled={!i} onClick={() => act('up')}>
+                  <Button disabled={!canMoveUp} onClick={() => act('up')}>
                     上移
                   </Button>
                   <Button disabled={last} onClick={() => act('down')}>

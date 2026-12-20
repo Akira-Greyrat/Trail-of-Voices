@@ -1,0 +1,134 @@
+.tour {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  pointer-events: none;
+  --ease: 230ms cubic-bezier(0.22, 0.75, 0.22, 1);
+}
+.tourMask {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  clip-path: polygon(
+    evenodd,
+    0 0,
+    100% 0,
+    100% 100%,
+    0 100%,
+    0 0,
+    var(--left) var(--top),
+    var(--right) var(--top),
+    var(--right) var(--bottom),
+    var(--left) var(--bottom),
+    var(--left) var(--top)
+  );
+}
+.tourFrame {
+  position: absolute;
+  top: var(--top);
+  left: var(--left);
+  right: calc(100% - var(--right));
+  bottom: calc(100% - var(--bottom));
+  border: 2px solid var(--brand);
+  border-radius: 11px;
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--surface) 80%, transparent),
+    0 0 0 100vmax rgb(14 25 33 / 42%);
+  transition:
+    top var(--ease),
+    left var(--ease),
+    bottom var(--ease),
+    right var(--ease);
+}
+.tourTip {
+  position: absolute;
+  pointer-events: auto;
+  width: min(336px, calc(100vw - 24px));
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 14px 18px 16px;
+  color: var(--ink);
+  box-shadow:
+    0 6px 36px #0a192730,
+    0 1px 5px #0a19271f;
+  transition:
+    left var(--ease),
+    top var(--ease);
+}
+.tourTip::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  transform: rotate(45deg);
+  position: absolute;
+  background: inherit;
+}
+.tourTip[data-side='left']::before {
+  left: -7px;
+  top: calc(var(--pointer) - 7px);
+}
+.tourTip[data-side='right']::before {
+  right: -7px;
+  top: calc(var(--pointer) - 7px);
+}
+.tourTip[data-side='top']::before {
+  top: -7px;
+  left: calc(var(--pointer) - 7px);
+}
+.tourTip[data-side='bottom']::before {
+  bottom: -7px;
+  left: calc(var(--pointer) - 7px);
+}
+.tourTip .tourHead,
+.tourHead span,
+.tourActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tourHead {
+  justify-content: space-between;
+  color: var(--rx-ink);
+  font-weight: 600;
+  font-size: 13px;
+}
+.tourHead button.plain {
+  padding: 5px;
+  margin-right: -5px;
+  color: var(--muted);
+}
+.tourTip h2 {
+  margin: 7px 0 6px;
+  font-size: 17px;
+  font-weight: 650;
+}
+.tourTip p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.7;
+  font-size: 14px;
+}
+.tourActions {
+  margin-top: 18px;
+}
+.tourActions .plain {
+  margin-right: auto;
+  color: var(--muted);
+  padding-inline: 4px;
+}
+.tourActions button {
+  font-size: 13px;
+  min-height: 32px;
+}
+.tourTip .plain:hover {
+  background: var(--highlight);
+  color: var(--rx-ink);
+}
+.reduced .tour {
+  --ease: 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour {
+    --ease: 0s;
+  }
+}

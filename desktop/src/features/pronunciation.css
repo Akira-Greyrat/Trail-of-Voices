@@ -1,0 +1,121 @@
+dialog.decision.lexicon {
+  width: min(820px, 94vw);
+  max-width: 94vw;
+  max-height: 92vh;
+  padding: 20px 24px;
+  overflow: auto;
+}
+.lexicon header {
+  margin-bottom: 4px;
+}
+.lexicon fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.lexicon header,
+.lexicon footer,
+.lexTools,
+.lexSample,
+.lexTabs,
+.lexResult {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lexicon header,
+.lexicon footer {
+  justify-content: space-between;
+}
+.lexicon footer {
+  border-top: 1px solid var(--line);
+  padding-top: 13px;
+}
+.lexicon footer > :first-child {
+  margin-right: auto;
+}
+.lexicon [role='status'] {
+  color: var(--muted);
+  margin: 10px 0;
+  font-size: 13px;
+}
+.lexicon [role='alert'] {
+  color: #cb5632;
+}
+.lexTabs {
+  gap: 2px;
+  border-radius: 8px;
+  background: var(--soft);
+  padding: 3px;
+}
+.lexTabs button {
+  background: none;
+  border: none;
+}
+.lexTabs [aria-pressed='true'] {
+  background: var(--highlight);
+  color: var(--rx-ink);
+  font-weight: 600;
+}
+.lexTools input[type='search'],
+.lexSample input,
+.lexResult .player {
+  min-width: 60px;
+  flex: 1;
+}
+.lexList {
+  max-height: 30vh;
+  min-height: 104px;
+  border-block: 1px solid var(--line);
+  overflow: auto;
+  padding: 5px 0;
+  margin: 13px 0;
+}
+.lexEmpty {
+  color: var(--muted);
+  text-align: center;
+  padding: 32px 0;
+}
+.lexRow {
+  display: grid;
+  grid-template-columns: minmax(90px, 1fr) 20px minmax(120px, 1.2fr) 76px 98px 34px;
+  align-items: center;
+  gap: 9px;
+  padding: 4px 0;
+}
+.lexRow input {
+  width: 100%;
+  min-width: 0;
+}
+.lexRow label,
+.lexicon .toggle {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: flex-start;
+}
+.lexRow small,
+.lexicon strong {
+  color: var(--rx-ink);
+}
+.lexDiff {
+  max-height: 18vh;
+  overflow: auto;
+  padding: 0 14px;
+  background: var(--soft);
+  margin: 6px 0;
+}
+.lexResult {
+  margin: 6px 0;
+}
+.lexicon .lexResult .player {
+  padding: 5px;
+}
+.lexicon .lexResult .player .wave {
+  height: 36px;
+}
+.lexicon .lexTools input[hidden] {
+  display: none;
+}

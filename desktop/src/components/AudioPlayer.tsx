@@ -81,6 +81,9 @@ type Props = {
   end?: number
   onEnd?: () => void
   auto?: boolean
+  jumpTo?: { time: number; play: boolean }
+  speed?: number
+  showPlayLabel?: boolean
   toggleRequested?: boolean
   onToggleHandled?: () => void
   onPosition?: (time: number) => void
@@ -95,6 +98,9 @@ export function AudioPlayer({
   end,
   onEnd,
   auto,
+  jumpTo,
+  speed = 1,
+  showPlayLabel,
   toggleRequested,
   onToggleHandled,
   onPlayingChange,
@@ -144,6 +150,13 @@ export function AudioPlayer({
   const stop = end ?? nativeDuration ?? duration
   const ended = useRef(false)
   const native = useRef<NativeTrack | null>(null)
+  useEffect(() => {
+    const node = ref.current!
+    node.preservesPitch = true
+    node.defaultPlaybackRate = speed
+    node.playbackRate = speed
+    native.current?.speed(speed)
+  }, [speed])
   const [engine, setEngine] = useState(false)
   const finish = useRef(onEnd)
   finish.current = onEnd
@@ -233,6 +246,7 @@ export function AudioPlayer({
       native.current = clip
       setEngine(true)
       clip.volume(node.volume)
+      clip.speed(node.defaultPlaybackRate)
       if (auto) {
         set(true)
         void clip.play(start)
@@ -289,6 +303,20 @@ export function AudioPlayer({
   }
   playButton.current = play
   const ready = !!(stream || blob || nativeDuration)
+  const handled = useRef<Props['jumpTo']>(undefined)
+  useEffect(() => {
+    if (!jumpTo || !ready || handled.current === jumpTo) return
+    handled.current = jumpTo
+    const t = Math.max(start, Math.min(stop || jumpTo.time, jumpTo.time))
+    jump(t)
+    if (!jumpTo.play || playing) return
+    wantsPlay.current = true
+    ended.current = false
+    if (native.current) {
+      set(true)
+      void native.current.play(t)
+    } else void ref.current?.play().catch(report)
+  }, [jumpTo, ready])
   useEffect(() => {
     onPlayingChange?.(playing)
   }, [playing, onPlayingChange])
@@ -330,6 +358,7 @@ export function AudioPlayer({
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
           <path d={playing ? 'M3 2h3.5v12H3zM9.5 2H13v12H9.5z' : 'M4 1.5L15 8 4 14.5Z'} />
         </svg>
+        {showPlayLabel && (playing ? '暂停' : '播放')}
       </Button>
       <small>{clock(Math.max(start, position))}</small>
       <div className="wave">
@@ -381,7 +410,7 @@ export function AudioPlayer({
             )}
           </svg>
         </Pop.Trigger>
-        <Pop.Portal>
+        <Pop.Portal container={ref.current?.closest('dialog')}>
           <Pop.Content
             className="volumeMenu"
             side="top"

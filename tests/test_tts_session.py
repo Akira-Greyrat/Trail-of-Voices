@@ -66,6 +66,60 @@ class ResidentTests(unittest.TestCase):
             self.addCleanup(p.stop)
         self.addCleanup(tts.shutdown)
 
+    def test_linked_v4_models(self):
+        from desktop_tasks import preload_spec
+        from fastapi import HTTPException
+        primary = tts.engine.inspect()
+        root = primary['root']
+        # A second runtime has its own torch, codec, and interpreter.
+        other = root/'Irodori-TTS-Desktop-2'/'Irodori-TTS-Desktop'
+        for f in ['runtime/python/python.exe', 'app/infer.py',
+                  'resources/pytorch/torch/_C.cp310-win_amd64.pyd',
+                  'resources/pytorch/torch/lib/torch_cpu.dll',
+                  'resources/pytorch/torch/lib/torch_cuda.dll',
+                  'resources/pytorch/torchaudio/__init__.py']:
+            (other/f).parent.mkdir(exist_ok=True,parents=True)
+            (other/f).touch()
+        def local(key, folders):
+            return None if key=='v4-large' else other/'resources'/key
+        with patch.object(tts.engine, 'resolve_model',side_effect=local), patch.object(tts.env,'prefs',return_value={}):
+            # Only installs beside the chosen runtime are auto-linked.
+            primary['root'] = root/'Irodori TTS Desktop'
+            info = tts.info()
+            self.assertEqual(set(info['linkedModels']),{'v4.1','v4.1-int8','v4-large-int8'})
+            self.assertEqual(info['model'],'v5')
+            self.assertNotIn('v4-large-int8', primary['paths'])
+            self.assertEqual(preload_spec('v4-large-int8')['model'],'v4-large-int8')
+            with self.assertRaises(HTTPException):
+                preload_spec('v4-large')
+            key = tts.uid()
+            voice = tts.VOICES/key
+            voice.mkdir(parents=True)
+            for base, model in [('v4.1-small','v4.1'), ('v4.1-small','v4.1-int8'), ('v4-large','v4-large-int8')]:
+                tts.save(voice/'info.json',dict(kind='lora',base=base,name='test'))
+                job = tts.prepare_job(dict(text='テスト',style='明るく',voice=key,model=model), primary)
+                self.assertEqual(job['engine']['root'],other)
+                self.assertEqual(job['engine']['paths']['codec'],other/'resources/codec')
+                self.assertEqual(job['args']['caption'],'明るく')
+                self.assertIn('lora_adapter',job['args'])
+                self.assertNotIn('cfg_scale_tag',job['args'])
+                self.assertTrue(job['args']['no_ref'])
+                with self.assertRaises(HTTPException):
+                    tts.prepare_job(dict(text='x',voice=key,model='v5'),primary)
+            with self.assertRaises(HTTPException):
+                tts.prepare_job(dict(text='x',voice=key,model='v4.1'),primary)
+            self.assertEqual(tts.prepare_job(dict(text='x'),primary)['engine']['version'],'v5')
+
+    def test_large_layout_and_profile(self):
+        engine = tts.engine
+        self.assertEqual(engine.repository('v4-large'), 'Irodori-TTS-v4-Large')
+        self.assertEqual(engine.repository('v4-large-int8'), 'Irodori-TTS-v4-Large-Quantized')
+        self.assertEqual(engine.files('v4-large')[0][0], 'model.safetensors')
+        self.assertEqual(engine.files('v4-large-int8')[0][0], 'int8-weight-only/model.safetensors')
+        self.assertEqual(engine.files('v4-large')[1:],engine.files('v4-large-int8')[1:])
+        tts.save_profile(dict(version='v4.1',model='v4-large-int8',style='清晰'))
+        self.assertEqual(tts.load(tts.PROFILES)['v4.1']['base']['model'],'v4-large-int8')
+
     def wait_for(self, condition):
         end = time.monotonic()+10
         while not condition():

@@ -38,9 +38,10 @@ class RoleTraining(unittest.TestCase):
     def test_snapshot(self):
         clips=[dict(state=state,label='demo',text='テスト',id=str(i)*64,length=2,trimStart=1,trimEnd=3)
                for i,state in enumerate(['ready','missing','broken','ready','excluded','review'])]
-        with patch.object(fit,'review',return_value=dict(clips=clips)),patch.object(fit.tts.engine,'inspect',return_value={}),patch.object(fit,'check_environment',return_value='key'):
+        with patch.object(fit,'review',return_value=dict(clips=clips)),patch.object(fit.training_env,'resolve',return_value={'version':'v4.1'}),patch.object(fit,'check_environment',return_value='key'):
             job=fit.prepare(self.uid,dict(PARAMS,name=' 春 '))
             self.assertEqual(job['trainingId'],self.uid)
+            self.assertEqual(job['request']['version'],'v4.1')
             clips[0]['text']='changed'
             rows=job['request']['clips']
             self.assertEqual(len(rows),2)

@@ -23,7 +23,7 @@ async function run(browser) {
         PYTHONPATH: path.join(root, 'vendor'),
         PYTHONNOUSERSITE: '1',
         VOICE_STUDIO_DATA: data,
-        VOICE_STUDIO_PREVIEW: '062',
+        VOICE_STUDIO_PREVIEW: '067',
       },
     },
   )
@@ -50,8 +50,263 @@ async function run(browser) {
         data: body,
       })
     await p.goto(url.href)
+    if (process.env.VOICE_TEST_SETTINGS) {
+      await require('./settings.cjs')({ p, button, shot, data })
+      assert.deepEqual(errors, [])
+      return
+    }
+    if (process.env.VOICE_TEST_READING) {
+      await require('./reading.cjs')({p,button,post,shot,root,data})
+      assert.deepEqual(errors, [])
+      console.log('PASS dictionary and reader')
+      return
+    }
+    if (process.env.VOICE_TEST_BATCH) {
+      await require('./batch.cjs')({p,button,post,shot,root,data})
+      assert.deepEqual(errors, [])
+      console.log('PASS training batch')
+      return
+    }
+    if (process.env.VOICE_TEST_ANALYSIS) {
+      await require('./analysis.cjs')({p,button,post,shot,root,data})
+      assert.deepEqual(errors, [])
+      console.log('PASS analysis')
+      return
+    }
+    if (process.env.VOICE_TEST_GUIDE) {
+      await require('./guide.cjs')({ p, button, shot })
+      assert.deepEqual(errors, [])
+      return
+    }
+    if (process.env.VOICE_TEST_V4) {
+      const runtime = process.env.VOICE_TEST_V4
+      const linked = await post('tts/setup', { action: 'runtime', value: runtime })
+      assert(linked.ok())
+      const info = await linked.json()
+      assert.equal(info.version, 'v5')
+      for (const k of ['v4.1', 'v4.1-int8', 'v4-large-int8']) assert(info.linkedModels[k])
+      // The real workers are tested separately. Stub just the voice list to avoid copying weights.
+      const id = '20260101_000000_000001'
+      const voice = {
+        id,
+        kind: 'lora',
+        name: 'Large 测试',
+        base: 'v4-large',
+        duration: 1,
+        referenceText: '一',
+        extraSamples: Array.from({ length: 4 }, (_, i) => ({
+          name: 'sample-' + i,
+          text: '台词' + i,
+          duration: 1,
+        })),
+      }
+      fs.mkdirSync(path.join(data, 'voices', id), { recursive: true })
+      fs.writeFileSync(path.join(data, 'voices', id, 'info.json'), JSON.stringify(voice))
+      const wav = path.join(data, 'voices', id, 'sample.wav')
+      require('node:child_process').execFileSync(
+        path.join(root, 'runtime/ffmpeg/ffmpeg.exe'),
+        ['-v', 'error', '-f', 'lavfi', '-i', 'sine=duration=1', wav],
+        { windowsHide: true },
+      )
+      for (let i = 1; i <= 4; i++)
+        fs.copyFileSync(wav, path.join(data, 'voices', id, 'sample-' + i + '.wav'))
+      await p.reload()
+      p.setDefaultTimeout(8500)
+      await button('生成与训练').click()
+      await button('V4 环境').waitFor()
+      assert.equal(await p.getByText(/已关联其他/).count(), 0)
+      await p.getByText('必需组件').waitFor()
+      await p.getByText('至少选一个，其余可选').waitFor()
+      await shot('Setup5')
+      const prefs = () => JSON.parse(fs.readFileSync(path.join(data, 'preferences.json'), 'utf8'))
+      const before = prefs()
+      await button('V4 环境').click()
+      await p.getByText('Irodori-TTS v4 Large', { exact: true }).waitFor()
+      await shot('Setup4')
+      assert.deepEqual(prefs(), before)
+      await p.click('#training')
+      await p.click('#trainingEnvironment')
+      const trainingVersion = p.getByRole('combobox', { name: '训练版本' })
+      await p.getByText('v5 Small 标准版与分词器').waitFor()
+      await trainingVersion.click()
+      await p.getByRole('option', { name: 'V4.1 Small' }).click()
+      await p.getByText('v4.1 Small 标准版与分词器').waitFor()
+      assert.equal(await button('一步试训练').isEnabled(), true)
+      assert.deepEqual(prefs(), { ...before, trainingVersion: 'v4.1' })
+      await shot('Training4')
+      await p.click('#home')
+      await button('V5 环境').click()
+      await p.getByText('Irodori-TTS v5 Small', { exact: true }).waitFor()
+      assert.deepEqual(prefs(), { ...before, trainingVersion: 'v4.1' })
+      await p.reload()
+      await p.click('#training')
+      await p.click('#trainingEnvironment')
+      await p.getByText('v4.1 Small 标准版与分词器').waitFor()
+      assert.match(await trainingVersion.innerText(), /V4.1 Small/)
+      await button('音色库').click()
+      const recordings = p.locator('.referenceList button')
+      await recordings.nth(4).click()
+      assert.equal(await recordings.count(), 5)
+      assert.equal(await p.locator('.voiceTranscript').innerText(), '台词3')
+      assert.equal(await recordings.nth(4).getAttribute('aria-pressed'), 'true')
+      assert.equal(await recordings.first().getAttribute('aria-pressed'), 'false')
+      await p.waitForTimeout(300)
+      await shot('MultipleReferences')
+      assert.match(await recordings.first().innerText(), /参考 1/)
+      assert.equal(await button('用录音在 V5 生成').count(), 0)
+      assert.equal(await button('替换默认录音').count(), 0)
+      await button('编辑').click()
+      const dialog = p.getByRole('dialog')
+      assert.equal(await dialog.getByLabel('参考文本').inputValue(), '台词3')
+      await dialog.getByLabel('参考文本').fill('修订五')
+      await dialog.getByText('参考 1', { exact: true }).click()
+      assert.equal(await dialog.getByLabel('参考文本').inputValue(), '一')
+      await dialog.locator('button.primary').click()
+      await p.locator('.voiceTranscript').getByText('修订五').waitFor()
+      await button('用于生成').click()
+      const model = p.locator('.speechHead [role=combobox]')
+      await model.waitFor()
+      assert.match(await model.innerText(), /v4 Large.*低显存/)
+      assert(await p.locator('#preloadModel').isEnabled())
+      assert(await p.locator('#synthesize').isEnabled())
+      assert.equal(await p.locator('#previewTags').count(), 0)
+      await p.fill('#sText', '今日はいい天気ですね。')
+      await model.click()
+      await p.waitForTimeout(250)
+      assert.equal(await p.getByRole('option', { name: /未配置/ }).count(), 0)
+      assert.equal(await p.getByRole('option').count(), 4)
+      await shot('LocalModels')
+      await p.getByRole('option', { name: 'Irodori-TTS v4.1 Small', exact: true }).click()
+      assert.match(await model.innerText(), /v4.1 Small/)
+      assert.equal(await p.locator('#tagBar [data-tag]').count(), 3)
+      await p.locator('#tagBar [data-tag="sound"]').click()
+      await p.locator('#tagItems button').first().click()
+      assert(await p.inputValue('#sStyle'))
+      assert.equal(await p.inputValue('#sText'), '今日はいい天気ですね。')
+      await model.click()
+      await p.getByRole('option', { name: 'Irodori-TTS v5 Small', exact: true }).click()
+      await p.locator('#previewTags').waitFor()
+      assert.equal(await p.inputValue('#sText'), '今日はいい天気ですね。')
+      await button('有声书').click()
+      await p.getByLabel('书名', { exact: true }).fill('混合配音')
+      await button('创建书籍').click()
+      await button('AI 提示词').click()
+      const dict = JSON.parse(
+        fs
+          .readFileSync(path.join(runtime, 'backend/irodori_tts/desktop/tags/dictionary.json'), 'utf8')
+          .replace(/^\uFEFF/, ''),
+      )
+      const total = dict.scopes.length + dict.phrases.length
+      await p
+        .locator('.ruleBook')
+        .getByText('V5 完整词典 · ' + total + ' 项')
+        .waitFor()
+      await p.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+      await button('复制词典').click()
+      await p
+        .locator('.ruleBook')
+        .getByText(/已复制词典/)
+        .waitFor()
+      const clipboard = await p.evaluate(() => navigator.clipboard.readText())
+      const entries = clipboard
+        .replaceAll('\r', '')
+        .split('\n')
+        .filter((s) => s.startsWith('<') || s.startsWith('['))
+      const labels = new Map(dict.groups.map((g) => [g.id, g.zh]))
+      const expected = [
+        ...dict.scopes.map((t) => '<' + t.tag + '>…</' + t.tag + '>\t' + t.zh),
+        ...dict.phrases.map((t) =>
+          ['[' + t.en + ']', t.zh, labels.get(t.group) || t.group, t.tier, t.common ? '常用' : '']
+            .join('\t')
+            .trimEnd(),
+        ),
+      ]
+      assert.deepEqual(entries.sort(), expected.sort())
+      await shot('Dictionary')
+      await button('复制提示词').click()
+      await p
+        .locator('.ruleBook')
+        .getByText(/已复制提示词/)
+        .waitFor()
+      assert(!(await p.evaluate(() => navigator.clipboard.readText())).includes('V5 表演词典'))
+      await button('关闭提示词').click()
+      console.log('PASS clipboard matches all ' + total + ' local tags')
+      await p.getByLabel('剧本原文').fill('こんにちは。\nこんばんは。')
+      await button('追加到本章').click()
+      await button('第 1 句设置').click()
+      await p.locator('#sVoiceTrigger').click()
+      await p.getByRole('option', { name: /Large 测试/ }).click()
+      const bookModel = p.locator('#speechParameters [aria-label="基础模型"]')
+      assert.match(await bookModel.innerText(), /v4 Large.*低显存/)
+      await button('第 2 句设置').click()
+      assert.match(await bookModel.innerText(), /v5 Small/)
+      await button('第 1 句设置').click()
+      assert.match(await bookModel.innerText(), /v4 Large.*低显存/)
+      await p.locator('#sStyle').fill('低い声で')
+      await p.route('**/api/choose', (route) => route.fulfill({ json: wav }), { times: 1 })
+      await button('导入录音').click()
+      await button('当前版本 #1').waitFor()
+      const checkStyle = async () => {
+        const field = p.locator('.styleField')
+        assert.match(await field.innerText(), /表演提示/)
+        assert.equal(await field.evaluate((el) => getComputedStyle(el).borderTopWidth), '1px')
+        assert.equal(await p.locator('#tagBar [data-tag]').count(), 3)
+      }
+      await checkStyle()
+      await shot('MixedChapter')
+      const first = p.getByLabel('第 1 句台词')
+      const beforeCue = await first.inputValue()
+      for (const category of ['tone', 'sound', 'pause']) {
+        await p.locator('#tagBar [data-tag="' + category + '"]').click()
+        await p.getByText('V4 · 添加到表演提示').waitFor()
+        if (category === 'pause') await shot('V4Cues')
+        const cue = p.locator('#tagItems button').first()
+        const value = await cue.getAttribute('title')
+        await cue.click()
+        assert((await p.inputValue('#sStyle')).includes(value))
+        assert((await p.inputValue('#sStyle')).startsWith('低い声で'))
+        assert.equal(await first.inputValue(), beforeCue)
+      }
+      assert.equal(await p.locator('.takeVersion').count(), 1)
+      await button('第 2 句设置').click()
+      await checkStyle()
+      assert.equal(await p.inputValue('#sStyle'), '')
+      await p.route('**/api/choose', (route) => route.fulfill({ json: wav }), { times: 1 })
+      await button('导入录音').click()
+      await button('当前版本 #1').waitFor()
+      await checkStyle()
+      const second = p.getByLabel('第 2 句台词')
+      await second.selectText()
+      await p.locator('#tagBar [data-tag="tone"]').click()
+      await p.locator('.tagGroups').getByText('温柔', { exact: true }).waitFor()
+      await shot('TonePicker')
+      await p.locator('.tagGroups').getByText('温柔', { exact: true }).click()
+      await p.fill('#tagSearch', 'gentle')
+      await p.locator('#tagItems [data-en=gentle]').waitFor()
+      await p.keyboard.press('Escape')
+      await p.locator('#tagBar [data-tag="sound"]').click()
+      await p.locator('.tagGroups').getByText('呼吸', { exact: true }).click()
+      await p.fill('#tagSearch', '带气声的吸气')
+      await p.locator('#tagItems [data-en="breathy inhale"]').waitFor()
+      await shot('SoundPicker')
+      await p.keyboard.press('Escape')
+      await second.selectText()
+      await p.locator('#tagBar [data-tag="tone"]').click()
+      await p.locator('#tagItems button').first().click()
+      assert.match(await second.inputValue(), /<[^>]+>こんばんは。<\/[^>]+>/)
+      assert.equal(await p.locator('.takeVersion').count(), 1)
+      await shot('V5Cues')
+      assert.deepEqual(errors, [])
+      console.log('PASS linked v4 LoRA, Small, Large INT8, v5, draft and mixed chapter')
+      return
+    }
+    if (process.env.VOICE_TEST_LIBRARY) {
+      await require('./library.cjs')({ p, button, post, shot, root, data })
+      assert.deepEqual(errors, [])
+      return
+    }
     if (process.env.VOICE_TEST_BOOKS === 'offline') {
-      await require('./books.cjs').offline({ p, button, shot })
+      await require('./books.cjs').offline({ p, button, shot, root, data })
       assert.deepEqual(errors, [])
       return
     }

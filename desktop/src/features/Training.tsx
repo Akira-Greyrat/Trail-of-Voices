@@ -1,8 +1,8 @@
 import { ask } from '../components/Decision'
-import { useQuery } from '@tanstack/react-query'
-import { Button, ErrorView, Line, Meter, Panel } from '../components/ui'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { Button, Choice, ErrorView, Line, Meter, Panel } from '../components/ui'
 import { api, endpoint, invalidate, queue, refreshQueue, size } from '../services/api'
-import type { Machine } from '../services/types'
+import type { Machine, Version } from '../services/types'
 import { TrainingProjects, newTraining } from './TrainingProjects'
 import { go, notify, workspace } from '../stores/workspace'
 import { stop } from './Queue'
@@ -28,13 +28,14 @@ type Report = {
   loss?: number
 }
 type Environment = {
+  version: Version
   checks: { label: string; path: string; ok: boolean; hint: string }[]
   ready: boolean
   free: number
   report?: Report
 }
 export const trainingInfo = endpoint<Environment>('training/environment')
-const configure = () => go('home', { ttsTab: true })
+const configure = (version?: Version) => go('home', { setupTab: 'speech', setupVersion: version })
 const gib = (n: number) => (n / 1024 ** 3).toFixed(2) + ' GiB'
 function summary(info: Environment) {
   if (!info.ready) return '还需配置 ' + info.checks.filter((x) => !x.ok).length + ' 项'
@@ -45,9 +46,9 @@ function summary(info: Environment) {
 export function TrainingLink() {
   const { data } = useQuery(trainingInfo)
   return (
-    <div className="trainingLink">
+    <div className="trainingLink" data-guide="training">
       <Line
-        title="LoRA 训练环境"
+        title={'LoRA 训练环境' + (data ? ' · ' + data.version + ' Small' : '')}
         ok={data?.report?.passed}
         info={data ? summary(data) : '检查训练依赖及显存'}
       >
@@ -112,12 +113,33 @@ function Results({ result }: { result: Report }) {
 }
 
 export function Training({ system }: { system: Machine }) {
+  const { data: info } = useQuery(trainingInfo)
+  const change = useMutation({
+    mutationFn: (version: Version) => api('training/version', { version }),
+    onSuccess: async () => {
+      await invalidate('training/environment')
+    },
+    onError: (error) => notify(error.message),
+  })
   const tab = workspace((s) => s.trainingTab)
   const environment = tab === 'environment'
   return (
     <>
       <header>
         <h1>训练</h1>
+        <div className="trainingVersion">
+          <span>训练版本</span>
+          <Choice<Version>
+            label="训练版本"
+            value={info?.version || 'v5'}
+            disabled={!info || change.isPending}
+            options={[
+              ['v5', 'V5 Small'],
+              ['v4.1', 'V4.1 Small'],
+            ]}
+            onChange={(version) => change.mutate(version)}
+          />
+        </div>
         <div className="actions">
           {environment ? (
             <>
@@ -128,7 +150,7 @@ export function Training({ system }: { system: Machine }) {
               >
                 重新检测
               </Button>
-              <Button icon="settings" onClick={configure}>
+              <Button icon="settings" onClick={() => configure(info?.version)}>
                 配置环境
               </Button>
             </>
@@ -141,10 +163,17 @@ export function Training({ system }: { system: Machine }) {
       </header>
       <div className="setupTabs">
         <button
-          aria-pressed={!environment}
-          onClick={() => workspace.setState({ trainingTab: 'projects' })}
+          aria-pressed={tab === 'projects'}
+          onClick={() => tab !== 'projects' && go('training', { trainingTab: 'projects' })}
         >
           训练项目
+        </button>
+        <button
+          id="trainingAnalysis"
+          aria-pressed={tab === 'analysis'}
+          onClick={() => tab !== 'analysis' && go('training', { trainingTab: 'analysis' })}
+        >
+          数据分析
         </button>
         <button
           aria-pressed={environment}
@@ -165,7 +194,7 @@ function EnvironmentCheck({ system }: { system: Machine }) {
   if (error) return <ErrorView error={error} />
   if (!info) return <p>正在检查本地训练文件…</p>
   const task = q?.kind === 'training_check' ? q : q?.pending?.find((t) => t.kind === 'training_check')
-  const last = q?.recent?.find((t) => t.kind === 'training_check')
+  const last = q?.recent?.find((t) => t.kind === 'training_check' && t.model === info.version + ' Small')
   const issue = last?.state === 'error' && last.id !== info.report?.taskId ? last.msg : ''
   const running = task?.state === 'running'
   const disabled = !!task || !info.ready
@@ -177,7 +206,7 @@ function EnvironmentCheck({ system }: { system: Machine }) {
       ))
     )
       return
-    await api('training/check', { trial })
+    await api('training/check', { trial, version: info?.version })
     await refreshQueue()
     if (q?.held) notify('已排队，请在标题栏继续队列')
   }
@@ -186,7 +215,7 @@ function EnvironmentCheck({ system }: { system: Machine }) {
       <section className="box trainingBanner">
         <div className="line">
           <div>
-            <b>{task ? task.text : 'LoRA · ' + summary(info)}</b>
+            <b>{task ? task.model + ' · ' + task.text : 'LoRA · ' + summary(info)}</b>
             <p>
               {task
                 ? running
@@ -198,7 +227,7 @@ function EnvironmentCheck({ system }: { system: Machine }) {
                       : '等待前面的任务完成'
                 : !info.ready
                   ? '点击「配置环境」选择本地运行目录和已有资源。缺少的文件可按需下载。'
-                  : '复用生成环境中的 v5 标准版。检查在本机运行，无需下载或导入个人录音。'}
+                  : '复用本地标准版模型。切换训练版本只影响新训练任务，已提交的任务按原版本运行。'}
             </p>
           </div>
           <div className="actions">
@@ -253,7 +282,7 @@ function EnvironmentCheck({ system }: { system: Machine }) {
                     icon="folder"
                     title="打开所在文件夹"
                     aria-label={'打开 ' + item.label}
-                    onClick={() => api('training/open', { index: i })}
+                    onClick={() => api('training/open', { index: i, version: info.version })}
                   />
                 )}
               </Line>

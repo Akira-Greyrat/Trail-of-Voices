@@ -310,7 +310,7 @@ export function Downloads() {
   }, [running])
   if (!running) return null
   return (
-    <Button id="downloadState" onClick={() => go('home', { ttsTab: data.scope === 'tts' })}>
+    <Button id="downloadState" onClick={() => go('home', { setupTab: data.scope === 'tts' ? 'speech' : 'separation' })}>
       下载中 · {data.total ? Math.round((100 * data.done) / data.total) + '%' : '配置中'}
     </Button>
   )

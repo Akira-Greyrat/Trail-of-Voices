@@ -1,12 +1,13 @@
 import { create } from 'zustand'
 import { ask } from '../components/Decision'
 import { api } from '../services/api'
-import type { Page, PanelId } from '../services/types'
+import type { Page, PanelId, Version } from '../services/types'
 
 type State = {
   page: Page
-  trainingTab: 'projects' | 'environment'
-  ttsTab: boolean
+  trainingTab: 'projects' | 'analysis' | 'environment'
+  setupTab: 'separation' | 'speech' | 'dictionary'
+  setupVersion?: Version
   compact: boolean
   panels: Record<PanelId, boolean>
   toast: string
@@ -17,7 +18,7 @@ type State = {
 export const workspace = create<State>(() => ({
   page: 'home',
   trainingTab: 'projects',
-  ttsTab: false,
+  setupTab: 'separation',
   compact: true,
   panels: {
     home: false,
@@ -25,6 +26,7 @@ export const workspace = create<State>(() => ({
     generate: true,
     training: true,
     books: false,
+    reader: false,
     library: false,
     sys: false,
   },
@@ -70,11 +72,14 @@ export async function go(page: Page, patch: Partial<State> = {}) {
   workspace.setState({
     page,
     dirty: false,
-    ttsTab:
-      page === 'home'
-        ? ['library', 'generate', 'training', 'books'].includes(current.page) ||
-          (current.page !== 'extract' && current.ttsTab)
-        : current.ttsTab,
+    setupTab:
+      page !== 'home'
+        ? current.setupTab
+        : ['library', 'generate', 'training', 'books'].includes(current.page)
+          ? 'speech'
+          : current.page === 'extract'
+            ? 'separation'
+            : current.setupTab,
     ...patch,
   })
 }

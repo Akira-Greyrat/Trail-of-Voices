@@ -1,5 +1,5 @@
 export type PanelId = Page
-export type Page = 'home' | 'extract' | 'generate' | 'books' | 'training' | 'library' | 'sys'
+export type Page = 'home' | 'extract' | 'generate' | 'books' | 'reader' | 'training' | 'library' | 'sys'
 export type Version = 'v4.1' | 'v5'
 export interface Status {
   taskId?: string
@@ -13,6 +13,7 @@ export interface Transfer extends Status {
   total: number
 }
 export interface General {
+  ttsSource: 'official' | 'mirror'
   theme: string
   accent: string
   reduce: boolean
@@ -38,9 +39,12 @@ interface Paths {
 }
 export interface Machine extends Paths {
   sidebarWidth?: number
+  bookWidth?: number
+  voiceWidth?: number
   general: General
   engine: string
   gpu: string
+  vramMB?: number
   media: boolean
   bundled: Record<string, boolean>
   locations: Record<string, string>
@@ -66,6 +70,12 @@ export interface Profile extends Sample {
   voiceCaption: string
 }
 export interface Voice {
+  tags?: string[]
+  groups?: string[]
+  referenceText?: string
+  sampleRevision?: string
+  sampleName?: string
+  extraSamples?: { name: string; text: string; duration: number }[]
   id: string
   kind: 'lora' | 'audio'
   name: string
@@ -74,6 +84,7 @@ export interface Voice {
   duration: number
 }
 export interface Take extends Profile {
+  spokenText?: string
   frames?: number
   rate?: number
   id: string
@@ -90,6 +101,7 @@ export interface Item {
   priority?: number
   batchSize?: number
   bookId?: string
+  outputId?: string
   excerptId?: string
   batchName?: string
   lineNo?: number
@@ -128,7 +140,10 @@ export interface Speech extends Paths {
   ready: boolean
   training: boolean
   voices: Voice[]
+  voiceGroups?: string[]
   history: Take[]
+  environments?: Partial<Record<Version, Paths & { version: Version; model: string; ready: boolean }>>
+  linkedModels?: Record<string, string>
   candidates: { path: string; version: Version }[]
   profiles: Partial<Record<Version, Record<string, Partial<Profile>> & { selected?: string }>>
   task: Queue

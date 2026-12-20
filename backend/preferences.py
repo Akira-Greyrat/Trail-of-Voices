@@ -7,7 +7,7 @@ import environment as env
 from common import DATA, JOBS, MODELS, ROOT, load
 
 OPTIONS={
-    'separator':tuple(env.SEPARATORS),
+    'separator':tuple(env.SEPARATORS), 'ttsSource':('official','mirror'),
     'theme':('system','light','dark'), 'accent':('jade','ocean','indigo','amber'),
     'reduce':(False,True), 'mode':('roles','track'), 'device':('auto','cuda','cpu'),
     'asr':(True,False), 'clean':(False,True), 'shifts':(1,2,4),

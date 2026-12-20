@@ -9,12 +9,13 @@ import subprocess
 import threading
 import time
 import wave
-import zipfile
+import tempfile
+import voice_packages as packages
 from datetime import datetime, timedelta
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 import environment as env
 import tts_env as engine
@@ -69,7 +70,7 @@ PROFILES = DATA/'speech-profiles.json'
 def save_profile(req:dict):
     version = req.get('version')
     voice = req.get('voice','')
-    check(version in ('v5','v4.1'),'版本无效')
+    check(version in engine.MODELS,'版本无效')
     with lock:
         if voice:
             directory(VOICES,voice)
@@ -82,14 +83,32 @@ def save_profile(req:dict):
         profile.update(references=refs,style=str(req.get('style',''))[:300],
                        voiceCaption=str(req.get('voiceCaption',''))[:300],
                        describe=version=='v5' and req.get('describe') is True)
-        if req.get('model') in (version,version+'-int8'):
+        if req.get('model') in engine.MODELS[version]:
             profile['model'] = req['model']
         data = load(PROFILES,{})
         group = data.setdefault(version,{})
         group['selected'] = voice
         group[voice or 'base'] = profile
         save(PROFILES,data)
-    return {}
+    # Keep the prompt's vocabulary available for offline editing and subtitle cleanup.
+    return dict(scopes=[dict(tag=tag, zh=zh) for tag, zh in [
+        ('soft','轻柔'), ('whisper','耳语'), ('slow','放慢'), ('fast','加快'),
+        ('forceful','有力'), ('emphasis','强调'), ('stress','重读')]],
+        phrases=[dict(category=category, group=group, zh=zh, en=en, common=True)
+                 for category, group, entries in [
+            ('tone','开心', [('开心','cheerful'), ('兴奋','excited')]),
+            ('tone','温柔', [('温柔','gentle'), ('安慰','reassuring')]),
+            ('tone','平静', [('平静','calm'), ('平静叙述','calm narration')]),
+            ('tone','紧张', [('紧张','nervous'), ('急切','urgent'), ('犹豫','hesitant')]),
+            ('tone','生气', [('生气','angry'), ('严厉','stern')]),
+            ('tone','低落', [('疲惫','weary'), ('悲伤','sorrowful')]),
+            ('tone','惊讶', [('惊讶','surprised'), ('疑惑','puzzled')]),
+            ('sound','呼吸', [('叹气','sigh'), ('轻吸气','soft inhale'), ('带气声的吸气','breathy inhale'), ('倒吸气','gasp')]),
+            ('sound','笑声', [('轻笑','chuckle'), ('咯咯笑','giggle')]),
+            ('sound','哭泣', [('抽泣','sob'), ('吸鼻子','sniffle')]),
+            ('sound','发声', [('清嗓','clears throat'), ('咳嗽','cough')]),
+            ('pause','停顿', [('短暂停顿','short pause'), ('迟疑','hesitation'), ('长停顿','long pause'), ('戏剧性停顿','dramatic pause')]),
+        ] for zh, en in entries])
 
 
 @router.get('/info')
@@ -97,7 +116,18 @@ def info():
     # Capture the completion cursor before reading history so a concurrent write
     # is either included here or picked up by the next queue poll.
     state = progress()
-    return dict(engine.inspect(), candidates=engine.candidates(), voices=records(VOICES),
+    voices = records(VOICES)
+    primary = engine.inspect().copy()
+    environments = {key: dict(state) for key, state in engine.runtimes(primary).items()}
+    routes = {key: state for version, state in environments.items()
+              if version != primary['version'] and state['ready']
+              for key in engine.MODELS[version] if state['paths'][key]}
+    candidates = {key: str(state['root']) for key, state in environments.items()}
+    for item in engine.candidates():
+        candidates.setdefault(item['version'], item['path'])
+    primary['paths'] = {**primary['paths'], **{k:v['paths'][k] for k,v in routes.items()}}
+    return dict(primary, linkedModels={k:v['root'] for k,v in routes.items()},
+                environments=environments, candidates=[dict(version=k,path=p) for k,p in candidates.items()], voices=voices, voiceGroups=groups(voices),
                 history=records(OUTPUTS), profiles=load(PROFILES,{}), task=state, transfer=env.transfer)
 
 
@@ -109,7 +139,7 @@ def history(after:str=''):
 
 @router.get('/tags')
 def tags():
-    return tag_catalog(engine.inspect())
+    return tag_catalog(engine.for_version('v5'))
 
 
 def tag_catalog(state):
@@ -117,16 +147,36 @@ def tag_catalog(state):
         source = state['root']/'backend/irodori_tts/desktop/tags/dictionary.json'
         try:
             catalog = json.loads(source.read_text('utf-8-sig'))
-            return dict(scopes=catalog['scopes'], phrases=catalog['phrases'])
+            return dict(source='irodori', scopes=catalog['scopes'], phrases=catalog['phrases'],
+                        groups=catalog.get('groups', []))
         except (OSError, ValueError, KeyError, TypeError):
             pass
-    return {}
+    # Keep the prompt's vocabulary available for offline editing and subtitle cleanup.
+    return dict(scopes=[dict(tag=tag, zh=zh) for tag, zh in [
+        ('soft','轻柔'), ('whisper','耳语'), ('slow','放慢'), ('fast','加快'),
+        ('forceful','有力'), ('emphasis','强调'), ('stress','重读')]],
+        phrases=[dict(category=category, group=group, zh=zh, en=en, common=True)
+                 for category, group, entries in [
+            ('tone','开心', [('开心','cheerful'), ('兴奋','excited')]),
+            ('tone','温柔', [('温柔','gentle'), ('安慰','reassuring')]),
+            ('tone','平静', [('平静','calm'), ('平静叙述','calm narration')]),
+            ('tone','紧张', [('紧张','nervous'), ('急切','urgent'), ('犹豫','hesitant')]),
+            ('tone','生气', [('生气','angry'), ('严厉','stern')]),
+            ('tone','低落', [('疲惫','weary'), ('悲伤','sorrowful')]),
+            ('tone','惊讶', [('惊讶','surprised'), ('疑惑','puzzled')]),
+            ('sound','呼吸', [('叹气','sigh'), ('轻吸气','soft inhale'), ('带气声的吸气','breathy inhale'), ('倒吸气','gasp')]),
+            ('sound','笑声', [('轻笑','chuckle'), ('咯咯笑','giggle')]),
+            ('sound','哭泣', [('抽泣','sob'), ('吸鼻子','sniffle')]),
+            ('sound','发声', [('清嗓','clears throat'), ('咳嗽','cough')]),
+            ('pause','停顿', [('短暂停顿','short pause'), ('迟疑','hesitation'), ('长停顿','long pause'), ('戏剧性停顿','dramatic pause')]),
+        ] for zh, en in entries])
 
 
 def configure(req):
     action, value = req.get('action'), req.get('value')
-    state = engine.inspect()
+    state = engine.for_version(req['version']) if req.get('version') else engine.inspect()
     if action == 'open':
+        state = engine.for_model(state, value)
         check(value in (*state['paths'],'root','folder'),'目录类型无效')
         path = state['paths'].get(value) or state.get(value)
         if value=='folder':
@@ -137,29 +187,43 @@ def configure(req):
     check(not running() and env.transfer['state']!='running','请先等待当前生成或下载完成')
     if action in ('runtime','folder','wheels','model','download'):
         unload()
-    if action in ('runtime','folder','wheels'):
+    if action in ('runtime','link','folder','wheels'):
         path = Path(value)
         check(path.is_absolute() and path.is_dir(),'请选择已有目录')
-        if action == 'runtime':
-            engine.runtime(path)
-            env.change(ttsRuntime=str(path))
+        if action in ('runtime','link'):
+            version = engine.runtime(path)[0]
+            if action=='link' and version==state['version'] and path!=state['root']:
+                unload()
+            linked = env.prefs().get('ttsRuntimes', {})
+            if state['python']:
+                linked[state['version']] = str(state['root'])
+            linked[version] = str(path)
+            if action == 'link' and state['python'] and version != state['version']:
+                env.change(ttsRuntimes=linked)
+            else:
+                env.change(ttsRuntime=str(path), ttsRuntimes=linked)
         elif action == 'folder':
             env.change(ttsFolder=str(path))
         else:
-            engine.install('torch',path)
+            engine.install('torch',path,info=state)
     elif action == 'model':
-        check(value in (state['version'],state['version']+'-int8') and state['paths'][value],'模型未就绪')
-        env.change(ttsModel=value)
+        check(state['ready'] and value in engine.MODELS[state['version']] and state['paths'][value],'模型未就绪')
+        primary = engine.inspect()
+        linked = env.prefs().get('ttsRuntimes', {})
+        if primary['python']:
+            linked[primary['version']] = str(primary['root'])
+        linked[state['version']] = str(state['root'])
+        env.change(ttsModel=value, ttsRuntime=str(state['root']), ttsRuntimes=linked)
     elif action == 'download':
-        engine.install(value,mirror=req.get('mirror') is True)
+        engine.install(value,mirror=req.get('mirror') is True,info=state)
     else:
         raise HTTPException(400,'配置操作无效')
     return info()
 
 
 @router.post('/verify')
-def verify():
-    state = engine.inspect()
+def verify(version:str=''):
+    state = engine.for_version(version) if version else engine.inspect()
     check(not running(),'生成中，请稍后检测')
     engine.verify_models(state)
     return {'report':engine.validate(state)}
@@ -176,65 +240,91 @@ def audio_import(source, target, start=0, duration=30):
     return round(length,2)
 
 
-def import_adapter(source, folder):
-    # Import only data files of one PEFT adapter, never scripts or arbitrary archive paths.
-    selected = ('adapter_config.json','adapter_model.safetensors','voice.json','irodori_lora_metadata.json')
-    dest = folder/'adapter'
-    dest.mkdir()
-    if source.is_file():
-        check(zipfile.is_zipfile(source),'请选择 LoRA ZIP 包或解压后的目录')
-        with zipfile.ZipFile(source) as z:
-            roots = [x[:-len('adapter_model.safetensors')] for x in z.namelist()
-                     if x.split('/')[-1]=='adapter_model.safetensors']
-            check(len(roots)==1,'压缩包需包含一套 LoRA 权重，请解压后选择具体目录')
-            for name in selected:
-                key = roots[0]+name
-                if key in z.namelist():
-                    check(z.getinfo(key).file_size <= (2_000_000_000 if name.endswith('safetensors') else 1_000_000),'音色文件过大')
-                    with z.open(key) as src, (dest/name).open('wb') as out:
-                        shutil.copyfileobj(src,out)
-    else:
-        root = next((p for p in (source,source/'weights',source/'adapter') if (p/'adapter_model.safetensors').is_file()),None)
-        check(root,'请选择含 adapter_model.safetensors 的文件夹')
-        for name in selected:
-            if (root/name).is_file():
-                shutil.copyfile(root/name,dest/name)
-    cfg = load(dest/'adapter_config.json',{})
-    check(cfg.get('peft_type')=='LORA','缺少有效的 LoRA adapter_config.json')
-    with (dest/'adapter_model.safetensors').open('rb') as fp:
-        size = int.from_bytes(fp.read(8),'little')
-        check(0<size<16_000_000 and isinstance(json.loads(fp.read(size)),dict),'权重格式不正确')
-    meta = load(dest/'voice.json',{})
-    base = meta.get('base',{}).get('id','')
-    return str(meta.get('name') or ''),str(base)
+def groups(voices=None):
+    known = load(VOICES/'groups.json', [])
+    if voices is None:
+        voices = records(VOICES)
+    return list(dict.fromkeys([*known, *(g for v in voices for g in v.get('groups', []))]))
+
+
+@router.post('/voice-groups')
+def add_group(req: dict):
+    name = packages.labels([req.get('name')])[0]
+    with lock:
+        names = groups()
+        check(name not in names and name != '未分组', '分组已存在')
+        VOICES.mkdir(parents=True, exist_ok=True)
+        save(VOICES/'groups.json', [*names, name])
+    return {'name':name}
+
+
+@router.post('/voice-package')
+def inspect_package(req: dict):
+    with packages.package(Path(str(req.get('path', '')))) as bundle:
+        return bundle.inspect()
+
+
+@router.post('/voice-sample')
+def voice_sample(req: dict):
+    with tempfile.TemporaryDirectory() as tmp:
+        source, target = Path(tmp)/'reference.wav', Path(tmp)/'preview.wav'
+        with packages.package(Path(str(req.get('path','')))) as bundle:
+            selected = next((c for c in bundle.inspect()['choices'] if c['folder']==req.get('folder')), None)
+            ref = req.get('reference')
+            check(selected and any(r['path']==ref for r in selected['references']), '请重新选择参考音频')
+            bundle.copy(ref, source)
+        audio_import(source,target)
+        return Response(target.read_bytes(), media_type='audio/wav')
+
+
+def metadata(req, original):
+    result = dict(note=str(req.get('note', original.get('note',''))).strip()[:300],
+                referenceText=str(req.get('referenceText', original.get('referenceText',''))).strip()[:1000],
+                tags=packages.labels(req.get('tags', original.get('tags',[]))),
+                groups=packages.labels(req.get('groups', original.get('groups',[]))))
+
+    if 'referenceTexts' in req:
+        texts = req['referenceTexts']
+        extra = original.get('extraSamples', [])
+        check(isinstance(texts,list) and len(texts)==1+len(extra) and
+              all(isinstance(t,str) and len(t)<=1000 for t in texts), '参考文本与音频不匹配，请重新打开音色')
+        result['referenceText'] = texts[0].strip()
+        result['extraSamples'] = [dict(entry,text=text.strip()) for entry,text in zip(extra,texts[1:])]
+    return result
 
 
 def create_voice(req, clip=None, *, trained_base=None):
     name = str(req.get('name','')).strip()[:90]
     kind = req.get('kind','audio')
-    check(kind in ('audio','lora'),'音色类型无效')
+    check(kind in ('audio','lora','package'),'音色类型无效')
     source = Path(req.get('path','')) if not clip else clip[0]
     check(source.is_absolute() and source.exists(),'找不到音色来源')
     key = uid()
     folder = VOICES/key
     folder.mkdir(parents=True)
     try:
-        base, length = '',0
+        base, length, details = '',0,{}
         if kind=='audio':
             check(source.is_file(),'请选择音频或视频文件')
             length = audio_import(source,folder/'sample.wav',*(clip[1:] if clip else ()))
         else:
-            label, base = import_adapter(source,folder)
+            with packages.package(source) as bundle:
+                details = bundle.extract(folder, req, audio_import)
+            length = details.get('duration', 0)
+            kind = details['kind']
+            base = details.get('base','')
             if trained_base and not base:
                 base = trained_base
                 save(folder/'adapter'/'voice.json',dict(name=name,base=dict(id=base)))
-            name = name or label
-            if source.is_dir():
-                preview = next((f for d in ('samples','reference') for f in (source/d).glob('*.wav')),None)
-                if preview:
-                    length = audio_import(preview,folder/'sample.wav')
-        item = dict(id=key,kind=kind,name=name or source.stem,base=base,duration=length,
-                    note=str(req.get('note','')).strip()[:300])
+            name = name or details['name']
+            preview = folder/'reference.wav'
+            if preview.is_file():
+                length = audio_import(preview,folder/'sample.wav')
+                preview.unlink()
+        item = dict(id=key,kind=kind,name=name or source.stem[:90],base=base,duration=length,**metadata(req,details))
+        for key in ('sampleName','extraSamples'):
+            if key in details and key not in item:
+                item[key] = details[key]
         save(folder/'info.json',item)
         return item
     except Exception:
@@ -253,21 +343,57 @@ def voice_action(key:str,action:str,req:dict):
         folder = directory(VOICES,key)
         item = load(folder/'info.json')
         if action=='edit':
-            name = str(req.get('name','')).strip()
+            name = str(req.get('name',item['name'])).strip()
             check(0<len(name)<=90,'请填写音色名，最多 90 字')
-            item.update(name=name,note=str(req.get('note','')).strip()[:300])
+            item.update(name=name,**metadata(req,item))
             save(folder/'info.json',item)
-        elif action=='archive':
+        elif action=='duplicate':
+            new_id = uid()
+            dest = VOICES/new_id
+            dest.mkdir()
+            try:
+                for rel in packages.voice_files(item):
+                    if (folder/rel).is_file():
+                        (dest/rel).parent.mkdir(exist_ok=True)
+                        shutil.copyfile(folder/rel,dest/rel)
+                item.update(id=new_id, name=item['name'][:85]+' · 副本')
+                save(dest/'info.json',item)
+            except Exception:
+                shutil.rmtree(dest,ignore_errors=True)
+                raise
+        elif action=='backup':
+            dest = Path(req.get('path',''))
+            path = packages.backup(folder,item,dest,safe(item['name'])+'_'+uid()+'.zip')
+            return {'path':str(path)}
+        elif action in ('reference','archive'):
             check(key not in queued_voices and not (running() and task.get('voice')==key) and
                   all(j['record']['voice']!=key for j in pending),'生成队列中正在使用此音色')
-            archive = DATA/'archived-voices'
-            archive.mkdir(exist_ok=True)
-            folder.rename(archive/key)
+            if action=='reference':
+                path = Path(req.get('path',''))
+                check(path.is_absolute() and path.is_file(),'请选择参考音频')
+                temp = folder/'replace.wav'
+                try:
+                    item.update(duration=audio_import(path,temp),referenceText='',sampleName=path.name,sampleRevision=uid())
+                    temp.replace(folder/'sample.wav')
+                    save(folder/'info.json', item)
+                finally:
+                    temp.unlink(missing_ok=True)
+            else:
+                archive = DATA/'archived-voices'
+                archive.mkdir(exist_ok=True)
+                folder.rename(archive/key)
         elif action=='open':
             os.startfile(folder)
         else:
             raise HTTPException(404)
         return item
+
+
+@router.get('/audio/voices/{key}/{index}')
+def extra_sample(key:str, index:int):
+    path = directory(VOICES,key)/packages.sample_file(index)
+    check(path.is_file(), '找不到参考录音')
+    return FileResponse(path,media_type='audio/wav')
 
 
 @router.get('/audio/{category}/{key}')
@@ -389,7 +515,25 @@ def unload():
     with lock:
         check(not running(),'请先停止生成，再释放模型')
         discard()
-    return {}
+    # Keep the prompt's vocabulary available for offline editing and subtitle cleanup.
+    return dict(scopes=[dict(tag=tag, zh=zh) for tag, zh in [
+        ('soft','轻柔'), ('whisper','耳语'), ('slow','放慢'), ('fast','加快'),
+        ('forceful','有力'), ('emphasis','强调'), ('stress','重读')]],
+        phrases=[dict(category=category, group=group, zh=zh, en=en, common=True)
+                 for category, group, entries in [
+            ('tone','开心', [('开心','cheerful'), ('兴奋','excited')]),
+            ('tone','温柔', [('温柔','gentle'), ('安慰','reassuring')]),
+            ('tone','平静', [('平静','calm'), ('平静叙述','calm narration')]),
+            ('tone','紧张', [('紧张','nervous'), ('急切','urgent'), ('犹豫','hesitant')]),
+            ('tone','生气', [('生气','angry'), ('严厉','stern')]),
+            ('tone','低落', [('疲惫','weary'), ('悲伤','sorrowful')]),
+            ('tone','惊讶', [('惊讶','surprised'), ('疑惑','puzzled')]),
+            ('sound','呼吸', [('叹气','sigh'), ('轻吸气','soft inhale'), ('带气声的吸气','breathy inhale'), ('倒吸气','gasp')]),
+            ('sound','笑声', [('轻笑','chuckle'), ('咯咯笑','giggle')]),
+            ('sound','哭泣', [('抽泣','sob'), ('吸鼻子','sniffle')]),
+            ('sound','发声', [('清嗓','clears throat'), ('咳嗽','cough')]),
+            ('pause','停顿', [('短暂停顿','short pause'), ('迟疑','hesitation'), ('长停顿','long pause'), ('戏剧性停顿','dramatic pause')]),
+        ] for zh, en in entries])
 
 
 def cancel_current():
@@ -490,12 +634,13 @@ def convert_references(paths, folder):
 
 
 def prepare_job(req, state):
-    ver, paths = state['version'], state['paths']
     model = req.get('model') or state['model']
-    check(state['ready'] and model in (ver,ver+'-int8') and paths[model],'请先到首页配置生成环境和基础模型')
+    state = engine.for_model(state, model)
+    ver, paths = state['version'], state['paths']
+    check(state['ready'] and model in engine.MODELS[ver] and paths.get(model),'请先到首页配置生成环境和基础模型')
     text = req.get('text')
     style = str(req.get('style','')).strip()
-    check(isinstance(text,str) and 0<len(text.strip())<=500 and len(style)<=300,'每条台词需 1 至 500 字，提示词最多 300 字')
+    check(isinstance(text,str) and 0<len(text.strip())<=500 and len(style)<=300,'每条台词需 1 至 500 字，表演提示最多 300 字')
     text = text.strip()
     params, args = sampling(req,ver)
     voice = req.get('voice','')
@@ -514,8 +659,8 @@ def prepare_job(req, state):
         item = load(source/'info.json')
         label = item['name']
         if item['kind']=='lora':
-            check(not item['base'] or item['base']==ver+'-small','此 LoRA 与基础模型版本不匹配')
-            check(model==ver,'LoRA 请使用标准版基础模型')
+            check(not item['base'] or item['base']==engine.base_id(model),'此 LoRA 与基础模型版本不匹配')
+            check(model!='v5-int8','v5 LoRA 请使用标准版基础模型')
             args['lora_adapter'] = str(source/'adapter')
         elif not refs:
             ref = True

@@ -34,7 +34,7 @@ def parameters(data):
 
 def check_environment(info, key=None):
     state = training_env.describe(info)
-    require(state['ready'], '请先在训练环境中配置 v5 标准模型和运行目录')
+    require(state['ready'], '请先在训练环境中配置对应版本的标准模型和运行目录')
     require(not key or state['key']==key,'训练环境已变化，请恢复原环境或重新提交')
     require(state['free'] >= 3*1024**3,'请在训练数据所在磁盘预留至少 3 GiB')
     return state['key']
@@ -50,11 +50,16 @@ def prepare(key, data):
             continue
         require(.5<=clip['length']<=30, '请裁剪或排除不在 0.5 至 30 秒范围内的录音 · '+clip['label'])
         rows.append(dict(id=clip['id'], text=clip['text'].strip(), start=clip['trimStart'], end=clip['trimEnd']))
+    if 'updated' in data:
+        require(data['updated'] == record['updated'] and data.get('clipIds') == [r['id'] for r in rows],
+                '素材已发生变化，请重新检查后提交训练')
     require(len(rows)>=2, '至少需要两条可训练录音，请先复核台词与选区')
-    signature = check_environment(tts.engine.inspect())
+    info = training_env.resolve(data.get('version'))
+    version = info['version']
+    signature = check_environment(info)
     return dict(kind=KIND, trainingId=key, label='角色训练', text=name,
-                model=f"v5 Small · Rank {params['rank']} · {params['steps']} 步",
-                request=dict(key=signature, name=name, params=params, clips=rows))
+                model=f"{version} Small · Rank {params['rank']} · {params['steps']} 步",
+                request=dict(version=version, key=signature, name=name, params=params, clips=rows))
 
 
 def run_path(key, run):
@@ -89,8 +94,8 @@ def completed(t):
 
 class Session:
     def __init__(self, task):
-        info = tts.engine.inspect()
         request = task['request']
+        info = training_env.resolve(request.get('version','v5'))
         self.signature = check_environment(info, request['key'])
         project = directory(task['trainingId'])
         work = self.work = run_path(task['trainingId'],task['id'])
@@ -103,7 +108,7 @@ class Session:
         rows = [dict(c,path=str(audio_path(project,c['id']))) for c in request['clips']]
         spec.update(formal=True, name=request['name'], params=request['params'], clips=rows)
         save(work/'spec.json', spec)
-        self.report = dict(id=task['id'], name=request['name'], params=request['params'],
+        self.report = dict(version=info['version'], id=task['id'], name=request['name'], params=request['params'],
                            count=len(rows), duration=round(sum(c['end']-c['start'] for c in rows),3),
                            timestamp=time.time(), state='running', step=0, savedStep=0)
         save(work/'status.json', self.report)
@@ -168,11 +173,12 @@ class Session:
         save(work/'result.json',self.report)
         # A successful job has already run the same model and environment checks.
         try:
-            previous = load(training_env.REPORT,{})
+            report_file = training_env.report_file(self.info['version'])
+            previous = load(report_file,{})
             if previous.get('key')!=self.signature or not previous.get('passed'):
                 keys = ('python','torch','audio','peft','accelerate','transformers','cuda','gpu','precision','peak')
                 verified = {k:self.report.get(k) for k in keys}
-                save(training_env.REPORT, dict(verified, key=self.signature, trial=False, passed=True,
+                save(report_file, dict(verified, key=self.signature, trial=False, passed=True,
                      timestamp=time.time(), taskId=self.report['id'], msg='角色训练已验证当前环境'))
         except (OSError, ValueError):
             pass
@@ -225,7 +231,7 @@ def publish(key, run):
                 return voice
         cfg = report['params']
         item = tts.create_voice(dict(name=report['name'], kind='lora',path=str(dest),
-            note=f"v5 Small · Rank {cfg['rank']} · {cfg['steps']} 步 · {report['count']} 条录音"))
+            note=f"{report.get('version','v5')} Small · Rank {cfg['rank']} · {cfg['steps']} 步 · {report['count']} 条录音"))
         save(marker,dict(id=item['id']))
         return item
 

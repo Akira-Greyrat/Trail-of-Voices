@@ -46,9 +46,21 @@ impl Drop for Fixture {
     }
 }
 #[test]
+fn tempo_trims_before_stretching_and_keeps_both_channels() {
+    let file = Fixture::make(48000, 2, 4);
+    for speed in [0.5, 1.5, 2.] {
+        let samples = tempo::Tempo::open(&file.path(), 1., 96000, speed)
+            .unwrap()
+            .map(Result::unwrap)
+            .count();
+        assert!((samples as f64 / 96000. * speed - 2.).abs() < 0.1);
+    }
+}
+
+#[test]
 fn seek_stereo_after_one_minute() {
     let file = Fixture::make(44100, 2, 65);
-    let mut stream = Stream::start(&file.path(), 63., Some(63. + 2. / 44100.))
+    let mut stream = Stream::start(&file.path(), 63., Some(63. + 2. / 44100.), 1.)
         .unwrap()
         .unwrap();
     assert_eq!(stream.next(), Some(0.5));
@@ -57,7 +69,9 @@ fn seek_stereo_after_one_minute() {
     assert_eq!(stream.next(), Some(0.));
     std::thread::sleep(Duration::from_millis(20));
     assert_eq!(stream.next(), None);
-    assert!(Stream::start(&file.path(), 67., None).unwrap().is_none());
+    assert!(Stream::start(&file.path(), 67., None, 1.)
+        .unwrap()
+        .is_none());
 }
 #[test]
 fn generated_mono_envelope_and_transport() {
@@ -77,6 +91,12 @@ fn generated_mono_envelope_and_transport() {
     assert!(current.is_some());
     assert!(resolve(&file.0, &format!("projects/{UID}/../track")).is_err());
     assert!(resolve(&file.0, "tts/audio/voices/../../").is_err());
+    let dir = file.0.join("voices").join(UID);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("info.json"), "{}").unwrap();
+    std::fs::copy(file.path(), dir.join("sample-4.wav")).unwrap();
+    assert!(resolve(&file.0, &format!("tts/audio/voices/{UID}/4")).is_ok());
+    assert!(resolve(&file.0, &format!("tts/audio/voices/{UID}/../4")).is_err());
 }
 #[test]
 #[ignore = "requires an audio device"]

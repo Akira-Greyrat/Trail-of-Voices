@@ -1,12 +1,14 @@
 import { ask } from '../components/Decision'
-import { useEffect, useState } from 'react'
+import { summarize } from './trainingStats'
+import { useEffect, useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Button, Numeric, Choice, Meter, ErrorView } from '../components/ui'
 import { clock } from '../components/AudioPlayer'
 import { api, endpoint, invalidate, queue, refreshQueue } from '../services/api'
 import { go, notify, workspace } from '../stores/workspace'
 import { selectVoice } from '../stores/profiles'
-import type { Speech } from '../services/types'
+import { adapterModel } from '../services/models'
+import type { Speech, Version } from '../services/types'
 import { LossChart, Checkpoints, durationLabel } from './TrainingInsights'
 import { change, stop } from './Queue'
 import type { Dataset } from './TrainingProjects'
@@ -20,6 +22,7 @@ type Params = {
   seed: number
 }
 type Run = {
+  version?: Version
   id: string
   state: string
   msg: string
@@ -38,8 +41,16 @@ type Run = {
   resumedFrom?: number
 }
 const defaults: Params = { rank: 16, steps: 500, rate: 0.0001, interval: 100, accumulation: 1, seed: 42 }
-const env = endpoint<{ ready: boolean; free: number }>('training/environment')
-export function LoRATraining({ project, busy }: { project: Dataset; busy: boolean }) {
+const env = endpoint<{ ready: boolean; free: number; version: Version }>('training/environment')
+export function LoRATraining({
+  project,
+  busy,
+  inspect,
+}: {
+  project: Dataset
+  busy: boolean
+  inspect: (row: { label: string; ids: string[] }) => void
+}) {
   const id = project.id,
     base = 'training/projects/' + id
   const dirty = workspace((s) => s.dirty)
@@ -55,11 +66,26 @@ export function LoRATraining({ project, busy }: { project: Dataset; busy: boolea
     void invalidate(base + '/runs')
   }, [base, last?.id, last?.updated, task?.state])
   const [open, toggle] = useState(false)
-  const { data: info } = useQuery({ ...env, enabled: open })
+  const { data: info } = useQuery(env)
   const [name, rename] = useState(project.role)
   const [params, set] = useState(defaults)
   const patch = (values: Partial<Params>) => set((p) => ({ ...p, ...values }))
-  const ready = project.clips.filter((c) => c.state === 'ready')
+  const analysis = useMemo(() => summarize(project), [project])
+  const { ready, blocked, states } = analysis
+  const [reportOpen, showReport] = useState(false)
+  const checks: [string, typeof ready][] = [
+    ['超出训练时长', blocked],
+    ...states.slice(1),
+    ['语速待核对', ready.filter((c) => c.pace?.flag && !c.pace.checked)],
+    ['音频需留意', ready.filter((c) => c.problems.length || c.silence! >= 40)],
+    [
+      '同句多录',
+      analysis.repeated
+        .map(([, rows]) => rows.filter((c) => c.state === 'ready'))
+        .filter((rows) => rows.length > 1)
+        .flat(),
+    ],
+  ]
   const flagged = ready.filter((c) => c.pace?.flag && !c.pace.checked).length
   const length = ready.reduce((n, c) => n + c.length, 0)
   const short = ready.find((c) => c.length < 0.5 || c.length > 30)
@@ -70,7 +96,7 @@ export function LoRATraining({ project, busy }: { project: Dataset; busy: boolea
     if (active) return '请等待当前任务完成'
     if (ready.length < 2) return '至少需要两条可训练录音'
     if (short) return '请裁剪或排除范围外的录音（0.5 至 30 秒） · ' + short.label
-    if (!info?.ready) return '请先配置 v5 标准模型和训练环境'
+    if (!info?.ready) return '请先配置所选版本的标准模型和训练环境'
     if (info.free < 3 * 1024 ** 3) return '请预留至少 3 GiB 磁盘空间'
     if (!name.trim()) return '请填写音色名称'
     if (![steps, interval, accumulation, seed].every(Number.isInteger))
@@ -84,12 +110,14 @@ export function LoRATraining({ project, busy }: { project: Dataset; busy: boolea
   }
   const reason = disabledReason()
   async function start() {
-    if (reason) return
+    if (reason || !info) return
     if (
       !(await ask(
         '开始训练「' +
           name.trim() +
-          '」？\n将使用已保存的 ' +
+          '」？\n使用 ' +
+          info.version +
+          ' Small 标准版和已保存的 ' +
           ready.length +
           ' 条录音，共 ' +
           clock(length) +
@@ -101,7 +129,13 @@ export function LoRATraining({ project, busy }: { project: Dataset; busy: boolea
       ))
     )
       return
-    await api(base + '/train', { name: name.trim(), ...params })
+    await api(base + '/train', {
+      updated: project.updated,
+      clipIds: ready.map((c) => c.id),
+      name: name.trim(),
+      version: info.version,
+      ...params,
+    })
     await refreshQueue()
     toggle(false)
     notify(q?.held ? '已排队，请在标题栏继续队列' : '已提交角色训练')
@@ -114,9 +148,11 @@ export function LoRATraining({ project, busy }: { project: Dataset; busy: boolea
   async function useVoice(run: Run) {
     if (dirty) return notify('请先保存素材修改')
     const speech = await api<Speech>('tts/info')
-    if (speech.version !== 'v5' || !speech.paths.v5) return notify('请先在首页选择 v5 标准模型')
-    if (!speech.voices.some((v) => v.id === run.voiceId)) return invalidate(base + '/runs')
-    selectVoice(speech, run.voiceId)
+    const voice = speech.voices.find((v) => v.id === run.voiceId)
+    if (!voice) return invalidate(base + '/runs')
+    const model = adapterModel(speech, voice.base, run.version || 'v5')
+    if (!model) return notify('请先在首页配置 ' + (run.version || 'v5') + ' Small')
+    selectVoice(speech, run.voiceId, model)
     go('generate')
   }
   const results = runs.filter((r) => r.state === 'done' && r.passed)
@@ -131,12 +167,17 @@ export function LoRATraining({ project, busy }: { project: Dataset; busy: boolea
       <div className="line">
         <div className="loraHeading">
           <b>LoRA 角色训练</b>
-          <small>v5 Small · 标准版</small>
+          <small>{task?.model || (info ? info.version + ' Small · 标准版' : '')}</small>
         </div>
         {!task && (
-          <Button icon="training" aria-expanded={open} onClick={() => toggle(!open)}>
-            {open ? '收起设置' : '训练设置'}
-          </Button>
+          <div className="actions">
+            <Button aria-expanded={reportOpen} onClick={() => showReport(!reportOpen)} icon="file">
+              {reportOpen ? '收起报告' : '训练前检查'}
+            </Button>
+            <Button icon="training" aria-expanded={open} onClick={() => toggle(!open)}>
+              {open ? '收起设置' : '训练设置'}
+            </Button>
+          </div>
         )}
         {task && (
           <div className="actions">
@@ -157,6 +198,44 @@ export function LoRATraining({ project, busy }: { project: Dataset; busy: boolea
           </div>
         )}
       </div>
+      {reportOpen && !task && (
+        <div className="trainReport">
+          <div className="line">
+            <b>{reason ? '暂不能开始训练' : '可以开始训练'}</b>
+            <small>
+              {ready.length} 条纳入 · {clock(length)} · {project.clips.length - ready.length} 条未纳入
+            </small>
+          </div>
+          <p>{reason || '素材、训练环境及参数通过基础检查。'}</p>
+          <div className="reportFacts">
+            <span>录音 ≥ 2 条 · {ready.length >= 2 ? '通过' : '不足'}</span>
+            <span>时长 0.5–30 秒 · {blocked.length ? '超限 ' + blocked.length + ' 条' : '无超限'}</span>
+            <span>
+              {info?.version} Small · {info?.ready ? '已就绪' : '待配置'}
+            </span>
+            <span>
+              磁盘 ≥ 3 GiB · {info ? (info.free / 1024 ** 3).toFixed(1) + ' GiB 可用' : '待检测'}
+            </span>
+          </div>
+          <div className="issueTags">
+            {checks.map(([label, rows]) => (
+              <button
+                key={label}
+                disabled={!rows.length || busy || dirty}
+                onClick={() => inspect({ label, ids: rows.map((c) => c.id) })}
+              >
+                {label} <b>{rows.length}</b>
+              </button>
+            ))}
+          </div>
+          <small>
+            点击数量查看对应录音。语速、音频及同句多录仅供复听，不会自动排除。
+            {ready.length > 0 && (steps * accumulation) / ready.length > 50
+              ? '预计超过 50 轮，建议减少步数或补充素材。'
+              : ''}
+          </small>
+        </div>
+      )}
       {task && (
         <div className="loraTask" role="status">
           <div className="line">
@@ -338,7 +417,11 @@ export function LoRATraining({ project, busy }: { project: Dataset; busy: boolea
               value={result.id}
               options={results.map((r) => [
                 r.id,
-                r.name + ' · ' + new Date(r.timestamp * 1000).toLocaleString(),
+                r.name +
+                  ' · ' +
+                  (r.version || 'v5') +
+                  ' · ' +
+                  new Date(r.timestamp * 1000).toLocaleString(),
               ])}
               onChange={choose}
             />

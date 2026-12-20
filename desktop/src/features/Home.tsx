@@ -1,13 +1,20 @@
+import { DictionaryHome } from './ReadingDictionary'
+import { Guide } from '../components/Guide'
+import { primaryModels } from '../services/models'
 import { ask } from '../components/Decision'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Button, Panel, Line, Choice, Meter, ErrorView } from '../components/ui'
-import { api, choose, invalidate, modelName, size, speech } from '../services/api'
-import type { Machine, Speech } from '../services/types'
-import { go, workspace, notify } from '../stores/workspace'
+import { api, choose, invalidate, machine, modelName, size, speech } from '../services/api'
+import type { Machine, Speech, Version } from '../services/types'
+import { go, workspace, notify, report } from '../stores/workspace'
 import { TrainingLink } from './Training'
 import { transfer } from './Queue'
 
+export const downloadSources: [Machine['general']['ttsSource'], string][] = [
+  ['official', '官方源 · Hugging Face / PyTorch'],
+  ['mirror', '镜像 · HF Mirror / 阿里云'],
+]
 export const engines: [string, string][] = [
   ['cu128', 'PyTorch · NVIDIA CUDA 12.8'],
   ['cpu', 'PyTorch · CPU'],
@@ -30,23 +37,31 @@ export const setup = async (action: string, value?: unknown, items?: string[]) =
   await api('setup', { action, value, items })
   await invalidate('info', 'transfer')
 }
-export const configure = async (action: string, value: string, mirror = false) => {
-  await api('tts/setup', { action, value, mirror })
+export const configure = async (action: string, value: string, mirror = false, version?: Version) => {
+  await api('tts/setup', { action, value, mirror, version })
   if (action !== 'open')
     await invalidate('training/environment', 'tts/info', 'transfer', 'tts/task?details=true')
 }
-export async function pick(action: string, tts = false) {
+export async function pick(action: string, tts = false, version?: Version) {
   const path = await choose(tts ? 'folder' : action)
-  if (path) await (tts ? configure(action, path) : setup(action, path))
+  if (path) await (tts ? configure(action, path, false, version) : setup(action, path))
 }
-export function Folder({ item, tts = false }: { item: string; tts?: boolean }) {
+export function Folder({
+  item,
+  tts = false,
+  version,
+}: {
+  item: string
+  tts?: boolean
+  version?: Version
+}) {
   return (
     <Button
       className="reveal"
       icon="folder"
       aria-label={'打开所在文件夹 ' + item}
       title="打开所在文件夹"
-      onClick={() => (tts ? configure('open', item) : api('locations/' + item, {}))}
+      onClick={() => (tts ? configure('open', item, false, version) : api('locations/' + item, {}))}
     />
   )
 }
@@ -97,26 +112,9 @@ export function Imports() {
     </div>
   )
 }
-export function Guide({ tts = false }: { tts?: boolean }) {
-  return (
-    <Button
-      className="plain"
-      icon="guide"
-      onClick={() =>
-        ask(
-          tts
-            ? '1. 选择可信的 Irodori TTS Desktop 运行目录。\n2. 指定生成资源目录，确认计算环境与日语编解码器。\n3. 选择基础模型。LoRA 需要匹配的标准版。\n4. 进入「训练」验证 v5 环境，可用合成测试音执行一步试训练。'
-            : '1. 根据电脑选择 CUDA 或 CPU，指定资源目录。\n2. 选择分离模型，手动下载或从本地导入。已有日文字幕时可跳过 Whisper。\n3. 进入分离提取，选择原片和音轨。建议先试跑 30 秒。',
-          { title: '使用引导', info: true, accept: '知道了' },
-        )
-      }
-    >
-      使用引导
-    </Button>
-  )
-}
 export function Home({ v }: { v: Machine }) {
-  const tts = workspace((s) => s.ttsTab)
+  const tab = workspace((s) => s.setupTab)
+  const tts = tab === 'speech'
   const info = useQuery({ ...speech, enabled: tts })
   const selected = [v.engine, v.general.separator]
   const ready = v.media && selected.every((k) => v.paths[k])
@@ -128,27 +126,33 @@ export function Home({ v }: { v: Machine }) {
     <>
       <header>
         <h1>开始使用</h1>
-        <Guide tts={tts} />
+        {tab !== 'dictionary' && <Guide key={tab} page={tab} disabled={tts && !info.data} />}
       </header>
       <div className="setupTabs">
-        {['分离提取', '生成与训练'].map((s, i) => (
-          <button key={s} aria-pressed={tts === !!i} onClick={() => workspace.setState({ ttsTab: !!i })}>
-            {s}
+        {(['separation', 'speech', 'dictionary'] as const).map((key, i) => (
+          <button
+            key={key}
+            aria-pressed={tab === key}
+            onClick={() => workspace.setState({ setupTab: key })}
+          >
+            {['分离提取', '生成与训练', '词典'][i]}
           </button>
         ))}
       </div>
-      <Transfer />
-      {tts ? (
+      {tab !== 'dictionary' && <Transfer />}
+      {tab === 'dictionary' ? (
+        <DictionaryHome />
+      ) : tts ? (
         info.error ? (
           <ErrorView error={info.error} />
         ) : info.data ? (
-          <TtsHome v={info.data} gpu={v.gpu} />
+          <TtsHome v={info.data} gpu={v.gpu} vram={v.vramMB} />
         ) : (
           <p>正在读取本地模型…</p>
         )
       ) : (
         <>
-          <section className="box banner">
+          <section className="box banner" data-guide="start">
             <Line
               title={ready ? '人声分离已就绪' : '准备分离环境'}
               ok={!!ready}
@@ -175,13 +179,19 @@ export function Home({ v }: { v: Machine }) {
             <Panel
               title="检查电脑"
               tools={
-                <Button icon="refresh" onClick={() => invalidate('info')}>
+                <Button data-guide="hardware" icon="refresh" onClick={() => invalidate('info')}>
                   重新检测
                 </Button>
               }
             >
-              <Line title="显卡" ok={!!v.gpu} info={v.gpu || '未检测到 NVIDIA 显卡，可使用 CPU。'} />
               <Line
+                guide="hardware"
+                title="显卡"
+                ok={!!v.gpu}
+                info={v.gpu || '未检测到 NVIDIA 显卡，可使用 CPU。'}
+              />
+              <Line
+                guide="hardware"
                 title="磁盘空间"
                 ok={v.free > total + 3e9}
                 info={'资源目录所在磁盘可用 ' + size(v.free)}
@@ -200,7 +210,7 @@ export function Home({ v }: { v: Machine }) {
               >
                 <Folder item="models" />
               </Line>
-              <Line title="资源目录" info={v.folder}>
+              <Line guide="resources" title="资源目录" info={v.folder}>
                 <Button icon="folder" onClick={() => pick('folder')}>
                   选择目录
                 </Button>
@@ -208,7 +218,7 @@ export function Home({ v }: { v: Machine }) {
             </Panel>
             <Panel title="计算环境与模型">
               {assets.map(([k, label], i) => (
-                <div key={k}>
+                <div key={k} data-guide={i < 2 ? 'engine' : i < 5 ? 'separator' : 'asr'}>
                   {[0, 2, 5].includes(i) && (
                     <p className="category">
                       {i === 0
@@ -250,23 +260,80 @@ export function Home({ v }: { v: Machine }) {
     </>
   )
 }
-function TtsHome({ v, gpu }: { v: Speech; gpu: string }) {
-  const [mirror, set] = useState('official'),
-    ver = v.version
+// Rounded board capacities, not instantaneous free VRAM. A running job should not
+// change the recommendation. Prefer an installed model within the budget.
+const guidance: Record<string, [number, string]> = {
+  v5: [8, '生成、文字描述和 LoRA 训练'],
+  'v5-int8': [5, '仅生成，支持参考录音，可单独安装'],
+  'v4.1': [5, '支持 v4.1 Small LoRA 生成与训练'],
+  'v4.1-int8': [4, '支持 v4.1 Small LoRA，可单独安装'],
+  'v4-large': [15, '支持 v4 Large LoRA'],
+  'v4-large-int8': [8, '支持 v4 Large LoRA，可单独安装'],
+}
+function TtsHome({ v: primary, gpu, vram }: { v: Speech; gpu: string; vram?: number }) {
+  const view = workspace((s) => s.setupVersion)
+  const v = { ...primary, ...primary.environments?.[view || primary.version] }
+  async function link(path: string) {
+    const result = await api<Speech>('tts/setup', { action: 'link', value: path })
+    const version = result.candidates.find((c) => c.path === path)?.version
+    workspace.setState({ setupVersion: version })
+    await invalidate('training/environment', 'tts/info', 'tts/task?details=true')
+  }
+  const [savingSource, setSavingSource] = useState(false)
+  const mirror = useQuery(machine).data?.general.ttsSource ?? 'official'
+  const ver = v.version
+  const ram = vram ? Math.round((vram / 1024) * 10) / 10 : 0
+  const models = primaryModels(v)
+  const fitting = models
+    .filter((k) => guidance[k][0] <= ram)
+    .sort((a, b) => guidance[b][0] - guidance[a][0])
+  const recommended = fitting.find((k) => v.paths[k]) || fitting[0]
+  const missing = ['torch', 'codec'].filter((k) => !v.paths[k])
+  if (!models.some((k) => v.paths[k])) missing.push(recommended || models[0])
+  const total = missing.reduce((sum, k) => sum + v.sizes[k], 0)
+  const enough = v.free >= total + (missing.includes('torch') ? 6500000000 : 0)
+  const suggestion = !ram
+    ? '未检测到 NVIDIA 显卡，请先检查驱动和 CUDA。'
+    : !recommended
+      ? '当前显存低于本组建议配置。' +
+        (ver === 'v5' && ram >= 4 ? '可试用 V4 环境下的 Small 低显存版。' : '')
+      : ram +
+        ' GB 显存，推荐 ' +
+        modelName(recommended) +
+        (v.paths[recommended] ? '，已在本机找到。' : '。')
+  const summary = !v.python
+    ? '先选择已有的 Irodori Desktop 运行目录，再检查本地组件。'
+    : v.ready
+      ? '当前环境已满足生成要求，无需再下载其他模型。'
+      : !recommended && !models.some((k) => v.paths[k])
+        ? '先确认显卡配置。运行组件必需，基础模型任选一个。'
+        : '按推荐方案还需约 ' +
+          size(total) +
+          '，磁盘可用 ' +
+          size(v.free) +
+          (enough ? '。' : '，空间不足。')
+  const pickMissing = () => document.getElementById('requiredTts')?.scrollIntoView({ block: 'start' })
   return (
     <>
-      <section className="box banner">
+      <section className="box banner" data-guide="start">
         <Line
-          title={v.ready ? '语音生成已就绪' : '配置语音生成环境'}
-          ok={v.ready}
-          info={
-            v.ready
-              ? '可在生成页输入台词或使用音色库。'
-              : '选择已有运行目录，检查计算环境、编解码器和基础模型。'
+          title={
+            !v.python
+              ? '配置语音生成环境'
+              : v.ready
+                ? '语音生成已就绪'
+                : '生成还缺 ' + missing.length + ' 项'
           }
+          ok={v.ready}
+          info={summary}
         >
-          <Button className="primary" onClick={() => (v.ready ? go('generate') : pick('runtime', true))}>
-            {v.ready ? '去生成' : '选择运行目录'}
+          <Button
+            className="primary"
+            onClick={() =>
+              v.ready ? go('generate') : !v.python ? pick('runtime', true) : pickMissing()
+            }
+          >
+            {v.ready ? '去生成' : !v.python ? '选择运行目录' : '查看缺少项'}
           </Button>
         </Line>
       </section>
@@ -283,25 +350,36 @@ function TtsHome({ v, gpu }: { v: Speech; gpu: string }) {
           }
         >
           <Line title="显卡" info={gpu || '需要兼容 CUDA 的显卡'} ok={!!gpu} />
-          <Line title="磁盘空间" info={'可用 ' + size(v.free)} ok={v.free > 3e9} />
-          <Line title="Irodori 运行目录" ok={!!v.python} info={v.root || '尚未选择'}>
-            {v.root && <Folder tts item="root" />}
+          <Line title="磁盘空间" info={'可用 ' + size(v.free)} ok={enough} />
+          <Line guide="runtime" title="Irodori 运行目录" ok={!!v.python} info={v.root || '尚未选择'}>
+            {v.root && <Folder tts item="root" version={ver} />}
           </Line>
-          <div className="actions">
+          <div className="actions" data-guide="runtime">
             {v.candidates.map((c) => (
               <Button
                 key={c.path}
                 disabled={v.root === c.path}
                 title={c.path}
-                onClick={() => configure('runtime', c.path)}
+                onClick={() =>
+                  primary.environments?.[c.version]
+                    ? workspace.setState({ setupVersion: c.version })
+                    : link(c.path)
+                }
               >
-                {c.version} 环境
+                {c.version === 'v4.1' ? 'V4' : 'V5'} 环境
               </Button>
             ))}
-            <Button onClick={() => pick('runtime', true)}>浏览目录</Button>
+            <Button
+              onClick={async () => {
+                const path = await choose('folder')
+                if (path) await link(path)
+              }}
+            >
+              浏览目录
+            </Button>
           </div>
           <Line title="Python" info={v.python || '由 Irodori Desktop 提供'} ok={!!v.python} />
-          <Line title="生成资源目录" info={v.folder}>
+          <Line guide="resources" title="生成资源目录" info={v.folder}>
             <Folder tts item="folder" />
             <Button onClick={() => pick('folder', true)}>选择目录</Button>
           </Line>
@@ -310,26 +388,38 @@ function TtsHome({ v, gpu }: { v: Speech; gpu: string }) {
           title="计算环境与模型"
           tools={
             <Button
+              data-guide="verify"
               disabled={!v.python || !v.paths.torch}
-              onClick={async () => notify((await api<{ report: string }>('tts/verify', {})).report)}
+              onClick={async () =>
+                notify((await api<{ report: string }>('tts/verify?version=' + ver, {})).report)
+              }
             >
               验证运行环境
             </Button>
           }
         >
-          <label className="pref">
-            下载源
+          <div className="ttsSource" data-guide="source">
+            <b>下载源</b>
             <Choice
               label="下载源"
               value={mirror}
-              onChange={set}
-              options={[
-                ['official', '官方源 · Hugging Face / PyTorch'],
-                ['mirror', '镜像 · HF Mirror / 阿里云'],
-              ]}
+              disabled={savingSource}
+              options={downloadSources}
+              onChange={async (value) => {
+                setSavingSource(true)
+                try {
+                  await api('preferences', { key: 'ttsSource', value })
+                  await invalidate('info')
+                } catch (e) {
+                  report(e)
+                } finally {
+                  setSavingSource(false)
+                }
+              }}
             />
-          </label>
-          {['torch', 'codec', ver, ver + '-int8'].map((k, i) => {
+          </div>
+          <div className="ttsAdvice">{suggestion}</div>
+          {['torch', 'codec', ...models].map((k, i) => {
             const name =
               i === 0
                 ? 'PyTorch ' + (ver === 'v5' ? '2.11' : '2.10') + ' · CUDA 12.8'
@@ -337,40 +427,71 @@ function TtsHome({ v, gpu }: { v: Speech; gpu: string }) {
                   ? 'Semantic DACVAE · 日语'
                   : modelName(k)
             return (
-              <Line
+              <div
                 key={k}
-                title={name}
-                info={
-                  ['生成与训练共用', '音频编解码器', '标准版，支持匹配的 LoRA', '低显存，仅用于生成'][i]
-                }
-                ok={!!v.paths[k]}
+                className="ttsAsset"
+                data-guide={i < 2 ? 'required' : k === (recommended || models[0]) ? 'models' : undefined}
               >
-                {v.paths[k] ? (
-                  <>
-                    {i > 1 && (
-                      <Button disabled={v.model === k} onClick={() => configure('model', k)}>
-                        {v.model === k ? '已选择' : '选择'}
-                      </Button>
-                    )}
-                    <Folder tts item={k} />
-                  </>
-                ) : (
-                  <>
-                    <small>{size(v.sizes[k])}</small>
-                    {i === 0 && <Button onClick={() => pick('wheels', true)}>导入 WHL</Button>}
-                    <Button
-                      onClick={async () =>
-                        (await ask('确认下载 ' + name + ' 到 ' + v.folder + '？')) &&
-                        configure('download', k, mirror === 'mirror')
-                      }
-                    >
-                      下载
-                    </Button>
-                  </>
+                {i === 0 && (
+                  <div className="ttsSection" id="requiredTts">
+                    <b>必需组件</b>
+                    <small>两项都需要</small>
+                  </div>
                 )}
-              </Line>
+                {i === 2 && (
+                  <div className="ttsSection">
+                    <b>基础模型</b>
+                    <small>至少选一个，其余可选</small>
+                  </div>
+                )}
+                <Line
+                  title={name}
+                  info={
+                    i < 2 ? (
+                      i === 0 ? (
+                        '运行语音模型'
+                      ) : (
+                        '将模型输出解码为音频'
+                      )
+                    ) : (
+                      <>
+                        建议 {guidance[k][0]} GB 显存 · {guidance[k][1]}
+                        {k === recommended && <span className="ttsPick">推荐</span>}
+                      </>
+                    )
+                  }
+                  ok={!!v.paths[k]}
+                >
+                  {v.paths[k] ? (
+                    <>
+                      <small>{i > 1 && primary.model === k ? '已选择' : '已就绪'}</small>
+                      {i > 1 && v.ready && primary.model !== k && (
+                        <Button onClick={() => configure('model', k, false, ver)}>设为生成默认</Button>
+                      )}
+                      <Folder tts item={k} version={ver} />
+                    </>
+                  ) : (
+                    <>
+                      <small>{size(v.sizes[k])}</small>
+                      {i === 0 && <Button onClick={() => pick('wheels', true, ver)}>导入 WHL</Button>}
+                      <Button
+                        onClick={async () =>
+                          (await ask('确认下载 ' + name + ' 到 ' + v.folder + '？')) &&
+                          configure('download', k, mirror === 'mirror', ver)
+                        }
+                      >
+                        下载
+                      </Button>
+                    </>
+                  )}
+                </Line>
+              </div>
             )
           })}
+          <div className="ttsSection" data-guide="training">
+            <b>可选 · 角色训练</b>
+            <small>训练版本在训练页单独选择，需对应的 Small 标准版</small>
+          </div>
           <TrainingLink />
         </Panel>
       </div>

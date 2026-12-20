@@ -234,7 +234,7 @@ class TaskQueue:
     @staticmethod
     def public(t):
         item = {k:v for k,v in t.items() if k not in ('request','seq','intent','attempt','folder')}
-        if t['kind']=='tts' and t['state']=='done' and not t.get('bookId'):
+        if t['kind']=='tts' and t['state']=='done' and not t.get('bookId') and not t.get('readerKey'):
             item['outputId']=t.get('attempt')
         if t.get('excerpt') and t['state']=='done':
             item['excerptId']=t.get('attempt')
@@ -332,7 +332,7 @@ class TaskQueue:
     def _finish(self,item,state,msg):
         current=next(t for t in self.live if t['id']==item['id'])
         if state=='done':
-            if item['kind']=='tts' and not item.get('bookId'):
+            if item['kind']=='tts' and not item.get('bookId') and not item.get('readerKey'):
                 self.last_done=item['attempt']
         elif current['intent']:
             state,msg=current['intent'],None

@@ -119,7 +119,7 @@ main.generate>*,main.library>*{max-width:1180px}
 #pickRef small{font-size:11px}
 #refFiles .line{font-size:12px;margin-top:6px}
 #refFiles span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.styleField{margin-top:13px}
+.styleField{display:block;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
 .speechPanel textarea{display:block;resize:vertical;font-size:13px;padding:8px 10px}
 #guidanceHint{display:block;margin:-5px 0 10px;line-height:1.6}
 .guidance,.sampling,.timeFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}

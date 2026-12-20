@@ -5,6 +5,7 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { useState } from 'react'
 import { report } from '../stores/workspace'
 const drawings = {
+  trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15m-9 4v7m4-7v7',
   book: 'M3 17V7a3 3 0 0 1 3-3h13v16H6a3 3 0 0 1 0-6h13M8 8v2m3-3v4m3-3v2M7 17h9',
   tone: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM8 9v1m8-1v1m-8 4q4 5 8 0',
   play: 'M6 4v16l13-8Z',
@@ -33,6 +34,7 @@ const drawings = {
   refresh: 'M21 9a9 9 0 0 0-15-3L3.5 9m0-5v5h5m-5 6a9 9 0 0 0 15 3l2.5-3m0 5v-5h-5',
   download: 'M3 16v2q0 2 2 2h14q2 0 2-2v-2M12 3v12m-5-5 5 5 5-5',
   next: 'M9 5l7 7-7 7',
+  back: 'M20 12H4m7-7-7 7 7 7',
   file: 'M5 2h9l5 5v15H5zm8 0v6h6M9 13h6m-6 4h5',
   sound: 'M3 10v4m4-8v12m5-16v20m5-16v12m4-8v4',
 }
@@ -220,16 +222,18 @@ export function Meter({ value, label }: { value?: number; label: string }) {
   )
 }
 export function Panel({
+  guide,
   title,
   tools,
   children,
 }: {
+  guide?: string
   title: string
   tools?: ReactNode
   children: ReactNode
 }) {
   return (
-    <section className="box">
+    <section className="box" data-guide={guide}>
       <div className="sectionhead">
         <b>{title}</b>
         {tools}
@@ -239,18 +243,20 @@ export function Panel({
   )
 }
 export function Line({
+  guide,
   title,
   info,
   ok,
   children,
 }: {
+  guide?: string
   title: string
   info?: ReactNode
   ok?: boolean
   children?: ReactNode
 }) {
   return (
-    <div className="checkrow">
+    <div className="checkrow" data-guide={guide}>
       {ok != null && (
         <span className={'badge ' + (ok ? 'ok' : 'off')}>{ok && <Icon name="check" />}</span>
       )}

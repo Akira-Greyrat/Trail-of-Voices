@@ -1,0 +1,231 @@
+.sourceEditor {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  overflow: hidden;
+  --cast: #465ec1;
+  --pause: #ab6008;
+  --tone: #9249a2;
+}
+.night .sourceEditor {
+  --cast: #a8baff;
+  --pause: #ffc174;
+  --tone: #e1adff;
+}
+.sourceEditor:focus-within {
+  border-color: color-mix(in srgb, var(--brand) 55%, var(--border));
+}
+.sourceTools,
+#importTags,
+.sourceInfo,
+.sourceOK,
+.ruleBook header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.sourceTools,
+.sourceInfo {
+  padding: 8px 12px;
+  background: var(--soft);
+}
+.sourceTools {
+  border-bottom: 1px solid var(--line);
+}
+.sourceTools .choice {
+  max-width: 130px;
+  flex: 0 1 115px;
+}
+.sourceTools button,
+.sourceInfo button,
+.bookStudio .sourceTools .rxTrigger {
+  font-size: 13px;
+  gap: 5px;
+  min-height: 30px;
+  padding: 5px 8px;
+}
+.sourceTools .ruleLink,
+.sourceInfo button[title^='撤销'],
+.sourceActions .primary {
+  margin-left: auto;
+}
+.sourceTools .ico,
+.sourceTools .ruleLink,
+.sourceOK {
+  color: var(--rx-ink);
+}
+.sourceCode .cm-editor {
+  height: clamp(230px, 39vh, 540px);
+  font-size: 15px;
+  color: var(--ink);
+}
+.sourceCode .cm-editor.cm-focused {
+  outline: none;
+}
+.sourceCode .cm-scroller {
+  font-family: inherit;
+  line-height: 1.95;
+  overflow: auto;
+}
+.sourceCode .cm-content {
+  caret-color: var(--ink);
+  padding: 10px 0;
+}
+.sourceCode .cm-line {
+  padding: 0 14px;
+}
+.sourceCode .cm-gutters {
+  background: var(--soft);
+  color: var(--muted);
+  border-right: 1px solid var(--line);
+}
+.sourceCode .cm-lineNumbers .cm-gutterElement {
+  padding: 0 10px;
+  min-width: 42px;
+  font-size: 13px;
+  line-height: 29.25px;
+  font-variant-numeric: tabular-nums;
+}
+.sourceCode .cm-activeLine,
+.sourceCode .cm-activeLineGutter {
+  background: color-mix(in srgb, var(--highlight) 58%, transparent);
+}
+.sourceCode .cm-activeLineGutter {
+  color: var(--rx-ink);
+}
+.sourceCode:has(.cm-placeholder) .cm-activeLineGutter,
+.sourceCode .cm-line:has(.cm-placeholder) {
+  background: transparent;
+}
+.sourceCode .castToken {
+  color: var(--cast);
+  font-weight: 600;
+}
+.sourceCode .flagToken,
+.sourceCode .soundToken {
+  color: var(--rx-ink);
+}
+.sourceCode .gapToken {
+  color: var(--pause);
+  font-weight: 550;
+}
+.sourceCode .toneToken {
+  color: var(--tone);
+}
+.sourceCode .cm-line.badLine {
+  box-shadow: inset 3px 0 #de6745;
+  background: color-mix(in srgb, #df6e48 9%, transparent);
+}
+.sourceInfo {
+  border-top: 1px solid var(--line);
+  gap: 4px 12px;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 5px 12px;
+}
+.sourceInfo button.plain {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 3px 4px;
+  min-height: 26px;
+}
+.sourceInfo button.sourceError {
+  color: #b3402e;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.night .sourceInfo button.sourceError {
+  color: #ffb691;
+}
+.sourceActions {
+  margin: 12px 0;
+  flex-wrap: wrap;
+}
+dialog.decision.ruleBook {
+  width: min(760px, 94vw);
+  padding: 18px 22px;
+}
+.ruleBook header {
+  justify-content: space-between;
+  margin: 0 0 10px;
+}
+.ruleBook .actions small {
+  flex: 1 1 165px;
+  line-height: 1.5;
+  margin-right: auto;
+  color: var(--muted);
+}
+.ruleText {
+  height: 62vh;
+  overflow: auto;
+  user-select: text;
+  line-height: 1.8;
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-block: 1px solid var(--line);
+  padding: 12px 16px 16px 0;
+}
+.ruleText h3 {
+  font-size: 15px;
+  color: var(--rx-ink);
+  margin: 17px 0 6px;
+}
+.ruleText div + div {
+  margin-top: 9px;
+}
+@container (max-width:650px) {
+  .sourceTools,
+  .sourceInfo {
+    padding: 6px 8px;
+    gap: 4px;
+  }
+  .sourceTools button,
+  .bookStudio .sourceTools .rxTrigger {
+    font-size: 12px;
+    padding: 4px 6px;
+  }
+  .sourceTools .ruleLink {
+    margin-left: 0;
+  }
+  .sourceCode .cm-line {
+    padding-inline: 8px;
+  }
+  .sourceTools .choice {
+    flex-basis: 96px;
+  }
+}
+
+.sourceCode .cm-placeholder {
+  color: var(--muted);
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.ruleText strong {
+  display: block;
+  margin: 14px 0 4px;
+}
+.promptModes {
+  margin-right: auto;
+  display: flex;
+  background: var(--soft);
+  padding: 3px;
+  border-radius: 8px;
+}
+.promptModes button {
+  font-size: 13px;
+  padding: 5px 9px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.promptModes button[aria-pressed='true'] {
+  background: var(--highlight);
+  color: var(--rx-ink);
+}

@@ -10,8 +10,8 @@ from common import ROOT,DATA,JOBS,MODELS,ASR,HT,FF,SR,Path,save,load,classify,as
 
 # The compatibility UI stays the default. Only the preview launcher opts in.
 preview_version = os.getenv('VOICE_STUDIO_PREVIEW')
-DESKTOP_PREVIEW = preview_version in ('1', '5', '042', '043', '044', '045', '050', '051', '052', '053', '054', '055', '060', '061','062')
-desktop = ROOT/'desktop'/{'062':'dist-062','061':'dist-061','060':'dist-060','055':'dist-055','054':'dist-054','053':'dist-053','052':'dist-052','051':'dist-051','050':'dist-050','045':'dist-045','044':'dist-044','043':'dist-043','042':'dist-042', '5':'dist-05'}.get(preview_version, 'dist')
+DESKTOP_PREVIEW = preview_version in ('1', '5', '042', '043', '044', '045', '050', '051', '052', '053', '054', '055', '060', '061','062','063','064','065','066','067')
+desktop = ROOT/'desktop'/{'067':'dist-067','066':'dist-066','065':'dist-065','064':'dist-064','063':'dist-063','062':'dist-062','061':'dist-061','060':'dist-060','055':'dist-055','054':'dist-054','053':'dist-053','052':'dist-052','051':'dist-051','050':'dist-050','045':'dist-045','044':'dist-044','043':'dist-043','042':'dist-042', '5':'dist-05'}.get(preview_version, 'dist')
 app=FastAPI(openapi_url=None)
 if DESKTOP_PREVIEW:
     from fastapi.staticfiles import StaticFiles
@@ -236,6 +236,11 @@ def setup(data:dict):
         if action=='cancel':
             env.cancel.set()
             return {}
+        if action in ('bookWidth','voiceWidth'):
+            width=data.get('value')
+            require(type(width) is int and 180<=width<=480,'目录宽度无效')
+            env.change(**{action:width})
+            return {}
         if action=='sidebarWidth':
             width=data.get('value')
             require(type(width) is int and 280<=width<=520,'侧栏宽度无效')
@@ -278,7 +283,7 @@ def setup(data:dict):
 @app.post('/api/choose')
 def choose(req:dict):
     kind=req.get('kind')
-    require(kind in ['source','sub','refs','out','offline','folder','weights','projects','adapter','recordings'],'选择类型错误')
+    require(kind in ['source','sub','refs','out','offline','folder','weights','projects','adapter','recordings','recording','voice','dictionary'],'选择类型错误')
     result=subprocess.run([sys.executable,'-X','utf8',str(ROOT/'backend/picker.py'),kind],
                           capture_output=True,creationflags=flags)
     require(not result.returncode,result.stderr.decode('utf8','replace'))
@@ -321,30 +326,46 @@ def enqueue(specs):
     except ValueError as exc:
         raise HTTPException(400,str(exc))
 
-if preview_version in ('060','061','062'):
+if preview_version in ('060','061','062','063','064','065','066','067'):
     import books
+    if preview_version == '067':
+        import pronunciation
+        import reading_dictionary
+        reading_dictionary.install(app)
+        import storage_overview
+        storage_overview.install(app)
+        import reader_speech
+        reader_speech.install(app, mutex, enqueue, lambda: scheduler.live)
+        pronunciation.install(app, mutex, enqueue)
     books.install(app, mutex, lambda: scheduler.live, enqueue, lambda: scheduler.recent)
 
-if preview_version in ('042','043','044','045','050','051','052','053','054','055','060','061','062'):
-    if preview_version in ('051','052','053','054','055','060','061','062'):
+if preview_version in ('042','043','044','045','050','051','052','053','054','055','060','061','062','063','064','065','066','067'):
+    if preview_version in ('051','052','053','054','055','060','061','062','063','064','065','066','067'):
         import training_projects
-        if preview_version in ('052','053','054','055','060','061','062'):
+        if preview_version in ('052','053','054','055','060','061','062','063','064','065','066','067'):
             import training_review
             import training_asr
             training_projects.install(app, project, status, training_review.review)
-            if preview_version in ('053','054','055','060','061','062'):
+            if preview_version in ('065','066','067'):
+                import training_analysis
+                training_analysis.install(app)
+                if preview_version in ('066','067'):
+                    @app.post('/api/training/projects/{key}/batch')
+                    def edit_training_batch(key: str, req: dict):
+                        return training_review.batch(key, req)
+            if preview_version in ('053','054','055','060','061','062','063','064','065','066','067'):
                 import training_lora
                 def submit_training(spec):
                     with mutex:
                         require(env.transfer['state']!='running', '请等待下载完成')
                         return dict(accepted=enqueue([spec]))
                 training_lora.install(app, submit_training)
-                if preview_version in ('055','060','061','062'):
+                if preview_version in ('055','060','061','062','063','064','065','066','067'):
                     @app.post('/api/training/projects/{key}/quality')
                     def set_quality(key:str, req:dict):
                         return training_review.set_rules(key,req)
 
-                if preview_version in ('054','055','060','061','062'):
+                if preview_version in ('054','055','060','061','062','063','064','065','066','067'):
                     import training_checkpoints
                     training_checkpoints.install(app, submit_training, mutex, lambda: scheduler.live)
 
@@ -355,7 +376,7 @@ if preview_version in ('042','043','044','045','050','051','052','053','054','05
             @app.post('/api/training/projects/{key}/transcribe')
             def transcribe_training(key:str, req:dict):
                 try:
-                    compare = preview_version in ('055','060','061','062') and req.get('compare') is True
+                    compare = preview_version in ('055','060','061','062','063','064','065','066','067') and req.get('compare') is True
                     spec = training_asr.prepare(key, req.get('clip'),compare=compare)
                 except ValueError as exc:
                     raise HTTPException(400, str(exc))
@@ -365,17 +386,25 @@ if preview_version in ('042','043','044','045','050','051','052','053','054','05
         else:
             training_projects.install(app, project, status)
 
-    if preview_version in ('050','051','052','053','054','055','060','061','062'):
+    if preview_version in ('050','051','052','053','054','055','060','061','062','063','064','065','066','067'):
         import training_env
 
         @app.get('/api/training/environment')
         def training_environment():
             return training_env.status()
 
+        @app.post('/api/training/version')
+        def training_version(req:dict):
+            version = req.get('version')
+            require(version in ('v4.1','v5'), '无效的训练版本')
+            with mutex:
+                env.change(trainingVersion=version)
+                return training_env.status()
+
         @app.post('/api/training/open')
         def training_open(req:dict):
             try:
-                training_env.reveal(req.get('index'))
+                training_env.reveal(req.get('index'),req.get('version'))
             except (OSError, ValueError) as exc:
                 raise HTTPException(400, str(exc))
             return {}
@@ -386,7 +415,7 @@ if preview_version in ('042','043','044','045','050','051','052','053','054','05
                 require(type(req.get('trial')) is bool, '请选择检查方式')
                 require(env.transfer['state'] != 'running','请等待下载完成')
                 try:
-                    spec = training_env.prepare(tts.engine.inspect(), req['trial'])
+                    spec = training_env.prepare(training_env.resolve(req.get('version')), req['trial'])
                 except ValueError as exc:
                     raise HTTPException(400, str(exc))
                 return dict(accepted=enqueue([spec]))
@@ -452,10 +481,10 @@ def start_worker(job,action,attempt=None):
     except ValueError as e:raise HTTPException(400,str(e))
     if attempt:
         environment['VOICE_ATTEMPT']=attempt
-        if preview_version in ('043','044','045','050','051','052','053','054','055','060','061','062'):
+        if preview_version in ('043','044','045','050','051','052','053','054','055','060','061','062','063','064','065','066','067'):
             environment['VOICE_TASK_ID']=scheduler.project(job.name)['id']
     simple_track=action=='process' and config['clean'] and config['mode']=='track'
-    if action!='export' and not (preview_version in ('044','045','050','051','052','053','054','055','060','061','062') and simple_track):
+    if action!='export' and not (preview_version in ('044','045','050','051','052','053','054','055','060','061','062','063','064','065','066','067') and simple_track):
         tts.unload()
     active=last_project=job
     save(job/'status.json',dict(state='running',percent=0,action=action,msg='正在启动独立进程'))
@@ -681,9 +710,9 @@ if __name__=='__main__':
     lock=(DATA/'app.lock').open('a+b')
     try: msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
     except OSError: sys.exit('当前数据目录已有实例运行')
-    if preview_version in ('042','043','044','045','050','051','052','053','054','055','060','061','062'):
+    if preview_version in ('042','043','044','045','050','051','052','053','054','055','060','061','062','063','064','065','066','067'):
         from desktop_tasks import DesktopExecutor, TaskQueue
-        if preview_version in ('044','045','050','051','052','053','054','055','060','061','062'):
+        if preview_version in ('044','045','050','051','052','053','054','055','060','061','062','063','064','065','066','067'):
             policy=env.prefs()
             minutes=policy.get('modelIdleMinutes',10)
             tts.set_policy(minutes if type(minutes) is int and minutes in tts.IDLE_CHOICES else 10,

@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { ReaderVoiceSettings } from './ReaderSpeech'
+import { Guide } from '../components/Guide'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Button, Choice, Panel, Toggle, Line } from '../components/ui'
-import { api, choose, client, endpoint, invalidate, machine, size } from '../services/api'
+import { Button, Choice, Panel, Toggle, Line, type Glyph } from '../components/ui'
+import { api, choose, client, endpoint, invalidate, machine } from '../services/api'
 import type { General, Machine, Project } from '../services/types'
 import { go, notify, report } from '../stores/workspace'
 import {
-  Guide,
   Imports,
   Folder,
   Transfer,
@@ -15,9 +16,27 @@ import {
   separators,
   pick,
   setup,
+  downloadSources,
 } from './Home'
 
-type Storage = { uid?: string; label: string; owner: string; bytes: number; location: string }
+import { SpaceManager } from './SpaceManager'
+const sections: [string, Glyph][] = [
+  ['界面外观', 'panel'],
+  ['分离与转写', 'separate'],
+  ['生成与阅读', 'speak'],
+  ['计算与模型', 'settings'],
+  ['日志与诊断', 'file'],
+  ['空间管理', 'folder'],
+]
+function Category({ name, children }: { name: string; children: React.ReactNode }) {
+  return (
+    <section data-category={name} aria-label={name} className="settingsCategory">
+      <h2>{name}</h2>
+      {children}
+    </section>
+  )
+}
+
 const reportQuery = endpoint<{ machine: Record<string, string>; failure?: string }>('system')
 let prefWrites = Promise.resolve()
 export const flushSettings = () => prefWrites
@@ -40,7 +59,7 @@ function ModelPolicy() {
     setSaving(false)
   }
   return (
-    <Panel title="生成模型" tools={<small>改动自动保存</small>}>
+    <Panel guide="policy" title="生成模型" tools={<small>改动自动保存</small>}>
       {data ? (
         <>
           <div className="pref">
@@ -73,7 +92,29 @@ export function Settings({ v }: { v: Machine }) {
   const [details, show] = useState(''),
     [status, note] = useState('改动自动保存')
   const { data: system, refetch } = useQuery(reportQuery)
-  const storage = useQuery({ ...endpoint<Storage[]>('storage'), enabled: false })
+  const desk = useRef<HTMLDivElement>(null)
+  const [active, activate] = useState(sections[0][0])
+  useLayoutEffect(() => {
+    const root = desk.current!
+    const scroller = root.closest('main')!
+    const list = Array.from(root.querySelectorAll<HTMLElement>('[data-category]'))
+    function track() {
+      const threshold = scroller.getBoundingClientRect().top + 52
+      const current = list.filter((el) => el.getBoundingClientRect().top <= threshold).at(-1)
+      activate(current?.dataset.category ?? sections[0][0])
+    }
+    const observer = new ResizeObserver(track)
+    observer.observe(root)
+    scroller.addEventListener('scroll', track)
+    track()
+    return () => {
+      observer.disconnect()
+      scroller.removeEventListener('scroll', track)
+    }
+  }, [])
+  function navigate(name: string) {
+    desk.current?.querySelector('[data-category="' + name + '"]')?.scrollIntoView({ block: 'start' })
+  }
   const g = v.general
   function change<K extends keyof General>(key: K, value: General[K]) {
     note('正在保存…')
@@ -95,7 +136,12 @@ export function Settings({ v }: { v: Machine }) {
     options: [General[K] & (string | number), string][],
   ) {
     return (
-      <div className="pref">
+      <div
+        className="pref"
+        data-guide={
+          k === 'accent' ? 'appearance' : k === 'device' || k === 'separator' ? 'processing' : undefined
+        }
+      >
         {label}
         <Choice
           value={g[k] as General[K] & (string | number)}
@@ -108,7 +154,7 @@ export function Settings({ v }: { v: Machine }) {
   }
   function path(k: string, label: string) {
     return (
-      <Line title={label} info={k === 'projects' ? v.root : v.folder}>
+      <Line guide={k} title={label} info={k === 'projects' ? v.root : v.folder}>
         <Folder item={k} />
         <Button
           onClick={async () => {
@@ -127,205 +173,234 @@ export function Settings({ v }: { v: Machine }) {
   }
   return (
     <>
-      <header>
-        <h1>设置</h1>
-        <Guide />
-      </header>
-      <Transfer />
-      <div className="settingsGrid">
-        <div>
-          <Panel title="常规" tools={<small role="status">{status}</small>}>
-            {select('theme', '外观', [
-              ['system', '跟随系统'],
-              ['dark', '深色'],
-              ['light', '浅色'],
-            ])}
-            {select('accent', '主题色', [
-              ['jade', '松石绿'],
-              ['ocean', '海蓝'],
-              ['indigo', '靛紫'],
-              ['amber', '琥珀'],
-            ])}
-            <Toggle label="减少动画" value={g.reduce} onChange={(n) => change('reduce', n)} />
-            {select('mode', '默认处理方式', [
-              ['roles', '提取并按角色切句'],
-              ['track', '仅提取人声'],
-            ])}
-            {select('device', '计算设备', [
-              ['auto', '自动 · 优先 CUDA'],
-              ['cuda', 'CUDA'],
-              ['cpu', 'CPU'],
-            ])}
-            {select('separator', '分离模型', separators)}
-            {select('shifts', '分离强度', [
-              [1, '标准 · 1 次偏移'],
-              [2, '2 次偏移'],
-              [4, '4 次偏移'],
-            ])}
-            <Toggle label="默认跳过人声分离" value={g.clean} onChange={(n) => change('clean', n)} />
-            {path('projects', '项目默认位置')}
-          </Panel>
-          <Panel title="计算环境与模型">
-            <div className="pref">
-              计算环境
-              <Choice
-                label="计算环境"
-                value={v.engine}
-                options={engines}
-                onChange={(n) => setup('engine', n)}
-              />
-            </div>
-            {[
-              ...assets.filter(([k], i) => i > 1 || v.engine === k),
-              ...Object.keys(v.bundled).map((k) => [k, k]),
-            ].map(([k, label]) => (
-              <Line key={k} title={label}>
-                <small>{v.locations[k] ? '已就绪' : '未安装'}</small>
-                {v.locations[k] ? (
-                  <Folder item={k} />
-                ) : v.sizes[k] ? (
-                  <Button onClick={() => download(v, [k])}>下载</Button>
-                ) : null}
-              </Line>
-            ))}
-            {path('resources', '资源目录')}
-            <Imports />
-            <div className="actions">
-              <Button
-                onClick={async () =>
-                  show(
-                    Object.entries(await api<Record<string, string>>('maintenance/verify', {}))
-                      .map(([k, t]) => k + '　' + t)
-                      .join('\n'),
-                  )
-                }
-              >
-                校验模型
-              </Button>
-              <Button
-                onClick={async () => {
-                  const folder = await choose('out')
-                  if (folder)
-                    notify((await api<{ path: string }>('maintenance/export', { folder })).path)
-                }}
-              >
-                导出权重
-              </Button>
-            </div>
-          </Panel>
-          <Panel title="自动转写">
-            <Toggle label="默认启用 Whisper 日语转写" value={g.asr} onChange={(n) => change('asr', n)} />
-            {select(
-              'batch',
-              '转写批量',
-              [1, 2, 4, 6, 8].map((n) => [n, String(n)]),
-            )}
-            {select(
-              'speech',
-              '最短有效语音',
-              [0.2, 0.35, 0.6, 1].map((n) => [n, n + ' 秒']),
-            )}
-            <label className="pref">
-              ASS 样式
-              <input
-                defaultValue={g.style}
-                maxLength={80}
-                onBlur={(e) => change('style', e.target.value)}
-              />
-            </label>
-          </Panel>
+      <div className="settingsDesk" ref={desk}>
+        <div className="settingsRail" role="navigation" aria-label="设置分类">
+          <header>
+            <h1>设置</h1>
+            <Guide page="settings" />
+          </header>
+          {sections.map(([name, icon]) => (
+            <Button
+              key={name}
+              icon={icon}
+              aria-current={active === name ? 'location' : undefined}
+              onClick={() => navigate(name)}
+            >
+              {name}
+            </Button>
+          ))}
+          <small role="status">{status}</small>
         </div>
-        <div>
-          <Panel
-            title="运行环境"
-            tools={
-              <div className="actions">
-                <Button icon="refresh" onClick={() => Promise.all([refetch(), invalidate('info')])}>
-                  重新检测
-                </Button>
-                <Button
-                  icon="copy"
-                  aria-label="复制设备信息"
-                  onClick={() => navigator.clipboard.writeText(JSON.stringify(system?.machine, null, 2))}
+        <div className="settingsGrid">
+          <Transfer />
+          <Category name="界面外观">
+            <Panel title="主题">
+              <div className="themeSamples" data-guide="appearance">
+                {(
+                  [
+                    ['system', '跟随系统'],
+                    ['light', '浅色'],
+                    ['dark', '深色'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button key={key} aria-pressed={g.theme === key} onClick={() => change('theme', key)}>
+                    <span className={'themePreview ' + key} aria-hidden="true">
+                      <i />
+                      <i />
+                      <i />
+                    </span>
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+              {select('accent', '主题色', [
+                ['jade', '松石绿'],
+                ['ocean', '海蓝'],
+                ['indigo', '靛紫'],
+                ['amber', '琥珀'],
+              ])}
+              <Toggle label="减少动画" value={g.reduce} onChange={(n) => change('reduce', n)} />
+            </Panel>
+          </Category>
+          <Category name="分离与转写">
+            <Panel title="新项目默认值">
+              {select('mode', '默认处理方式', [
+                ['roles', '提取并按角色切句'],
+                ['track', '仅提取人声'],
+              ])}
+              {select('device', '计算设备', [
+                ['auto', '自动 · 优先 CUDA'],
+                ['cuda', 'CUDA'],
+                ['cpu', 'CPU'],
+              ])}
+              {select('separator', '分离模型', separators)}
+              {select('shifts', '分离强度', [
+                [1, '标准 · 1 次偏移'],
+                [2, '2 次偏移'],
+                [4, '4 次偏移'],
+              ])}
+              <Toggle label="默认跳过人声分离" value={g.clean} onChange={(n) => change('clean', n)} />
+              {path('projects', '项目默认位置')}
+            </Panel>
+            <Panel guide="transcribe" title="自动转写">
+              <Toggle
+                label="默认启用 Whisper 日语转写"
+                value={g.asr}
+                onChange={(n) => change('asr', n)}
+              />
+              {select(
+                'batch',
+                '转写批量',
+                [1, 2, 4, 6, 8].map((n) => [n, String(n)]),
+              )}
+              {select(
+                'speech',
+                '最短有效语音',
+                [0.2, 0.35, 0.6, 1].map((n) => [n, n + ' 秒']),
+              )}
+              <label className="pref">
+                ASS 样式
+                <input
+                  defaultValue={g.style}
+                  maxLength={80}
+                  onBlur={(e) => change('style', e.target.value)}
+                />
+              </label>
+            </Panel>
+          </Category>
+          <Category name="生成与阅读">
+            <ModelPolicy />
+            <Panel
+              title="生成与训练资源"
+              tools={<Button onClick={() => go('home', { setupTab: 'speech' })}>配置环境</Button>}
+            >
+              {select('ttsSource', '下载源', downloadSources)}
+            </Panel>
+            <Panel
+              title="阅读选词配音"
+              tools={<Button onClick={() => go('home', { setupTab: 'dictionary' })}>管理词典</Button>}
+            >
+              <ReaderVoiceSettings />
+            </Panel>
+          </Category>
+          <Category name="计算与模型">
+            <Panel
+              title="运行环境"
+              tools={
+                <div className="actions">
+                  <Button icon="refresh" onClick={() => Promise.all([refetch(), invalidate('info')])}>
+                    重新检测
+                  </Button>
+                  <Button
+                    icon="copy"
+                    aria-label="复制设备信息"
+                    onClick={() =>
+                      navigator.clipboard.writeText(JSON.stringify(system?.machine, null, 2))
+                    }
+                  />
+                </div>
+              }
+            >
+              <div id="machine">
+                {system
+                  ? Object.entries(system.machine).map(([k, t]) => (
+                      <div key={k}>
+                        <span>{k}</span>
+                        <span>{t}</span>
+                      </div>
+                    ))
+                  : '正在读取设备信息…'}
+              </div>
+            </Panel>
+            <Panel title="计算环境与模型">
+              <div className="pref">
+                计算环境
+                <Choice
+                  label="计算环境"
+                  value={v.engine}
+                  options={engines}
+                  onChange={(n) => setup('engine', n)}
                 />
               </div>
-            }
-          >
-            <div id="machine">
-              {system
-                ? Object.entries(system.machine).map(([k, t]) => (
-                    <div key={k}>
-                      <span>{k}</span>
-                      <span>{t}</span>
-                    </div>
-                  ))
-                : '正在读取设备信息…'}
-            </div>
-          </Panel>
-          <ModelPolicy />
-          <Panel title="日志与诊断">
-            <div className="actions">
-              <Button
-                icon="file"
-                onClick={async () =>
-                  show((await api<{ text: string }>('maintenance/logs', {})).text || '暂无日志')
-                }
-              >
-                查看任务日志
-              </Button>
-              <Button
-                onClick={async () => {
-                  const result = await api<{ path: string }>('maintenance/diagnostics', {})
-                  notify(result.path)
-                  await api('locations/diagnostics', {})
-                }}
-              >
-                导出诊断包
-              </Button>
-              <Button
-                disabled={!system?.failure}
-                onClick={async () => {
-                  const result = await api<Project>('maintenance/retry', { uid: system?.failure })
-                  go('extract', { project: result.uid })
-                }}
-              >
-                重试失败任务
-              </Button>
-            </div>
-            <Toggle
-              label="诊断包附带日志（可能含路径和文本）"
-              value={g.logDetail}
-              onChange={(value) => change('logDetail', value)}
-            />
-          </Panel>
-          <Panel
-            title="存储"
-            tools={
-              <Button icon="scan" onClick={() => storage.refetch()}>
-                扫描
-              </Button>
-            }
-          >
-            {storage.data ? (
-              <>
-                <small>合计 {size(storage.data.reduce((n, r) => n + r.bytes, 0))}</small>
-                {storage.data.map((r, i) => (
-                  <Line key={i} title={r.label} info={r.owner}>
-                    {size(r.bytes)}
-                    <Button
-                      icon="folder"
-                      aria-label="打开文件夹"
-                      onClick={() =>
-                        api(r.uid ? 'projects/' + r.uid + '/folder' : 'locations/' + r.location, {})
-                      }
-                    />
-                  </Line>
-                ))}
-              </>
-            ) : (
-              <p>点击扫描，查看项目和模型占用的空间。</p>
-            )}
-          </Panel>
+              {[
+                ...assets.filter(([k], i) => i > 1 || v.engine === k),
+                ...Object.keys(v.bundled).map((k) => [k, k]),
+              ].map(([k, label]) => (
+                <Line key={k} title={label}>
+                  <small>{v.locations[k] ? '已就绪' : '未安装'}</small>
+                  {v.locations[k] ? (
+                    <Folder item={k} />
+                  ) : v.sizes[k] ? (
+                    <Button onClick={() => download(v, [k])}>下载</Button>
+                  ) : null}
+                </Line>
+              ))}
+              {path('resources', '资源目录')}
+              <Imports />
+              <div className="actions">
+                <Button
+                  onClick={async () =>
+                    show(
+                      Object.entries(await api<Record<string, string>>('maintenance/verify', {}))
+                        .map(([k, t]) => k + '　' + t)
+                        .join('\n'),
+                    )
+                  }
+                >
+                  校验模型
+                </Button>
+                <Button
+                  onClick={async () => {
+                    const folder = await choose('out')
+                    if (folder)
+                      notify((await api<{ path: string }>('maintenance/export', { folder })).path)
+                  }}
+                >
+                  导出权重
+                </Button>
+              </div>
+            </Panel>
+          </Category>
+          <Category name="日志与诊断">
+            <Panel guide="logs" title="任务与故障排查">
+              <div className="actions">
+                <Button
+                  icon="file"
+                  onClick={async () =>
+                    show((await api<{ text: string }>('maintenance/logs', {})).text || '暂无日志')
+                  }
+                >
+                  查看任务日志
+                </Button>
+                <Button
+                  onClick={async () => {
+                    const result = await api<{ path: string }>('maintenance/diagnostics', {})
+                    notify(result.path)
+                    await api('locations/diagnostics', {})
+                  }}
+                >
+                  导出诊断包
+                </Button>
+                <Button
+                  disabled={!system?.failure}
+                  onClick={async () => {
+                    const result = await api<Project>('maintenance/retry', { uid: system?.failure })
+                    go('extract', { project: result.uid })
+                  }}
+                >
+                  重试失败任务
+                </Button>
+              </div>
+              <Toggle
+                label="诊断包附带日志（可能含路径和文本）"
+                value={g.logDetail}
+                onChange={(value) => change('logDetail', value)}
+              />
+            </Panel>
+          </Category>
+          <Category name="空间管理">
+            <SpaceManager active={active === '空间管理'} />
+          </Category>
         </div>
       </div>
       {details && (
