@@ -11,7 +11,7 @@
 <p align="center">Read EPUB and TXT books in horizontal or vertical layouts. Turn a chapter into a Japanese audiobook, compare takes line by line, and export audio with timed subtitles.</p>
 
 <p align="center">
-  <code>Windows x64</code>　<code>v0.7.0 source preview</code>　<a href="LICENSE">AGPL-3.0</a>
+  <code>Windows x64</code>　<code>v0.7.0 preview</code>　<a href="LICENSE">AGPL-3.0</a>
 </p>
 
 <p align="center">
@@ -25,15 +25,15 @@
 <a id="start"></a>
 ## Quick start
 
-**v0.7.0 source preview**　[Build from source](#build) to organize your shelf with tags, favorites, and reading status. Search inside books, add bookmarks, and customize shortcuts in the reader or the app settings. When importing WAV or MP3, put a UTF-8 SRT with the same base name alongside it for synchronized captions. Playback resumes by time even without captions.
+**v0.7.0 preview**　Organize your shelf with tags, favorites, and reading status. Search inside books, add bookmarks, and customize shortcuts in the reader or the app settings. When importing WAV or MP3, put a UTF-8 SRT with the same base name alongside it for synchronized captions. Playback resumes by time even without captions.
 
 Add local images in **有声书 → 封面与插图**, or select a line and click **插图**. Right-click the book title to export an editable `.book.zip` project with its cover and illustrations. Voice assets are optional.
 
-**Windows x64 · v0.6.9**　[Installer EXE](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.6.9-preview.1/Trail-of-Voices-0.6.9-preview.1-Windows-x64-Setup.exe) · [Portable ZIP](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.6.9-preview.1/Trail-of-Voices-0.6.9-preview.1-Windows-x64-Portable.zip) · [Release notes](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/tag/v0.6.9-preview.1)
+**Windows x64 · v0.7.0**　[Installer EXE](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.7.0-preview.1/Trail-of-Voices-0.7.0-preview.1-Windows-x64-Setup.exe) · [Portable ZIP](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.7.0-preview.1/Trail-of-Voices-0.7.0-preview.1-Windows-x64-Portable.zip) · [Release notes](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/tag/v0.7.0-preview.1)
 
 The installer adds a Start menu shortcut for the current user. Uninstalling keeps projects and downloaded resources.
 
-**With a portable build**, extract the entire folder to a writable location and launch `声の軌跡 0.6.9 预览.exe`. Keep the runtime and resources alongside the executable. If you downloaded the repository as a ZIP, start with [Build from source](#build).
+**With a portable build**, extract the entire folder to a writable location and launch `声の軌跡 0.7.0 预览.exe`. Keep the runtime and resources alongside the executable. If you downloaded the repository as a ZIP, start with [Build from source](#build).
 
 The desktop interface is in Simplified Chinese. The labels below match the app. Open **首页** (Home) to check which resources are already available.
 

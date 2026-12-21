@@ -11,7 +11,7 @@
 <p align="center">用横排或竖排阅读 EPUB 和 TXT。把喜欢的章节转成多角色有声书，逐句试听，导出音频和同步字幕。</p>
 
 <p align="center">
-  <code>Windows x64</code>　<code>v0.7.0 源码预览</code>　<a href="LICENSE">AGPL-3.0</a>
+  <code>Windows x64</code>　<code>v0.7.0 预览版</code>　<a href="LICENSE">AGPL-3.0</a>
 </p>
 
 <p align="center">
@@ -25,15 +25,15 @@
 <a id="start"></a>
 ## 快速开始
 
-**v0.7.0 源码预览**　[从源码构建](#build)后，可在书架上按标签、收藏和阅读状态整理书籍，搜索正文，添加书签。阅读设置和全局设置中的「生成与阅读」都可以修改阅读快捷键。导入 WAV 或 MP3 时，同目录下的同名 UTF-8 SRT 会自动载入。没有字幕也能按时间续听。
+**v0.7.0 预览版**　可在书架上按标签、收藏和阅读状态整理书籍，搜索正文，添加书签。阅读设置和全局设置中的「生成与阅读」都可以修改阅读快捷键。导入 WAV 或 MP3 时，同目录下的同名 UTF-8 SRT 会自动载入。没有字幕也能按时间续听。
 
 在「有声书 → 封面与插图」中添加本地图片，或选中台词点「插图」。右键书名导出可继续编辑的 `.book.zip`，封面和插图随包保存，可选择是否包含音色资源。
 
-**Windows x64 · v0.6.9**　[安装版 EXE](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.6.9-preview.1/Trail-of-Voices-0.6.9-preview.1-Windows-x64-Setup.exe) · [便携版 ZIP](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.6.9-preview.1/Trail-of-Voices-0.6.9-preview.1-Windows-x64-Portable.zip) · [发行说明](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/tag/v0.6.9-preview.1)
+**Windows x64 · v0.7.0**　[安装版 EXE](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.7.0-preview.1/Trail-of-Voices-0.7.0-preview.1-Windows-x64-Setup.exe) · [便携版 ZIP](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.7.0-preview.1/Trail-of-Voices-0.7.0-preview.1-Windows-x64-Portable.zip) · [发行说明](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/tag/v0.7.0-preview.1)
 
 安装版按当前用户安装，从开始菜单启动。卸载保留项目与下载资源。
 
-**已有便携包**　将完整文件夹解压到可写目录，双击 `声の軌跡 0.6.9 预览.exe`。请保留旁边的运行时和资源目录。若从 GitHub 获取的是源码，请先按[构建步骤](#build)准备环境。
+**已有便携包**　将完整文件夹解压到可写目录，双击 `声の軌跡 0.7.0 预览.exe`。请保留旁边的运行时和资源目录。若从 GitHub 获取的是源码，请先按[构建步骤](#build)准备环境。
 
 根据第一件想做的事配置资源。首页会检查已有文件，模型按需安装。
 
