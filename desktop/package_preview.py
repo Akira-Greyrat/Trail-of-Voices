@@ -1,26 +1,51 @@
 """Create the offline Windows preview archive from a built desktop directory."""
+import hashlib
+import json
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[1]
-EXE = '声の軌跡 0.6.7 预览.exe'
-OUT = ROOT / '声の軌跡-0.6.7-preview.1-Windows-x64.zip'
+EXE = '声の軌跡 0.6.9 预览.exe'
+OUT = ROOT / '声の軌跡-0.6.9-preview.1-Windows-x64.zip'
 PREFIX = '声の軌跡/'
 REQUIRED = [
-    EXE, 'AI提示词.md', 'desktop/dist-067/index.html', 'desktop/dist-067/.vite/license.md',
+    EXE, 'backend/ebooks.py', 'backend/ebook_formats.py', 'backend/mcp_bridge.py', 'backend/mcp_workflow.py', 'backend/mcp_books.py', 'backend/mcp_service.py', 'backend/data_management.py', 'AI提示词.md', 'desktop/dist-069/index.html', 'desktop/dist-069/.vite/license.md',
     'backend/training_checkpoints.py', 'backend/training_lora.py', 'backend/training_fit.py', 'backend/training_quality.py', 'backend/books.py', 'backend/pronunciation.py', 'backend/reading_dictionary.py', 'backend/reader_speech.py', 'backend/storage_overview.py', 'backend/voice_packages.py', 'backend/training_cache.py', 'backend/training_analysis.py', 'backend/training_review.py', 'backend/training_asr.py', 'backend/training_projects.py', 'backend/training_env.py', 'backend/training_probe.py', 'backend/checkpoints.py', 'backend/task_queue.py', 'backend/desktop_tasks.py', 'backend/desktop_services.py', 'vendor/wsproto/__init__.py', 'backend/server.py', 'runtime/python/python.exe', 'runtime/ffmpeg/ffmpeg.exe',
     'runtime/ffmpeg/ffprobe.exe', 'runtime/MicrosoftEdgeWebview2Setup.exe',
     'models/campplus.onnx', 'models/eres2net.onnx', 'models/silero.onnx',
 ]
 
 
+def builtin_files():
+    manifest = ROOT / 'builtin-voices/manifest.json'
+    catalog = json.loads(manifest.read_text('utf-8'))
+    if len(catalog) != 2:
+        raise ValueError('Expected two built-in voices')
+    yield manifest.relative_to(ROOT).as_posix()
+    for key, files in catalog.items():
+        folder = manifest.parent / key
+        for name, expected in files.items():
+            path = folder / name
+            if not path.resolve().is_relative_to(manifest.parent) or not path.is_file():
+                raise ValueError(path)
+            with path.open('rb') as source:
+                digest = hashlib.sha256()
+                for chunk in iter(lambda: source.read(1024 * 1024), b''):
+                    digest.update(chunk)
+            if digest.hexdigest() != expected:
+                raise ValueError(f'Invalid built-in voice file: {path}')
+            yield path.relative_to(ROOT).as_posix()
+
+
 def package():
     # Stable and preview builds have the same Cargo output name.
-    if b'desktop/dist-067/index.html' not in (ROOT / EXE).read_bytes():
-        raise RuntimeError('Wrong launcher. Build with --features preview and copy the 0.6.7 executable.')
+    if b'desktop/dist-069/index.html' not in (ROOT / EXE).read_bytes():
+        raise RuntimeError('Wrong launcher. Build with --features preview and copy the 0.6.9 executable.')
     partial = OUT.with_suffix('.part')
+    voices = list(builtin_files())
     entries = [
-        EXE, 'desktop/dist-067', 'desktop/README.md', 'backend', 'vendor', 'web',
+        *voices,
+        EXE, 'desktop/dist-069', 'desktop/README.md', 'backend', 'vendor', 'web',
         'runtime/python', 'runtime/ffmpeg', 'runtime/MicrosoftEdgeWebview2Setup.exe',
         '使用说明.md', 'AI提示词.md', 'LICENSE', *(s for s in REQUIRED if s.startswith('models/')),
         *(p.name for p in ROOT.glob('*.dll') if p.name.startswith(('msvcp', 'vcruntime'))),
@@ -37,15 +62,15 @@ def package():
                 archive.write(file, PREFIX + name.as_posix())
     with ZipFile(partial) as archive:
         names = {s.removeprefix(PREFIX) for s in archive.namelist()}
-        missing = set(REQUIRED) - names
+        missing = set(REQUIRED + voices) - names
         if missing or archive.testzip():
             raise RuntimeError(f'Incomplete archive, missing {missing}')
         if any(s.startswith(('data/', 'data-preview/', 'work/', 'resources/', 'runtime/engines/')) for s in names):
             raise RuntimeError('Unexpected local data in archive')
-        html = archive.read(PREFIX + 'desktop/dist-067/index.html').decode()
+        html = archive.read(PREFIX + 'desktop/dist-069/index.html').decode()
         for ext in ('.css', '.js'):
-            if not any(name.startswith('desktop/dist-067/assets/') and name.endswith(ext)
-                       and '/' + name.replace('desktop/dist-067/', 'desktop/') in html for name in names):
+            if not any(name.startswith('desktop/dist-069/assets/') and name.endswith(ext)
+                       and '/' + name.replace('desktop/dist-069/', 'desktop/') in html for name in names):
                 raise RuntimeError(f'Missing frontend asset {ext}')
     partial.replace(OUT)
     print('Validated', len(names), 'files,', OUT.stat().st_size, 'bytes')

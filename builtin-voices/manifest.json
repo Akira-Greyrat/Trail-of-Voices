@@ -1,0 +1,29 @@
+{
+  "20261221_124248_402308": {
+    "info.json": "68488ea58653493cf6a4fa945cb5977f826a8bed1323ec9d261999be185973e1",
+    "sample.wav": "9f3b8497e05e4ede33bfb52f9fab34dba8673127203f99bce3ed93a6e22f2cc0",
+    "sample-1.wav": "dc8b2d885c069f136bc0ac704272080ac5b68bc3f57d6bd7f473d66696db7d9a",
+    "sample-2.wav": "cb92eed36d942f9354e72ecf559dea9d8d28fa5d0ab4514992ddd1ecbf668688",
+    "sample-3.wav": "8375675713b0fe366ab71a290848e0cae7b778ee8e8f37d43176ff9aa0a97e5f",
+    "sample-4.wav": "08b257e5537ffa27f4522effc59019a59c60f78472a7a1a23a37ba8843a765c7",
+    "adapter/adapter_model.safetensors": "fec500c4856ee6b509d98772a76dc6ffa4610bd8ef89538491ff7e531d901e45",
+    "adapter/adapter_config.json": "cf8149c0c4ae1ab547bcdd9f9a109821cfcafa300396adadceaf6e5c1a00acbe",
+    "adapter/voice.json": "5a8f217e8a224d709cfffed790962bc3325012a06afb999a885301fb8b8453e4",
+    "adapter/irodori_lora_metadata.json": "39293cb063ef7a0a158045c27930871de3063ab75044d002a1053c787bb8e004",
+    "adapter/config.json": "f50734bf4016062b4a5563f6491d52ff28b3151e73eacb62b678e68d2d57f3e7",
+    "adapter/base_model.json": "88740c3d7a2ecf88f3ddaeb3fa81adcfa173179d7372683cdeaeab2d215c8999"
+  },
+  "20261219_195338_943022": {
+    "info.json": "2a585a80e491bf395fb79a8a348a6809a2d9cb4618e80652a9775785c4506f57",
+    "sample.wav": "368f1e850f1fa4cf42bcb685f4162f4e4a11d24bd87104b07f71ae8f82c8dd1c",
+    "sample-1.wav": "0a4c57e4259d60b51c26cadf2619eb62bce814af0ecc93294b987696b6c8c36d",
+    "sample-2.wav": "e1d51003df503b3c2dc3a51061aa7965a8693b61cc763c73ab8aacdb7a5b2719",
+    "sample-3.wav": "7a8699ab567302e0c77308c9335b566f5295fc7b8b98eec443b778a47776761a",
+    "sample-4.wav": "30a30ce5d860539461c50a6e5b5617a1561d2302057f1de0728ad38b83681ad2",
+    "adapter/adapter_model.safetensors": "897694be3e64edcb39e7d778fcd90abf47d750b72f89c271a55793e7f65bae1b",
+    "adapter/adapter_config.json": "095011a28295f369ae7cbfcc5be12a6d22d9a886b914187deda74b23f43cbc3b",
+    "adapter/irodori_lora_metadata.json": "5216c17cac4ce7205a170941c67529f97387bf1f130675b73ecfd45fd074f762",
+    "adapter/config.json": "8b38142253460e6a2867e6220f669b79db79f5eec55b641a847b5f32eb6412bd",
+    "adapter/base_model.json": "09472a4307e0328dc7baaa207d1ca8d289b4c9a633c225458d86875e4f56bfe1"
+  }
+}

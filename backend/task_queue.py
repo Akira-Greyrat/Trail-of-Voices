@@ -25,6 +25,7 @@ class TaskQueue:
         self.reason = ''
         self.revision = 0
         self.last_done = None
+        self.completions = {'done': 0, 'error': 0}
         self.db = sqlite3.connect(path, check_same_thread=False, timeout=3)
         self.db.row_factory = sqlite3.Row
         self.db.executescript("""
@@ -66,6 +67,10 @@ class TaskQueue:
         self.live = self._live()
         self.recent = self._rows("state IN ('done','error','stopped')", order='updated DESC LIMIT 50')
         self.backend.sync(self.live)
+
+    def lookup(self, key):
+        with self.cv:
+            return next(iter(self._rows('id=?', (key,))), None)
 
     def contains(self, key):
         with self.cv:
@@ -290,7 +295,7 @@ class TaskQueue:
                 state.update(self.backend.progress(current))
                 if current['intent']:
                     state.update(cancelling=True,msg='正在暂停' if current['intent']=='paused' else '正在取消')
-            return dict(state,pending=waiting,waiting=len(waiting),held=self.held,reason=self.reason,
+            return dict(state,completions=self.completions.copy(),pending=waiting,waiting=len(waiting),held=self.held,reason=self.reason,
                         recent=[self.public(t) for t in self.recent],revision=self.revision,
                         resident=self.backend.resident(),lastDone=self.last_done,fault=self.fault)
 
@@ -351,6 +356,8 @@ class TaskQueue:
                 self._hold(True,'内存或显存不足，已暂停后续任务。释放资源后再继续。')
             message = self._set(current,state,msg)
             self._trim()
+        if state in self.completions:
+            self.completions[state] += 1
         self._publish()
         self.backend.finish(item,state,message)
         self.cv.notify_all()

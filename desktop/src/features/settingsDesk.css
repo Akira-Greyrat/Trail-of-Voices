@@ -420,3 +420,46 @@
     flex-wrap: wrap;
   }
 }
+html body {
+  font-size: calc(14px * var(--text-factor, 1));
+}
+html[data-font='gothic'] body {
+  font-family: 'Microsoft YaHei', 'Yu Gothic UI', sans-serif;
+}
+html[data-font='serif'] body {
+  font-family: 'SimSun', 'Yu Mincho', serif;
+}
+.localSettings {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.localSettings code,
+.localSettings pre,
+.pendingLocation {
+  background: var(--soft);
+  padding: 12px;
+  border-radius: 8px;
+  color: var(--ink);
+  font-size: 13px;
+  white-space: pre-wrap;
+  margin: 0;
+  min-width: 0;
+  user-select: text;
+}
+.localSettings small:empty {
+  display: none;
+}
+.localSettings .actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.localSettings button[aria-pressed='true'] {
+  background: var(--highlight);
+  color: var(--rx-ink);
+}
+.pendingLocation button {
+  margin-left: 8px;
+}

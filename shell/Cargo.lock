@@ -3878,13 +3878,15 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "voicestudio"
-version = "0.6.7-preview.1"
+version = "0.6.9-preview.1"
 dependencies = [
  "hound",
  "rodio",
  "serde_json",
  "tauri",
  "tauri-build",
+ "windows 0.61.3",
+ "winreg",
 ]
 
 [[package]]

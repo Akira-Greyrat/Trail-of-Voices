@@ -1,3 +1,4 @@
+import { DataSettings, McpSettings } from './LocalSettings'
 import { ReaderVoiceSettings } from './ReaderSpeech'
 import { Guide } from '../components/Guide'
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -25,7 +26,10 @@ const sections: [string, Glyph][] = [
   ['分离与转写', 'separate'],
   ['生成与阅读', 'speak'],
   ['计算与模型', 'settings'],
+  ['数据管理', 'project'],
+  ['MCP 服务', 'copy'],
   ['日志与诊断', 'file'],
+  ['常规选项', 'menu'],
   ['空间管理', 'folder'],
 ]
 function Category({ name, children }: { name: string; children: React.ReactNode }) {
@@ -219,6 +223,22 @@ export function Settings({ v }: { v: Machine }) {
                 ['indigo', '靛紫'],
                 ['amber', '琥珀'],
               ])}
+              {select('zoom', '界面缩放', [
+                [90, '90%'],
+                [100, '100% · 标准'],
+                [110, '110%'],
+                [120, '120%'],
+              ])}
+              {select('font', '界面字体', [
+                ['system', '系统默认'],
+                ['gothic', '黑体'],
+                ['serif', '宋体'],
+              ])}
+              {select('textSize', '文字大小', [
+                [100, '标准'],
+                [110, '大'],
+                [120, '更大'],
+              ])}
               <Toggle label="减少动画" value={g.reduce} onChange={(n) => change('reduce', n)} />
             </Panel>
           </Category>
@@ -361,6 +381,12 @@ export function Settings({ v }: { v: Machine }) {
               </div>
             </Panel>
           </Category>
+          <Category name="数据管理">
+            <DataSettings flush={flushSettings} />
+          </Category>
+          <Category name="MCP 服务">
+            <McpSettings />
+          </Category>
           <Category name="日志与诊断">
             <Panel guide="logs" title="任务与故障排查">
               <div className="actions">
@@ -396,6 +422,22 @@ export function Settings({ v }: { v: Machine }) {
                 value={g.logDetail}
                 onChange={(value) => change('logDetail', value)}
               />
+            </Panel>
+          </Category>
+          <Category name="常规选项">
+            <Panel title="窗口与通知">
+              <Toggle
+                label="最小化或关闭时收起到托盘"
+                value={g.tray}
+                onChange={(v) => change('tray', v)}
+              />
+              <small>任务会在后台继续。左键点击托盘图标恢复窗口，右键菜单可退出应用。</small>
+              <Toggle
+                label="任务完成通知"
+                value={g.taskNotify}
+                onChange={(v) => change('taskNotify', v)}
+              />
+              <small>任务结束时显示成功和失败数量。两秒内的结果合并为一条通知。</small>
             </Panel>
           </Category>
           <Category name="空间管理">

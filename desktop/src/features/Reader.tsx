@@ -1,28 +1,56 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Button, Icon } from '../components/ui'
+import { Button, Icon, Toggle } from '../components/ui'
 import { ContextMenu, type Point as MenuPoint } from '../components/ContextMenu'
 import { AudioPlayer } from '../components/AudioPlayer'
 import { api, endpoint } from '../services/api'
 import { go } from '../stores/workspace'
-import type { Catalog } from './Books'
+import { openConversion, type Catalog } from './Books'
+import { ask } from '../components/Decision'
+import { EbookImage, EbookImport } from './EbookImport'
+import './ebooks.css'
 import './reader.css'
 import { ReaderVoiceSettings, Pronounce } from './ReaderSpeech'
-import type { Point } from './readingLayout'
+import { layout, type Point } from './readingLayout'
 import { Definitions, useLookup } from './ReadingDictionary'
 import { useReadingProgress } from './useReadingProgress'
 
 import { ReadingControls, readingStyle, type Preferences, type Limits } from './ReadingControls'
 type Progress = { chapter: string; index: number }
-type ShelfBook = Catalog[number] & { progress?: Progress }
+type ShelfBook = Catalog[number] & {
+  progress?: Progress
+  format?: 'txt' | 'epub'
+  author?: string
+  cover?: string
+}
+function ShelfProgress({ item }: { item: ShelfBook }) {
+  if (!item.progress) return null
+  let total = 0,
+    before = 0,
+    found = false
+  for (const chapter of item.chapters) {
+    if (chapter.id === item.progress.chapter) found = true
+    if (!found) before += chapter.count
+    total += chapter.count
+  }
+  if (!total || !found) return null
+  const value = Math.min(100, Math.floor(((before + item.progress.index + 1) * 100) / total))
+  return (
+    <div className="shelfProgress" title={'按' + (item.format ? '段落' : '台词') + '估算的阅读进度'}>
+      <progress aria-label="阅读进度" max={100} value={value} />
+      <small>{value}%</small>
+    </div>
+  )
+}
 export type Page = {
+  ebook?: boolean
   book: string
   chapter: string
   mark?: Point & { signature?: string }
   title: string
   name: string
-  lines: { id: string; text: string; voiced: boolean }[]
+  lines: { id: string; text: string; voiced: boolean; image?: string; parts?: [string, string][] }[]
   cueLines: number[]
   missing: number
   path: string
@@ -36,7 +64,15 @@ export type Page = {
 const catalog = endpoint<ShelfBook[]>('books')
 
 export function Reader() {
-  const { data, error, refetch } = useQuery({ ...catalog, staleTime: 0 })
+  const audio = useQuery({ ...catalog, staleTime: 0 })
+  const ebooks = useQuery({ ...endpoint<ShelfBook[]>('ebooks'), staleTime: 0 })
+  const data = [...(ebooks.data ?? []), ...(audio.data ?? [])]
+  const error = ebooks.error ?? audio.error
+  const picker = useRef<HTMLInputElement>(null)
+  const [files, importFiles] = useState<File[]>([])
+  const [filter, filterBy] = useState('')
+  const [context, menu] = useState<MenuPoint & { item: ShelfBook; chapter?: string }>()
+  const [drag, dragging] = useState(false)
   const [key, choose] = useState('')
   const [page, set] = useState<Page>()
   const [loading, wait] = useState('')
@@ -45,7 +81,56 @@ export function Reader() {
   const book = data?.find((b) => b.id === key)
   const resume = book?.chapters.find((c) => c.id === book.progress?.chapter && c.count)
   const term = query.trim().toLowerCase()
-  const rows = (book ? book.chapters : data || []).filter((x) => x.title.toLowerCase().includes(term))
+  const ordinals = new Map(book?.chapters.map((c, i) => [c.id, i + 1]))
+  const rows = (
+    book ? book.chapters : data.filter((x) => !filter || (x.format || 'audio') === filter)
+  ).filter((x) => (x.title + ('author' in x ? ' ' + (x.author || '') : '')).toLowerCase().includes(term))
+  function accept(input: FileList) {
+    const chosen = Array.from(input).filter((f) => /\.(epub|txt)$/i.test(f.name))
+    fail(chosen.length === input.length ? '' : '只支持 EPUB 和 TXT 文件')
+    if (chosen.length) importFiles(chosen)
+  }
+  async function manage(action: string) {
+    if (!context) return
+    const { item, chapter } = context
+    menu(undefined)
+    if (
+      action === 'remove' &&
+      !(await ask('将从书架移除《' + item.title + '》及其阅读进度。保留原文件和已转换的有声书。', {
+        title: '移除电子书？',
+        accept: '移除',
+      }))
+    )
+      return
+    if (
+      action === 'convert' &&
+      !(await ask(
+        '将' +
+          (chapter ? '本章' : '全书') +
+          '正文按句拆分为旁白，创建独立的有声书项目。插图和注音不会写进台词。',
+        { title: '转为有声书？', accept: '创建项目' },
+      ))
+    )
+      return
+    fail('')
+    wait('manage')
+    try {
+      const result = await api<{ book: string; chapter: string }>('ebooks/' + item.id + '/' + action, {
+        chapter,
+      })
+      if (action === 'convert') await openConversion(result)
+      if (action === 'remove') await ebooks.refetch()
+    } catch (e) {
+      fail(e instanceof Error ? e.message : String(e))
+    } finally {
+      wait('')
+    }
+  }
+  function actions(e: React.MouseEvent, item: ShelfBook, chapter?: string) {
+    if (!item.format || loading) return
+    e.preventDefault()
+    menu({ item, chapter, x: e.clientX, y: e.clientY })
+  }
   function select(id: string) {
     choose(id)
     search('')
@@ -55,7 +140,10 @@ export function Reader() {
     wait(id)
     fail('')
     try {
-      const next = await api<Page>('reader/' + bookId + '/' + id, {})
+      const route = data.find((x) => x.id === bookId)?.format
+        ? 'ebooks/' + bookId + '/chapter/'
+        : 'reader/' + bookId + '/'
+      const next = await api<Page>(route + id, {})
       if (key !== bookId) select(bookId)
       set(next)
     } catch (e) {
@@ -65,7 +153,52 @@ export function Reader() {
     }
   }
   return (
-    <section className="readingHub">
+    <section
+      className={'readingHub' + (drag ? ' dropping' : '')}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) {
+          e.preventDefault()
+          dragging(true)
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget))
+          dragging(false)
+      }}
+      onDrop={(e) => {
+        e.preventDefault()
+        dragging(false)
+        if (!page) accept(e.dataTransfer.files)
+      }}
+    >
+      {files.length > 0 && (
+        <EbookImport
+          files={files}
+          close={() => importFiles([])}
+          done={async () => {
+            select('')
+            filterBy('')
+            await ebooks.refetch()
+          }}
+        />
+      )}
+      {context && (
+        <ContextMenu point={context} close={() => menu(undefined)}>
+          <Button icon="book" onClick={() => manage('convert')}>
+            {context.chapter ? '本章转为有声书' : '全书转为有声书'}
+          </Button>
+          {!context.chapter && (
+            <>
+              <Button icon="folder" onClick={() => manage('open')}>
+                打开书籍目录
+              </Button>
+              <Button icon="trash" className="destructive" onClick={() => manage('remove')}>
+                从书架移除
+              </Button>
+            </>
+          )}
+        </ContextMenu>
+      )}
       <header>
         <div>
           {book && (
@@ -75,19 +208,59 @@ export function Reader() {
           )}
           <h1>{book?.title || '阅读'}</h1>
         </div>
-        <input
-          type="search"
-          aria-label={book ? '搜索章节' : '搜索书籍'}
-          placeholder={book ? '搜索章节' : '搜索书籍'}
-          value={query}
-          onChange={(e) => search(e.target.value)}
-        />
+        <div className="shelfTools">
+          <input
+            type="search"
+            aria-label={book ? '搜索章节' : '搜索书籍'}
+            placeholder={book ? '搜索章节' : '搜索书籍'}
+            value={query}
+            onChange={(e) => search(e.target.value)}
+          />
+          <input
+            ref={picker}
+            type="file"
+            hidden
+            multiple
+            accept=".epub,.txt"
+            onChange={(e) => {
+              if (e.target.files?.length) accept(e.target.files)
+              e.target.value = ''
+            }}
+          />
+          {!book ? (
+            <Button icon="plus" className="primary" onClick={() => picker.current?.click()}>
+              导入书籍
+            </Button>
+          ) : book.format ? (
+            <button type="button" onClick={(e) => actions(e, book)}>
+              <Icon name="book" />
+              管理书籍
+            </button>
+          ) : null}
+        </div>
       </header>
+      {!book && (
+        <div className="shelfFilters">
+          {[
+            ['', '全部'],
+            ['audio', '有声书'],
+            ['epub', 'EPUB'],
+            ['txt', 'TXT'],
+          ].map(([key, label]) => (
+            <button key={key} type="button" aria-pressed={filter === key} onClick={() => filterBy(key)}>
+              {label}
+              <small>{data.filter((x) => !key || (x.format || 'audio') === key).length}</small>
+            </button>
+          ))}
+        </div>
+      )}
       {resume && (
         <div className="rContinue">
           <div>
             <b>{resume.title}</b>
-            <small>上次读到第 {(book?.progress?.index ?? 0) + 1} 句</small>
+            <small>
+              上次读到第 {(book?.progress?.index ?? 0) + 1} {book?.format ? '段' : '句'}
+            </small>
           </div>
           <Button disabled={!!loading} className="primary" onClick={() => enter(resume.id)}>
             继续阅读
@@ -100,15 +273,19 @@ export function Reader() {
       <div className={book ? 'rChapters' : 'rShelf'}>
         {rows.map((x, i) =>
           'chapters' in x ? (
-            <div key={x.id} className="shelfItem">
+            <div key={x.id} className="shelfItem" onContextMenu={(e) => actions(e, x)}>
               <button disabled={!!loading} onClick={() => select(x.id)}>
                 <span className="rCover">
-                  <Icon name="guide" />
+                  {x.cover ? <EbookImage book={x.id} name={x.cover} /> : <Icon name="guide" />}
                 </span>
-                <b>{x.title}</b>
-                <small>{x.chapters.length} 章</small>
+                <b title={x.title}>{x.title}</b>
+                <small>
+                  {x.format?.toUpperCase() || '有声书'} · {x.chapters.length} 章
+                  {x.author ? ' · ' + x.author : ''}
+                </small>
                 <Icon name="next" />
               </button>
+              <ShelfProgress item={x} />
               {x.progress && (
                 <button
                   className="resumeBook"
@@ -118,7 +295,7 @@ export function Reader() {
                   <b>继续阅读</b>
                   <span>
                     {x.chapters.find((c) => c.id === x.progress?.chapter)?.title} · 第{' '}
-                    {x.progress.index + 1} 句
+                    {x.progress.index + 1} {x.format ? '段' : '句'}
                   </span>
                 </button>
               )}
@@ -127,11 +304,18 @@ export function Reader() {
             <button
               key={x.id}
               disabled={!!loading || ('count' in x && !x.count)}
+              onContextMenu={(e) => book && actions(e, book, x.id)}
               onClick={() => enter(x.id)}
             >
-              <span>{String((book?.chapters.indexOf(x) ?? i) + 1).padStart(2, '0')}</span>
+              <span>{String(ordinals.get(x.id) ?? i + 1).padStart(2, '0')}</span>
               <b>{x.title}</b>
-              <small>{loading === x.id ? '正在准备…' : x.count ? x.count + ' 句' : '暂无正文'}</small>
+              <small>
+                {loading === x.id
+                  ? '正在准备…'
+                  : x.count
+                    ? x.count + (book?.format ? ' 段' : ' 句')
+                    : '暂无正文'}
+              </small>
               <Icon name="next" />
             </button>
           ),
@@ -139,13 +323,13 @@ export function Reader() {
       </div>
       {error || problem ? (
         <p role="alert">{problem || error?.message}</p>
-      ) : !data ? (
+      ) : audio.isPending || ebooks.isPending ? (
         <p>正在读取书架…</p>
       ) : !data.length ? (
         <div className="rBlank">
           <Icon name="guide" />
           <h2>书架还是空的</h2>
-          <p>在有声书中创建章节，保存后就可以在这里阅读。</p>
+          <p>拖入 EPUB、TXT，或在「有声书」中创建章节。</p>
           <Button className="primary" onClick={() => go('books')}>
             前往有声书
           </Button>
@@ -153,13 +337,27 @@ export function Reader() {
       ) : !rows.length ? (
         <p>没有匹配结果</p>
       ) : null}
-      {book && <p>已完成配音的章节可同步听读。点击正文跳播，点击空白处打开阅读设置，Esc 返回。</p>}
+      {book?.format ? (
+        <p>右键章节可转为有声书。点击阅读空白处打开设置。</p>
+      ) : (
+        book && <p>已完成配音的章节可同步听读。点击正文跳播，点击空白处打开阅读设置，Esc 返回。</p>
+      )}
       {page &&
         createPortal(
           <Immersive
+            key={page.chapter}
             page={page}
+            turn={
+              page.ebook && book
+                ? async (delta) => {
+                    const target = book.chapters[Number(page.chapter) + delta]
+                    if (target) await enter(target.id)
+                  }
+                : undefined
+            }
+            total={book?.chapters.length || 0}
             leave={async () => {
-              await refetch()
+              await (page.ebook ? ebooks : audio).refetch()
               set(undefined)
             }}
           />,
@@ -171,15 +369,19 @@ export function Reader() {
 
 const Body = memo(function Body({
   lines,
+  book,
+  ruby,
   listen,
 }: {
+  book: string
+  ruby: boolean
   lines: Page['lines']
   listen?: (i: number) => void
 }) {
   return (
     <article>
       {lines.map((x, i) => (
-        <p key={x.id} data-line={i}>
+        <p key={x.id} data-line={i} className={x.image ? 'bookPicture' : undefined}>
           <span
             onClick={
               listen && x.voiced
@@ -191,7 +393,22 @@ const Body = memo(function Body({
             data-voiced={!!listen && x.voiced}
             title={listen && x.voiced ? '从这句播放' : undefined}
           >
-            {x.text || '♪'}
+            {x.image ? (
+              <EbookImage book={book} name={x.image} />
+            ) : x.parts && ruby ? (
+              x.parts.map(([base, rt], j) =>
+                rt ? (
+                  <ruby key={j}>
+                    {base}
+                    <rt>{rt}</rt>
+                  </ruby>
+                ) : (
+                  base
+                ),
+              )
+            ) : (
+              x.text || '♪'
+            )}
           </span>
         </p>
       ))}
@@ -219,7 +436,9 @@ function SelectionMenu({
   const row = page.lines[line]
   const [failed, fail] = useState(false)
   const { data, isError, isFetching } = useQuery({
-    ...endpoint<{ local: Rule[]; shared: Rule[] }>('pronunciation?book=' + page.book),
+    ...endpoint<{ local: Rule[]; shared: Rule[] }>(
+      'pronunciation?book=' + (page.ebook ? '' : page.book),
+    ),
     enabled: text.length <= 128,
     staleTime: 0,
   })
@@ -251,7 +470,7 @@ function SelectionMenu({
         {failed && <small role="alert">复制失败，请用 Ctrl+C 复制选区</small>}
       </div>
       <Pronounce
-        book={page.book}
+        book={page.ebook ? '' : page.book}
         text={text}
         pause={pause}
         loading={isFetching || lookup.isFetching}
@@ -287,7 +506,17 @@ function SelectionMenu({
   )
 }
 
-function Immersive({ page, leave }: { page: Page; leave: () => void }) {
+function Immersive({
+  page,
+  leave,
+  turn,
+  total,
+}: {
+  page: Page
+  leave: () => void
+  turn?: (delta: number) => Promise<void>
+  total: number
+}) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [selection, menu] = useState<SelectionInfo>()
   const [prefs, change] = useState(page.prefs)
@@ -353,6 +582,19 @@ function Immersive({ page, leave }: { page: Page; leave: () => void }) {
     clearTimeout(debounce.current)
     debounce.current = window.setTimeout(flush, 250)
   }
+  const navigating = useRef(false)
+  const navigate = async (delta: number) => {
+    if (navigating.current || !turn) return
+    navigating.current = true
+    try {
+      flush()
+      reading.finishScroll()
+      await Promise.all([writes.current, reading.persist()])
+      await turn(delta)
+    } finally {
+      navigating.current = false
+    }
+  }
   const back = async () => {
     flush()
     reading.finishScroll()
@@ -400,6 +642,21 @@ function Immersive({ page, leave }: { page: Page; leave: () => void }) {
           ].includes(e.key)
         ) {
           e.preventDefault()
+          if (turn && !open && flow.current && (e.key === 'PageDown' || e.key === 'PageUp')) {
+            const view = layout(flow.current)
+            const forward = e.key === 'PageDown'
+            const atEdge = view.paged
+              ? forward
+                ? view.page + 1 === view.count
+                : view.page === 0
+              : forward
+                ? view.position + view.extent >= view.length - 1
+                : view.position <= 1
+            if (atEdge) {
+              if (!e.repeat) void navigate(forward ? 1 : -1)
+              return
+            }
+          }
           reading.keypress(e.key)
         }
       }}
@@ -423,7 +680,13 @@ function Immersive({ page, leave }: { page: Page; leave: () => void }) {
           const range = sel.getRangeAt(0)
           const article = flow.current?.querySelector('article')
           const row = range.startContainer.parentElement?.closest<HTMLElement>('[data-line]')
-          const text = sel.toString().trim()
+          const text = page.ebook
+            ? (() => {
+                const frag = range.cloneContents()
+                frag.querySelectorAll('rt').forEach((n) => n.remove())
+                return frag.textContent?.trim() || ''
+              })()
+            : sel.toString().trim()
           if (!text || !row || !article?.contains(range.commonAncestorContainer)) return
           e.preventDefault()
           menu({ text, line: Number(row.dataset.line), x: e.clientX, y: e.clientY })
@@ -456,7 +719,12 @@ function Immersive({ page, leave }: { page: Page; leave: () => void }) {
             bottom: prefs.status ? 'max(44px, var(--read-bottom))' : undefined,
           }}
         >
-          <Body lines={page.lines} listen={page.path ? listen : undefined} />
+          <Body
+            book={page.book}
+            ruby={prefs.ruby}
+            lines={page.lines}
+            listen={page.path ? listen : undefined}
+          />
         </div>
       </div>
       {selection && (
@@ -472,28 +740,32 @@ function Immersive({ page, leave }: { page: Page; leave: () => void }) {
           container={dialog.current}
         />
       )}
-      {prefs.paged && !open && pages.count > 1 && (
+      {prefs.paged && !open && (pages.count > 1 || (turn && total > 1)) && (
         <div className="pageTurns" data-vertical={prefs.vertical}>
-          <button
-            aria-label={prefs.vertical ? '下一页' : '上一页'}
-            disabled={prefs.vertical ? pages.page + 1 === pages.count : pages.page === 0}
-            onClick={() => {
-              reading.move(prefs.vertical ? 1 : -1)
-              paper.current?.focus()
-            }}
-          >
-            ‹
-          </button>
-          <button
-            aria-label={prefs.vertical ? '上一页' : '下一页'}
-            disabled={prefs.vertical ? pages.page === 0 : pages.page + 1 === pages.count}
-            onClick={() => {
-              reading.move(prefs.vertical ? -1 : 1)
-              paper.current?.focus()
-            }}
-          >
-            ›
-          </button>
+          {[-1, 1].map((side) => {
+            const delta = prefs.vertical ? -side : side
+            const edge = delta > 0 ? pages.page + 1 === pages.count : pages.page === 0
+            const canTurn =
+              turn && Number(page.chapter) + delta >= 0 && Number(page.chapter) + delta < total
+            const label = (delta > 0 ? '下一' : '上一') + (edge && canTurn ? '章' : '页')
+            return (
+              <button
+                key={side}
+                aria-label={label}
+                title={label}
+                disabled={edge && !canTurn}
+                onClick={() => {
+                  if (edge) void navigate(delta)
+                  else {
+                    reading.move(delta)
+                    paper.current?.focus()
+                  }
+                }}
+              >
+                {side === -1 ? '‹' : '›'}
+              </button>
+            )
+          })}
         </div>
       )}
       {prefs.status && (
@@ -522,71 +794,90 @@ function Immersive({ page, leave }: { page: Page; leave: () => void }) {
             onClick={() => settings(false)}
           />
         </header>
-        <div className="readAudio">
-          <div>
-            <b>配音播放</b>
-            <small>
-              已配音 {page.lines.length - page.missing} / {page.lines.length} 句
-            </small>
-          </div>
-          {page.path ? (
-            <>
-              <AudioPlayer
-                showPlayLabel
-                speed={prefs.speed}
-                path={page.path}
-                jumpTo={seek}
-                onPosition={position}
-                onPlayingChange={play}
-                toggleRequested={toggle}
-                onToggleHandled={() => trigger(false)}
-              />
-              <div className="readTransport">
-                <Button
-                  disabled={reading.previousLine == null}
-                  onClick={() => reading.listen(reading.previousLine)}
-                >
-                  上一句
-                </Button>
-                <Button
-                  disabled={reading.nextLine == null}
-                  onClick={() => reading.listen(reading.nextLine)}
-                >
-                  下一句
-                </Button>
-                <select
-                  aria-label="播放倍速"
-                  title="播放倍速"
-                  value={prefs.speed}
-                  onChange={(e) => update({ speed: Number(e.target.value) })}
-                >
-                  {[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((n) => (
-                    <option key={n} value={n}>
-                      {n}×
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <small>
-                {page.missing
-                  ? (page.cueLines.length === 1 ? '第 ' + (page.cueLines[0] + 1) + ' 句可播放，' : '') +
-                    '自动跳过 ' +
-                    page.missing +
-                    ' 句未配音台词。'
-                  : '空格播放或暂停，点击正文从该句开始听。'}
-              </small>
-            </>
-          ) : (
-            <div className="readUnavailable">
-              <Button icon="play" disabled>
-                播放
+        {turn ? (
+          <div className="readAudio ebookNav">
+            <div>
+              <Button disabled={Number(page.chapter) === 0} onClick={() => navigate(-1)}>
+                上一章
               </Button>
               <small>
-                {page.warning || '还有 ' + page.missing + ' 句未配音，请在「有声书」中生成或导入录音。'}
+                第 {Number(page.chapter) + 1} / {total} 章
+              </small>
+              <Button disabled={Number(page.chapter) + 1 >= total} onClick={() => navigate(1)}>
+                下一章
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="readAudio">
+            <div>
+              <b>配音播放</b>
+              <small>
+                已配音 {page.lines.length - page.missing} / {page.lines.length} 句
               </small>
             </div>
-          )}
-        </div>
+            {page.path ? (
+              <>
+                <AudioPlayer
+                  showPlayLabel
+                  speed={prefs.speed}
+                  path={page.path}
+                  jumpTo={seek}
+                  onPosition={position}
+                  onPlayingChange={play}
+                  toggleRequested={toggle}
+                  onToggleHandled={() => trigger(false)}
+                />
+                <div className="readTransport">
+                  <Button
+                    disabled={reading.previousLine == null}
+                    onClick={() => reading.listen(reading.previousLine)}
+                  >
+                    上一句
+                  </Button>
+                  <Button
+                    disabled={reading.nextLine == null}
+                    onClick={() => reading.listen(reading.nextLine)}
+                  >
+                    下一句
+                  </Button>
+                  <select
+                    aria-label="播放倍速"
+                    title="播放倍速"
+                    value={prefs.speed}
+                    onChange={(e) => update({ speed: Number(e.target.value) })}
+                  >
+                    {[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((n) => (
+                      <option key={n} value={n}>
+                        {n}×
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <small>
+                  {page.missing
+                    ? (page.cueLines.length === 1
+                        ? '第 ' + (page.cueLines[0] + 1) + ' 句可播放，'
+                        : '') +
+                      '自动跳过 ' +
+                      page.missing +
+                      ' 句未配音台词。'
+                    : '空格播放或暂停，点击正文从该句开始听。'}
+                </small>
+              </>
+            ) : (
+              <div className="readUnavailable">
+                <Button icon="play" disabled>
+                  播放
+                </Button>
+                <small>
+                  {page.warning ||
+                    '还有 ' + page.missing + ' 句未配音，请在「有声书」中生成或导入录音。'}
+                </small>
+              </div>
+            )}
+          </div>
+        )}
         <div className="readingOptions">
           <small>
             {page.title}　·　{page.name}
@@ -603,6 +894,9 @@ function Immersive({ page, leave }: { page: Page; leave: () => void }) {
                 下一页
               </Button>
             </div>
+          )}
+          {page.ebook && page.lines.some((l) => l.parts) && (
+            <Toggle label="显示振假名" value={prefs.ruby} onChange={(ruby) => update({ ruby })} />
           )}
           <ReadingControls prefs={prefs} limits={page.limits} audio={!!page.path} update={update} />
           {open && <ReaderVoiceSettings compact />}

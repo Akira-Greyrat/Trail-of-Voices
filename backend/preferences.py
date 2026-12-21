@@ -8,7 +8,9 @@ from common import DATA, JOBS, MODELS, ROOT, load
 
 OPTIONS={
     'separator':tuple(env.SEPARATORS), 'ttsSource':('official','mirror'),
-    'theme':('system','light','dark'), 'accent':('jade','ocean','indigo','amber'),
+    'theme':('system','light','dark'), 'accent':('ocean','jade','indigo','amber'),
+    'zoom':(100,90,110,120), 'font':('system','gothic','serif'), 'textSize':(100,110,120),
+    'tray':(False,True), 'taskNotify':(False,True),
     'reduce':(False,True), 'mode':('roles','track'), 'device':('auto','cuda','cpu'),
     'asr':(True,False), 'clean':(False,True), 'shifts':(1,2,4),
     'batch':(6,4,2,1,8), 'logDetail':(False,True), 'speech':(0.35,0.2,0.6,1.0)

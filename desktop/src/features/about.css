@@ -1,0 +1,139 @@
+#rail #about {
+  margin-top: auto;
+}
+#rail #sys {
+  margin-top: 0;
+}
+#main.about {
+  padding: 0;
+  max-width: none;
+}
+.aboutDesk {
+  width: min(100%, 1160px);
+  margin: auto;
+  display: grid;
+  grid-template-columns: 28% minmax(0, 1fr);
+  min-height: 100%;
+  color: var(--ink);
+}
+.aboutBrand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 12px;
+  border-right: 1px solid var(--line);
+  padding: 32px 16px;
+}
+.aboutBrand svg {
+  width: 76px;
+  height: 76px;
+}
+.aboutBrand h1 {
+  font:
+    600 32px/1.4 'Yu Mincho',
+    'SimSun',
+    serif;
+  letter-spacing: 3px;
+  margin: 8px 0 0;
+}
+.aboutBrand span {
+  color: var(--muted);
+  font-size: 13px;
+}
+#main .aboutBrand button {
+  color: var(--brand);
+  background: transparent;
+  border: none;
+  font-size: 13px;
+  padding: 4px;
+}
+#main .aboutBrand button:hover {
+  text-decoration: underline;
+}
+.aboutStory {
+  align-self: center;
+  padding: clamp(32px, 5vw, 72px);
+  min-width: 0;
+}
+.aboutStory h2 {
+  font:
+    600 clamp(28px, 3vw, 42px)/1.4 'Yu Mincho',
+    'SimSun',
+    serif;
+  letter-spacing: 2px;
+  margin: 0;
+}
+.aboutDesk p {
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1.85;
+  margin: 8px 0 0;
+}
+.aboutFeatures {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 22px 32px;
+  margin: 32px 0;
+}
+.aboutDesk section {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.aboutDesk h3 {
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+}
+.aboutDesk .ico {
+  color: var(--brand);
+  width: 18px;
+  height: 18px;
+}
+.aboutActions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.aboutDesk .aboutSupport {
+  margin-top: 32px;
+  padding-top: 24px;
+}
+.aboutSponsors {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.4fr;
+  gap: 12px;
+  margin-top: 20px;
+}
+.aboutSponsors div {
+  min-height: 68px;
+  border: 1px dashed var(--line);
+  padding: 12px;
+  border-radius: 9px;
+  font-size: 13px;
+  color: var(--muted);
+}
+@media (max-width: 970px) {
+  .aboutDesk {
+    display: block;
+  }
+  .aboutBrand {
+    flex-direction: row;
+    justify-content: flex-start;
+    border: 0;
+    padding: 28px 32px 0;
+  }
+  .aboutBrand svg {
+    width: 42px;
+    height: 42px;
+  }
+  .aboutBrand h1 {
+    font-size: 23px;
+    margin: 0;
+  }
+  .aboutStory {
+    padding: 30px 32px;
+  }
+}

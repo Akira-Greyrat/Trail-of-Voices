@@ -75,6 +75,8 @@ module.exports = async ({ p, button, shot }) => {
     'resources',
     'transcribe',
     'policy',
+    'backup',
+    'mcp',
     'logs',
     'storage',
   ]

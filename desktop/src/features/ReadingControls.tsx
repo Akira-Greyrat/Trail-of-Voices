@@ -10,6 +10,7 @@ const themes = { auto: '跟随', paper: '暖纸', green: '青瓷', night: '夜�
 type Metric = 'size' | 'leading' | 'tracking' | 'gap' | 'indent' | 'top' | 'bottom' | 'left' | 'right'
 export type Limits = Record<Metric, [number, number]>
 export type Preferences = Record<Metric, number> & {
+  ruby: boolean
   vertical: boolean
   paged: boolean
   font: keyof typeof fonts

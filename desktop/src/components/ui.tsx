@@ -5,6 +5,8 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { useState } from 'react'
 import { report } from '../stores/workspace'
 const drawings = {
+  about: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 11v6m0-10v.5',
+  heart: 'M12 21 3 12C-2 5 7 0 12 6c5-6 14-1 9 6Z',
   trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15m-9 4v7m4-7v7',
   book: 'M3 17V7a3 3 0 0 1 3-3h13v16H6a3 3 0 0 1 0-6h13M8 8v2m3-3v4m3-3v2M7 17h9',
   tone: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM8 9v1m8-1v1m-8 4q4 5 8 0',

@@ -1,5 +1,6 @@
 export type PanelId = Page
-export type Page = 'home' | 'extract' | 'generate' | 'books' | 'reader' | 'training' | 'library' | 'sys'
+export type Page =
+  'home' | 'extract' | 'generate' | 'books' | 'reader' | 'training' | 'library' | 'about' | 'sys'
 export type Version = 'v4.1' | 'v5'
 export interface Status {
   taskId?: string
@@ -16,6 +17,11 @@ export interface General {
   ttsSource: 'official' | 'mirror'
   theme: string
   accent: string
+  zoom: number
+  font: string
+  textSize: number
+  tray: boolean
+  taskNotify: boolean
   reduce: boolean
   mode: string
   device: string
@@ -70,6 +76,7 @@ export interface Profile extends Sample {
   voiceCaption: string
 }
 export interface Voice {
+  builtin?: boolean
   tags?: string[]
   groups?: string[]
   referenceText?: string
@@ -132,6 +139,7 @@ export interface Queue extends Status, Partial<Item> {
   started: number
   cancelling?: boolean
   resident: string | null
+  completions: { done: number; error: number }
   lastDone: string | null
 }
 export interface Speech extends Paths {

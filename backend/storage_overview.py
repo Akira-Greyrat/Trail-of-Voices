@@ -111,6 +111,8 @@ class Inventory:
             self.add(job, '分离项目', str(title), detail=project_detail)
         self.records(DATA/'books', 'book.json', 'title', '有声书',
                      {'audio': '录音版本', 'exports': '章节合成', 'excerpts': '选段试听'})
+        self.records(DATA/'ebooks', 'index.json', 'title', '阅读与词典',
+                     {'images': '封面与插图', 'chapters': '电子书正文'})
         self.records(DATA/'training', 'project.json', 'name', '训练',
                      {'clips': '训练素材', 'runs': '训练结果', 'analysis.sqlite3': '分析缓存', 'cache': '分析缓存'})
         for name, group, label in [
@@ -198,17 +200,20 @@ class Inventory:
         if os.getenv('LOCALAPPDATA'):
             self.add(Path(os.environ['LOCALAPPDATA'])/'local.audiobook.voicestudio'/'EBWebView',
                      '程序与运行库', 'WebView2 本地数据')
+        self.add(ROOT/'builtin-voices', '音色与生成', '内置音色与 LoRA')
         for name, label in [('runtime/python', 'Python'), ('runtime/ffmpeg', 'FFmpeg'),
                             ('runtime', '其他运行组件'), ('vendor', 'Python 依赖'),
-                            ('backend', '本地服务'), ('web', '共享界面'), ('desktop/dist-067', '预览版界面')]:
+                            ('backend', '本地服务'), ('web', '共享界面'), ('desktop/dist-069', '预览版界面')]:
             self.add(ROOT/name, '程序与运行库', label)
         for item in ROOT.iterdir():
-            if item.name.startswith('声の軌跡') and item.suffix == '.exe' and '0.6.7' not in item.name:
+            if item.name.startswith('声の軌跡') and item.suffix == '.exe' and '0.6.9' not in item.name:
                 self.add(item, '便携包与其他版本', item.name)
             elif item.suffix.lower() in ('.dll', '.exe', '.md', '.txt') or item.name == 'LICENSE':
                 self.add(item, '程序与运行库', item.name)
             elif item.name.startswith('声の軌跡') and item.suffix == '.zip':
                 self.add(item, '便携包与其他版本', item.name)
+        if DATA != ROOT/'data-preview':
+            self.add(ROOT/'data-preview', '便携包与其他版本', '默认预览数据')
         if DATA != ROOT/'data':
             self.add(ROOT/'data', '便携包与其他版本', '正式版数据')
         for folder in (ROOT/'desktop').glob('dist*'):

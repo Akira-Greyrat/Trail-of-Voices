@@ -12,12 +12,14 @@ import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { api, client, machine, speech, queue, projects } from './services/api'
 import type { Page, Machine } from './services/types'
 import { workspace, clean, go, collapse, togglePanel, report } from './stores/workspace'
+import { useBackground } from './services/background'
 import { subscribe, closeEvents } from './services/events'
 import { available } from './services/models'
 import { current, editor, flush } from './stores/profiles'
 import { Button, Icon, Logo, ErrorView, type Glyph } from './components/ui'
 import { Queue, Downloads } from './features/Queue'
 import { Home } from './features/Home'
+import { About } from './features/About'
 import { Settings, flushSettings } from './features/Settings'
 import { Library } from './features/Library'
 import { Reader } from './features/Reader'
@@ -39,12 +41,12 @@ import './features/settingsDesk.css'
 import { WorkspaceMenu } from './components/ContextMenu'
 
 type DesktopWindow = Record<
-  'minimize' | 'startDragging' | 'close' | 'toggleMaximize',
+  'destroy' | 'minimize' | 'startDragging' | 'close' | 'toggleMaximize',
   () => Promise<void>
->
+> & { setZoom: (factor: number) => Promise<void> }
 const win = (
-  window as Window & { __TAURI__?: { window: { getCurrentWindow(): DesktopWindow } } }
-).__TAURI__?.window.getCurrentWindow()
+  window as Window & { __TAURI__?: { webviewWindow: { getCurrentWebviewWindow(): DesktopWindow } } }
+).__TAURI__?.webviewWindow.getCurrentWebviewWindow()
 const nav: [Page, string, Glyph][] = [
   ['home', '首页', 'home'],
   ['extract', '分离提取', 'separate'],
@@ -53,6 +55,7 @@ const nav: [Page, string, Glyph][] = [
   ['library', '音色库', 'library'],
   ['books', '有声书', 'book'],
   ['reader', '阅读', 'guide'],
+  ['about', '关于', 'about'],
   ['sys', '设置', 'settings'],
 ]
 async function quit() {
@@ -67,7 +70,7 @@ async function quit() {
     return
   await Promise.all([flush(), flushSettings()])
   await closeEvents()
-  await win?.close()
+  await win?.destroy()
 }
 function TitleBar() {
   const { compact, page, panels } = workspace()
@@ -87,11 +90,11 @@ function TitleBar() {
       >
         <Logo />
         <span>声の軌跡</span>
-        <em>0.6.7 预览</em>
+        <em>0.6.9 预览</em>
       </div>
       <Downloads />
       <Queue />
-      {page !== 'library' && page !== 'reader' && (
+      {page !== 'library' && page !== 'reader' && page !== 'about' && (
         <Button
           id="toggleTree"
           title="切换右侧栏"
@@ -105,7 +108,12 @@ function TitleBar() {
         <>
           <Button id="min" aria-label="最小化" icon="min" onClick={win.minimize.bind(win)} />
           <Button id="max" aria-label="最大化" icon="max" onClick={win.toggleMaximize.bind(win)} />
-          <Button id="quit" aria-label="关闭" icon="close" onClick={quit} />
+          <Button
+            id="quit"
+            aria-label="关闭"
+            icon="close"
+            onClick={() => (client.getQueryData(machine.queryKey)?.general.tray ? win.close() : quit())}
+          />
         </>
       )}
     </div>
@@ -207,6 +215,12 @@ function App() {
   const [preferred, resize] = useState<number>()
   const width = preferred ?? v?.sidebarWidth ?? 340
   const g = v?.general
+  useBackground(g)
+  useLayoutEffect(() => {
+    const exit = () => void quit()
+    window.addEventListener('studio-exit', exit)
+    return () => window.removeEventListener('studio-exit', exit)
+  }, [])
   useLayoutEffect(() => {
     if (!v) return
     document.body.classList.toggle('compact', compact)
@@ -214,12 +228,20 @@ function App() {
       media = matchMedia('(prefers-color-scheme: dark)')
     const theme = () =>
       root.classList.toggle('night', g?.theme === 'dark' || (g?.theme === 'system' && media.matches))
-    root.dataset.accent = g?.accent || 'jade'
+    root.dataset.accent = g?.accent || 'ocean'
     root.classList.toggle('reduced', !!g?.reduce)
     theme()
     media.addEventListener('change', theme)
     return () => media.removeEventListener('change', theme)
   }, [g, compact, v])
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    root.dataset.font = g?.font || 'system'
+    root.style.setProperty('--text-factor', String((g?.textSize || 100) / 100))
+    const zoom = (g?.zoom || 100) / 100
+    if (win) void win.setZoom(zoom).catch(report)
+    else root.style.zoom = String(zoom)
+  }, [g?.font, g?.textSize, g?.zoom])
   const visible = panels[page]
   return (
     <>
@@ -255,6 +277,8 @@ function App() {
             <p>正在检查本地环境…</p>
           ) : page === 'home' ? (
             <Home v={v} />
+          ) : page === 'about' ? (
+            <About />
           ) : page === 'sys' ? (
             <Settings v={v} />
           ) : page === 'extract' ? (

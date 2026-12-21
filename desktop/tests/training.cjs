@@ -23,7 +23,7 @@ async function run(browser) {
         PYTHONPATH: path.join(root, 'vendor'),
         PYTHONNOUSERSITE: '1',
         VOICE_STUDIO_DATA: data,
-        VOICE_STUDIO_PREVIEW: '067',
+        VOICE_STUDIO_PREVIEW: '069',
       },
     },
   )
@@ -53,6 +53,12 @@ async function run(browser) {
     if (process.env.VOICE_TEST_SETTINGS) {
       await require('./settings.cjs')({ p, button, shot, data })
       assert.deepEqual(errors, [])
+      return
+    }
+    if (process.env.VOICE_TEST_EBOOKS) {
+      await require('./ebooks.cjs')({p,button,shot,root,data})
+      assert.deepEqual(errors, [])
+      console.log('PASS EPUB and TXT')
       return
     }
     if (process.env.VOICE_TEST_READING) {

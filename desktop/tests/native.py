@@ -27,7 +27,13 @@ SCRIPT = """
   }
   let result = 'PASS native playback'
   try {
-    (await find('.setupTabs button:nth-child(3)')).click()
+    await find('.setupTabs')
+    const appWindow = window.__TAURI__.webviewWindow.getCurrentWebviewWindow()
+    await appWindow.setZoom(1.1)
+    await appWindow.setZoom(1)
+    await window.__TAURI__.core.invoke('tray_mode',{enabled:true})
+    await window.__TAURI__.core.invoke('tray_mode',{enabled:false})
+    ;(await find('.setupTabs button:nth-child(3)')).click()
     await find('.dictionaryHome .banner button')
     const response = await fetch('/api/dictionary/import', {
       method:'POST',headers:{authorization:location.hash.slice(1),'Content-Type':'application/json'},
@@ -191,10 +197,28 @@ SCRIPT = """
     await find('.readingFlow[data-highlight="false"]')
     ;(await find('.readingSettings footer button')).click()
     await wait(350)
+    ;(await find('.readingHub header button')).click()
+    const drop = new DataTransfer()
+    drop.items.add(new File(['第一章\\n新しい本です。'], '新しい本.txt',{type:'text/plain'}))
+    ;(await find('.readingHub')).dispatchEvent(new DragEvent('drop',{dataTransfer:drop,bubbles:true,cancelable:true}))
+    await find('.voiceForm textarea')
+    ;(await find('.voiceForm button.primary')).click()
+    ;(await find('.shelfItem b[title="新しい本"]')).click()
+    ;(await find('.rChapters button')).click()
+    const novel = await find('.readingFlow[data-vertical="true"] article')
+    if (!novel.textContent.includes('新しい本です。')) throw Error('Reader import failed')
+    ;(await find('.readingPaper')).click()
+    ;(await find('.readingSettings footer button')).click()
+    await wait(350)
     ;(await find('#generate')).click()
   } catch (e) { result = String(e).slice(0, 78) }
   await fetch('/api/preferences', {method:'POST',headers:{authorization:location.hash.slice(1),'Content-Type':'application/json'},body:JSON.stringify({key:'style', value:result})})
-  ;(await find('#quit')).click()
+  if (result === 'PASS native playback') {
+    await window.__TAURI__.core.invoke('tray_mode', {enabled:true})
+    window.dispatchEvent(new Event('studio-exit'))
+  } else {
+    ;(await find('#quit')).click()
+  }
 })()
 </script>
 """
@@ -204,7 +228,8 @@ def smoke(folder):
     with ZipFile(sys.argv[1]) as archive:
         archive.extractall(folder)
     base = folder / '声の軌跡'
-    data = base / 'data-preview'
+    data = base.parent / '迁移后的测试数据'
+    (base / 'data-preview-location.json').write_text(json.dumps({'path':str(data)}), encoding='utf8')
     project = data / 'projects' / '20260101_000000_000001'
     project.mkdir(parents=True)
     for category, rate in [('generations', 48000), ('voices', 44100)]:
@@ -279,7 +304,7 @@ def smoke(folder):
     for name, value in [('request', config), ('media', {'duration': 90.0}),
                         ('status', {'state': 'done', 'percent': 100, 'action': 'process'})]:
         (project / (name + '.json')).write_text(json.dumps(value), 'utf8')
-    with (base / 'desktop/dist-067/index.html').open('a', encoding='utf8') as html:
+    with (base / 'desktop/dist-069/index.html').open('a', encoding='utf8') as html:
         dictionary = data / '词典测试.zip'
         with ZipFile(dictionary, 'w') as archive:
             archive.writestr('index.json', json.dumps(dict(format=3, title='sample')))
@@ -293,7 +318,11 @@ def smoke(folder):
     # WebView2 may release the application process before its Python child exits.
     time.sleep(2)
     log = (data / 'server.log').read_text('utf8').strip()
-    result = json.loads((data / 'preferences.json').read_text('utf8'))['general']['style']
+    if log:
+        print(log[-1200:])
+    result = json.loads((data / 'preferences.json').read_text('utf8')).get('general', {}).get('style')
+    if not result:
+        print('Missing native test result', [p.name for p in data.iterdir()])
     print(result)
     assert not log, log[-1100:]
     assert result == 'PASS native playback'

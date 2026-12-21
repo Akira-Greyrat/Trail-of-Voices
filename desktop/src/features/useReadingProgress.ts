@@ -69,7 +69,7 @@ export function useReadingProgress(
     const { index, offset, align } = point.current
     return { line: page.lines[index].id, offset, align, signature, seconds: seconds.current }
   }
-  const route = 'reader/' + page.book + '/bookmark/' + page.chapter
+  const route = (page.ebook ? 'ebooks/' : 'reader/') + page.book + '/bookmark/' + page.chapter
   function persist() {
     clearTimeout(delayed.current)
     const data = payload()

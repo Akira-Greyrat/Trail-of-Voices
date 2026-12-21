@@ -8,14 +8,14 @@
 
 <h1 align="center">声の軌跡 · 本地 AI 语音工作站</h1>
 
-<p align="center">把日语剧本做成多角色有声书。为角色选音色，逐句试听和重录，导出整章音频与同步字幕。</p>
+<p align="center">用横排或竖排阅读 EPUB 和 TXT。把喜欢的章节转成多角色有声书，逐句试听，导出音频和同步字幕。</p>
 
 <p align="center">
-  <code>Windows x64</code>　<code>v0.6.7 preview</code>　<a href="LICENSE">AGPL-3.0</a>
+  <code>Windows x64</code>　<code>v0.6.9 preview</code>　<a href="LICENSE">AGPL-3.0</a>
 </p>
 
 <p align="center">
-  <a href="#start">快速开始</a>　·　<a href="#script">试做一章</a>　·　<a href="#tour">界面导览</a>　·　<a href="#build">源码构建</a>
+  <a href="#start">快速开始</a>　·　<a href="#reader">导入电子书</a>　·　<a href="#script">试做一章</a>　·　<a href="#tour">界面导览</a>　·　<a href="#build">源码构建</a>
 </p>
 
 ![《海の向こうの駅》的章节剧本，逐句分配角色，右侧调整当前句的表演提示和采样参数](docs/images/chapter.png)
@@ -25,20 +25,45 @@
 <a id="start"></a>
 ## 快速开始
 
-[下载 Windows x64 安装版或便携版](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/tag/v0.6.7-preview.1)。安装版按当前用户安装，从开始菜单启动。卸载保留项目与下载资源。
+**Windows x64**　[安装版 EXE](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.6.9-preview.1/Trail-of-Voices-0.6.9-preview.1-Windows-x64-Setup.exe) · [便携版 ZIP](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.6.9-preview.1/Trail-of-Voices-0.6.9-preview.1-Windows-x64-Portable.zip) · [发行说明](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/tag/v0.6.9-preview.1)
 
-**已有便携包**　将完整文件夹解压到可写目录，双击 `声の軌跡 0.6.7 预览.exe`。请保留旁边的运行时和资源目录。若从 GitHub 获取的是源码，请先按[构建步骤](#build)准备环境。
+安装版按当前用户安装，从开始菜单启动。卸载保留项目与下载资源。
+
+**已有便携包**　将完整文件夹解压到可写目录，双击 `声の軌跡 0.6.9 预览.exe`。请保留旁边的运行时和资源目录。若从 GitHub 获取的是源码，请先按[构建步骤](#build)准备环境。
 
 根据第一件想做的事配置资源。首页会检查已有文件，模型按需安装。
 
 | 想做什么 | 从哪里开始 | 需要准备 |
 | --- | --- | --- |
+| 阅读 EPUB 或 TXT | 阅读 → 导入书籍 | 本地电子书，阅读无需显卡加速或语音模型 |
 | 阅读剧本或导入现成录音 | 有声书 → 阅读 | 本地书稿。逐句导入录音即可听读，无需配置生成模型 |
 | 从音视频提取对白 | 首页 → 分离提取 | CPU 或 NVIDIA CUDA 12.8 计算环境，任选一个分离模型 |
 | 生成日语语音 | 首页 → 生成与训练 | NVIDIA CUDA、可信的 Irodori TTS Desktop 运行目录、PyTorch、日语编解码器和一个可用底模 |
 | 训练角色 LoRA | 训练 → 训练环境 | 标准版 V5 Small 或 V4.1 Small，已校对的单角色录音和台词 |
 
-> 已安装 Irodori TTS Desktop 时，先选择原安装目录。应用会检查同级安装和已关联的目录，生成页只列出就绪的模型。便携包不含 Irodori、PyTorch 或生成权重。训练版本在训练页单独选择。
+> 已有生成环境时，先在首页选择运行目录。生成页仅显示已就绪的底模，训练版本可单独选择。两个发行包均附带两款 LoRA 音色，使用前需另行配置推理环境和匹配的底模。
+
+<a id="reader"></a>
+## 从电子书到有声书
+
+打开「阅读 → 导入书籍」，也可以把多本书拖到书架。试读 [EPUB《海の向こうの駅》](docs/examples/station.epub) 或 [TXT《潮待ちの灯台》](docs/examples/tide.txt)。书架支持按书名、作者搜索，按格式筛选，并单独记录每本书的进度。
+
+![书架上的 EPUB、TXT 和有声书及各自的阅读进度](docs/images/shelf.png)
+
+**EPUB 2 / 3**　支持未加密的流式电子书，单本上限 160 MB。按书内顺序读取章节、插图和常见振假名。点击正文空白处，在阅读设置中切换横竖排、分页或连续滚动。有注音的章节可以隐藏或显示假名。
+
+![竖排阅读与振假名显示设置](docs/images/epub.png)
+
+**TXT**　单本上限 32 MB。先看预览，遇到乱码可切换 UTF-8、UTF-16、GB18030、Shift-JIS 或 Big5。默认自动分章，也可以输入 `第{n}話` 等标题规则。
+
+<details>
+<summary>查看 TXT 编码与分章预览</summary>
+
+<img src="docs/images/import.png" width="460" alt="批量导入时逐本检查编码和章节">
+
+</details>
+
+选中文字后右键可查日中词典或生成配音，两项功能分别需要词库和生成环境。想制作整章时，右键书籍或章节，选择「全书转为有声书 / 本章转为有声书」。新项目只复制正文，初始角色为旁白，随后可分配角色并生成录音。原书和阅读进度都会保留。
 
 <a id="script"></a>
 ## 试做一章《海の向こうの駅》
@@ -75,6 +100,12 @@
 
 音色库支持参考录音、分离后的片段和 LoRA 文件夹或 ZIP 包。可按标签和分组整理，试听多段参考音频，或单独备份音色。连续生成会复用已加载的底模。
 
+### 内置音色
+
+在「音色库 → 内置」试听丰川祥子（V5 Small）和藤田琴音（V4.1 Small），每款都有 5 段参考音频。要修改音色，先复制一份。
+
+![音色库的内置分组与五段参考音频](docs/images/voices.png)
+
 ### 让「小鳥遊澪」读作「たかなしみお」
 
 在「发音词典」里分别添加 `小鳥遊 → たかなし` 和 `澪 → みお`。本书词条优先，同一范围优先匹配长词。用同一个种子对比试读，保存前可查看受影响的台词。书稿和字幕保留原字，已选录音也会保留。
@@ -97,10 +128,18 @@
 
 ![训练数据分析，展示有效时长、时长分布与建议复听的问题](docs/images/training.png)
 
+### 备份与自动化
+
+在「设置 → 数据管理」备份或迁移本地书库和录音。外部素材与模型请另行保存。可按需开启最小化到托盘和任务完成通知。
+
+本地 MCP 服务默认关闭。连接可信客户端后，可单独授权配音生成、制作与导入导出。分离对白、导入剧本和导出章节的步骤见[使用说明](使用说明.md)。
+
 <a id="build"></a>
 ## 从源码构建
 
 仓库提供源码，运行时和权重需单独准备。在 Windows x64 上安装 WebView2、Node.js 22.12+、npm、Rust MSVC 工具链、Visual Studio C++ 生成工具和 Windows SDK。以下 PowerShell 命令均在仓库根目录执行。
+
+如需打包内置音色，请从同版本便携包复制整个 `builtin-voices/` 到仓库根目录。源码仅含音色元数据与校验清单。
 
 1. 把独立的 Python 3.10 x64 环境放在 `runtime/python/`，包含 `python.exe`、标准库、Tk 和 pip。将 `ffmpeg.exe` 与 `ffprobe.exe` 放在 `runtime/ffmpeg/`。
 2. 安装 [Python 依赖](requirements.txt)。PyTorch 和 torchaudio 由应用另行配置。
@@ -116,8 +155,8 @@
 npm.cmd --prefix desktop ci
 npm.cmd --prefix desktop run build
 cargo build --manifest-path shell/Cargo.toml --release --locked
-Copy-Item -LiteralPath .\shell\target\release\voicestudio.exe -Destination '声の軌跡 0.6.7 预览.exe'
-& '.\声の軌跡 0.6.7 预览.exe'
+Copy-Item -LiteralPath .\shell\target\release\voicestudio.exe -Destination '声の軌跡 0.6.9 预览.exe'
+& '.\声の軌跡 0.6.9 预览.exe'
 ```
 
 <details>

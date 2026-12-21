@@ -22,7 +22,7 @@ async function check(browser, preview) {
         ...process.env,
         PYTHONNOUSERSITE: '1',
         PYTHONPATH: path.join(root, 'vendor'),
-        VOICE_STUDIO_PREVIEW: preview ? '067' : '0',
+        VOICE_STUDIO_PREVIEW: preview ? '069' : '0',
         VOICE_STUDIO_DATA: data,
       },
     },

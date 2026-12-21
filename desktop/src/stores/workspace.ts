@@ -28,6 +28,7 @@ export const workspace = create<State>(() => ({
     books: false,
     reader: false,
     library: false,
+    about: false,
     sys: false,
   },
   toast: '',

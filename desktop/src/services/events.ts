@@ -3,7 +3,12 @@ import { client, invalidate, projects, queue, token } from './api'
 import type { Detail, Queue, Status, Transfer } from './types'
 
 export const useLive = create<boolean>(() => false)
-type Update = { queue?: Queue; transfer?: Transfer; project?: (Status & { uid: string }) | null }
+type Update = {
+  mcp?: { revision: number }
+  queue?: Queue
+  transfer?: Transfer
+  project?: (Status & { uid: string }) | null
+}
 
 function apply(message: Update) {
   if (message.queue) {
@@ -19,6 +24,14 @@ function apply(message: Update) {
         if (touched.size) void invalidate('projects', ...Array.from(touched, (uid) => 'projects/' + uid))
       }
     }
+  }
+  if (message.mcp?.revision) {
+    void client.invalidateQueries({
+      predicate: ({ queryKey }) =>
+        /^(books|projects|tts\/info|training\/projects|dictionary|pronunciation)(\/|$)/.test(
+          String(queryKey[0]),
+        ),
+    })
   }
   if (message.transfer) client.setQueryData(['transfer'], message.transfer)
   if (!message.project) return

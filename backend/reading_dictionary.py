@@ -327,3 +327,5 @@ def install(app):
         if source.stat().st_size > 256 * MB:
             raise HTTPException(400, '仅支持 256 MiB 以内的词典 ZIP。')
         return library.start(source)
+
+    return library

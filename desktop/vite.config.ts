@@ -1,8 +1,23 @@
 import { defineConfig } from 'vite'
 export default defineConfig({
   base: '/desktop/',
+  css: {
+    postcss: {
+      plugins: [
+        {
+          postcssPlugin: 'interface-text-size',
+          Declaration: {
+            'font-size'(decl) {
+              if (/^\d+(?:\.\d+)?px$/.test(decl.value))
+                decl.value = 'calc(' + decl.value + ' * var(--text-factor, 1))'
+            },
+          },
+        },
+      ],
+    },
+  },
   build: {
-    outDir: 'dist-067',
+    outDir: 'dist-069',
     target: 'es2022',
     license: true,
     rollupOptions: {

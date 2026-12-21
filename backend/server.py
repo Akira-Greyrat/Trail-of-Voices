@@ -10,8 +10,12 @@ from common import ROOT,DATA,JOBS,MODELS,ASR,HT,FF,SR,Path,save,load,classify,as
 
 # The compatibility UI stays the default. Only the preview launcher opts in.
 preview_version = os.getenv('VOICE_STUDIO_PREVIEW')
+ebook_preview = preview_version == '069'
+next_preview = preview_version in ('068', '069')
+if next_preview: preview_version = '067'
 DESKTOP_PREVIEW = preview_version in ('1', '5', '042', '043', '044', '045', '050', '051', '052', '053', '054', '055', '060', '061','062','063','064','065','066','067')
 desktop = ROOT/'desktop'/{'067':'dist-067','066':'dist-066','065':'dist-065','064':'dist-064','063':'dist-063','062':'dist-062','061':'dist-061','060':'dist-060','055':'dist-055','054':'dist-054','053':'dist-053','052':'dist-052','051':'dist-051','050':'dist-050','045':'dist-045','044':'dist-044','043':'dist-043','042':'dist-042', '5':'dist-05'}.get(preview_version, 'dist')
+if next_preview: desktop = ROOT/'desktop'/('dist-069' if ebook_preview else 'dist-068')
 app=FastAPI(openapi_url=None)
 if DESKTOP_PREVIEW:
     from fastapi.staticfiles import StaticFiles
@@ -149,7 +153,8 @@ if DESKTOP_PREVIEW:
         with mutex:
             job = last_project
             current = dict(uid=job.name, **status(job)) if job else None
-        return {'queue': scheduler.snapshot() if scheduler else tts.progress(True), 'transfer': dict(env.transfer), 'project': current}
+        return {'queue': scheduler.snapshot() if scheduler else tts.progress(True), 'transfer': dict(env.transfer), 'project': current,
+                **({'mcp': {'revision': mcp.revision}} if next_preview else {})}
 
     install_events(app, token, desktop_snapshot)
 
@@ -331,12 +336,30 @@ if preview_version in ('060','061','062','063','064','065','066','067'):
     if preview_version == '067':
         import pronunciation
         import reading_dictionary
-        reading_dictionary.install(app)
+        dictionary = reading_dictionary.install(app)
+        if next_preview:
+            import data_management
+            from mcp_service import Service
+            @app.post('/api/about/{item}')
+            def about_link(item:str):
+                repo = 'https://github.com/Akira-Greyrat/Trail-of-Voices'
+                links = {'home': repo, 'issues': repo+'/issues', 'license':repo+'/blob/HEAD/LICENSE'}
+                require(item in links, '地址无效')
+                os.startfile(links[item])
+                return {'ok':True}
+
+            mcp = Service()
+            mcp.install(app, mutex, lambda: scheduler, dictionary, enqueue, sys.modules[__name__])
+            data_management.install(app, mutex, lambda: (scheduler and scheduler.live) or
+                                    dictionary.state()['job']['running'] or env.transfer['state'] == 'running')
         import storage_overview
         storage_overview.install(app)
         import reader_speech
         reader_speech.install(app, mutex, enqueue, lambda: scheduler.live)
         pronunciation.install(app, mutex, enqueue)
+    if ebook_preview:
+        import ebooks
+        ebooks.install(app, mutex)
     books.install(app, mutex, lambda: scheduler.live, enqueue, lambda: scheduler.recent)
 
 if preview_version in ('042','043','044','045','050','051','052','053','054','055','060','061','062','063','064','065','066','067'):
@@ -721,6 +744,7 @@ if __name__=='__main__':
     sock=socket.socket()
     sock.bind(('127.0.0.1',0))
     sock.listen(128)
+    if next_preview: mcp.start(sock.getsockname()[1])
     server=uvicorn.Server(uvicorn.Config(app,access_log=False,log_level='warning'))
     if '--desktop' in sys.argv:
         def watch():
@@ -737,6 +761,7 @@ if __name__=='__main__':
     print(f'http://127.0.0.1:{sock.getsockname()[1]}/#{token}',flush=True)
     try: server.run(sockets=[sock])
     finally:
+        if next_preview: mcp.stop()
         if scheduler:scheduler.shutdown()
         tts.shutdown()
         stop()

@@ -1,0 +1,85 @@
+const assert = require('node:assert/strict')
+const { execFileSync } = require('node:child_process')
+const path = require('node:path')
+module.exports = async ({ p, button, shot, root, data }) => {
+  p.setDefaultTimeout(8000)
+  const epub = path.join(data, 'sample.epub'),
+    txt = path.join(data, '長い旅.txt')
+  execFileSync(
+    path.join(root, 'runtime/python/python.exe'),
+    [
+      '-B',
+      '-X',
+      'utf8',
+      '-c',
+      "import sys;sys.path.insert(0,'tests');from test_ebooks import sample,Path;sample(sys.argv[1]);Path(sys.argv[2]).write_text('第一章 初夏\\n'+'小さな町を歩いています。\\n'*6000+'第二章 秋\\n海辺の物語。','cp932')",
+      epub,
+      txt,
+    ],
+    { cwd: root, windowsHide: true },
+  )
+  await p.click('#reader')
+  await p.locator('.readingHub input[type=file]').setInputFiles([txt, epub])
+  await p.locator('.voiceForm textarea').waitFor()
+  assert.match(await p.locator('.voiceForm textarea').inputValue(), /小さな町/)
+  await shot('import')
+  await button('导入书架').click()
+  const shelf = p.locator('.rShelf')
+  await shelf.locator('img[src]').waitFor()
+  await shot('shelf')
+  await p.locator('.readingHub').evaluate(el=>{
+    const dataTransfer=new DataTransfer()
+    dataTransfer.items.add(new File(['第1章\n正文。'], '测试拖放.txt',{type:'text/plain'}))
+    el.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer}))
+  })
+  await button('导入书架').click()
+  await shelf.getByText('测试拖放').click({button:'right'})
+  await button('从书架移除').click()
+  await button('移除').click()
+  await shelf.getByText('测试拖放').waitFor({state:'detached'})
+  await shelf.getByText('雨上がり').click()
+  const chapters = p.locator('.rChapters button')
+  assert.equal(await chapters.count(), 3)
+  await chapters.first().click()
+  const paper = p.locator('.readingPaper')
+  const blank = () => paper.click({ position: { x: 30, y: 160 } })
+  await p.locator('ruby').first().waitFor()
+  await blank()
+  await button('竖排').click()
+  await button('分页').click()
+  await p.getByText('显示振假名').click()
+  await p.locator('ruby').first().waitFor({ state: 'detached' })
+  await p.getByText('显示振假名').click()
+  await button('关闭阅读设置').click()
+  await p.keyboard.press('PageDown')
+  await p.waitForFunction(() => document.querySelector('.readingFlow').scrollTop > 0)
+  await shot('ebook')
+  await p.keyboard.press('Escape')
+  await p.locator('.rContinue').waitFor()
+  await button('继续阅读').click()
+  await p.waitForFunction(() => document.querySelector('.readingFlow')?.scrollTop > 0)
+  await blank()
+  await button('下一章').click()
+  await p.locator('.bookPicture img[src]').waitFor()
+  await p.keyboard.press('End')
+  await p.keyboard.press('PageDown')
+  await p.locator('.readingFlow').getByText('ありがとう。').waitFor()
+  await p.keyboard.press('Escape')
+  await button('‹ 返回书架').click()
+  await shelf.getByText('長い旅').click()
+  await chapters.first().click()
+  await paper.waitFor()
+  assert.equal(await p.locator('.readingFlow article p').count(), 600)
+  await blank()
+  await button('横排').click()
+  await button('连续滚动').click()
+  await button('关闭阅读设置').click()
+  await p.mouse.move(400, 300)
+  await p.mouse.wheel(0, 1000)
+  await p.waitForFunction(() => document.querySelector('.readingFlow').scrollTop > 0)
+  await p.keyboard.press('Escape')
+  await chapters.last().click({ button: 'right' })
+  await button('本章转为有声书').click()
+  await button('创建项目').click()
+  await p.getByText('海辺の物語。', { exact: true }).first().waitFor()
+}

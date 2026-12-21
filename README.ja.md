@@ -8,14 +8,14 @@
 
 <h1 align="center">声の軌跡 · ローカル音声制作スタジオ</h1>
 
-<p align="center">日本語の台本に登場人物の声を割り当て、一文ずつ聴き比べながら、字幕付きのオーディオブックを作れます。</p>
+<p align="center">EPUB や TXT を縦書き・横書きで読み、好きな章をオーディオブックに。登場人物ごとに声を割り当て、一文ずつ聴き比べて音声と字幕を書き出せます。</p>
 
 <p align="center">
-  <code>Windows x64</code>　<code>v0.6.7 preview</code>　<a href="LICENSE">AGPL-3.0</a>
+  <code>Windows x64</code>　<code>v0.6.9 preview</code>　<a href="LICENSE">AGPL-3.0</a>
 </p>
 
 <p align="center">
-  <a href="#start">使い始める</a>　·　<a href="#script">台本を試す</a>　·　<a href="#tour">画面紹介</a>　·　<a href="#build">ビルド手順</a>
+  <a href="#start">使い始める</a>　·　<a href="#reader">電子書籍の取り込み</a>　·　<a href="#script">台本を試す</a>　·　<a href="#tour">画面紹介</a>　·　<a href="#build">ビルド手順</a>
 </p>
 
 ![『海の向こうの駅』の台本。登場人物ごとの台詞と再生位置、選択した一文の設定](docs/images/chapter.png)
@@ -25,20 +25,45 @@
 <a id="start"></a>
 ## 使い始める
 
-[Windows x64 インストーラーまたはポータブル版をダウンロード](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/tag/v0.6.7-preview.1)。インストール後はスタートメニューから起動できます。アンインストールしてもプロジェクトとダウンロード済みのリソースは残ります。
+**Windows x64**　[インストーラー EXE](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.6.9-preview.1/Trail-of-Voices-0.6.9-preview.1-Windows-x64-Setup.exe) · [ポータブル版 ZIP](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.6.9-preview.1/Trail-of-Voices-0.6.9-preview.1-Windows-x64-Portable.zip) · [リリースノート](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/tag/v0.6.9-preview.1)
 
-**ポータブル版をお持ちの場合**は、書き込み可能なフォルダーに一式を展開し、`声の軌跡 0.6.7 预览.exe` を起動します。実行ファイルはランタイムやリソースと同じ場所に置いてください。GitHub からソースコードを取得した場合は、[ビルド手順](#build)から始めてください。
+インストール後はスタートメニューから起動できます。アンインストールしてもプロジェクトとダウンロード済みのリソースは残ります。
+
+**ポータブル版をお持ちの場合**は、書き込み可能なフォルダーに一式を展開し、`声の軌跡 0.6.9 预览.exe` を起動します。実行ファイルはランタイムやリソースと同じ場所に置いてください。GitHub からソースコードを取得した場合は、[ビルド手順](#build)から始めてください。
 
 デスクトップ版の表示言語は簡体字中国語です。以下では画面と同じボタン名を使います。「首页」で、すでに利用できるモデルや実行環境を確認できます。
 
 | やりたいこと | 開く画面 | 用意するもの |
 | --- | --- | --- |
+| EPUB や TXT を読む | 阅读 → 导入书籍 | 手元の電子書籍。読書に GPU や音声モデルは不要です |
 | 台本を読む・収録音声を聴く | 有声书 → 阅读 | 保存した台本。各行に録音を取り込めば音声合成モデルは不要です |
 | 動画や音声から台詞を抽出する | 首页 → 分离提取 | CPU または NVIDIA CUDA 12.8 の実行環境と分離モデル 1 種類 |
 | 日本語の音声を合成する | 首页 → 生成与训练 | NVIDIA CUDA、信頼できる Irodori TTS Desktop のインストール先、PyTorch、日本語用コーデック、ベースモデル 1 種類 |
 | キャラクターの LoRA を学習する | 训练 → 训练环境 | V5 Small または V4.1 Small の標準版、話者 1 人分の録音と校正済みの書き起こし |
 
-> Irodori TTS Desktop をお使いの場合は、まずインストール先を指定してください。同じ親フォルダーにある別バージョンと、以前に登録したフォルダーも検出します。生成画面には利用可能なモデルだけが表示されます。Irodori、PyTorch、合成用の重みはポータブル版に含まれません。学習用のモデルは「训练」で別に選べます。
+> 既存の音声合成環境を使う場合は、ホーム画面でそのフォルダーを指定します。生成画面には使用可能なモデルだけが表示されます。学習用モデルは別に選択できます。どちらの配布版にも LoRA 音声が 2 種類付属します。音声合成には実行環境と対応するベースモデルが別途必要です。
+
+<a id="reader"></a>
+## 電子書籍からオーディオブックへ
+
+「阅读 → 导入书籍」を選ぶか、本棚にファイルをまとめてドラッグします。[『海の向こうの駅』の EPUB](docs/examples/station.epub) と [『潮待ちの灯台』の TXT](docs/examples/tide.txt) で試せます。書名や著者名で検索したり、形式で絞り込んだりできます。読んだ位置は本ごとに保存されます。
+
+![EPUB、TXT、オーディオブックが並ぶ本棚と読書の進み具合](docs/images/shelf.png)
+
+**EPUB 2 / 3**　暗号化されていないリフロー型の書籍を 1 冊 160 MB まで取り込めます。章の順序や挿絵、一般的なルビを保持します。余白をクリックすると縦書き・横書きやページ送り・連続スクロールを切り替えられます。ルビのある章では表示と非表示も選べます。
+
+![縦書きの本文とふりがなの表示設定](docs/images/epub.png)
+
+**TXT**　1 冊 32 MB まで対応します。プレビューで文字化けがあれば UTF-8、UTF-16、GB18030、Shift-JIS、Big5 から選び直せます。章は自動で区切るほか、`第{n}話` のように見出しの形式を指定できます。
+
+<details>
+<summary>文字コードと章分けのプレビューを見る</summary>
+
+<img src="docs/images/import.png" width="460" alt="複数のファイルを一冊ずつ確認する取り込み画面">
+
+</details>
+
+本文を選択して右クリックすると、日中辞書を引いたり、読み上げ音声を生成したりできます。それぞれ辞書データと音声合成環境が必要です。本や章を右クリックして「全书转为有声书 / 本章转为有声书」を選ぶと、本文だけを新しいプロジェクトにコピーします。最初は全行がナレーションです。役を割り当てて音声を生成しても、元の本と読書位置はそのまま残ります。
 
 <a id="script"></a>
 ## 『海の向こうの駅』を試す
@@ -75,6 +100,12 @@
 
 「音色库」には参照音声、抽出した音声クリップ、LoRA フォルダーや ZIP を登録できます。タグやグループで整理し、複数の参照音声を聴き比べたり、声ごとにバックアップしたりできます。連続して生成するときは読み込み済みのモデルを再利用します。
 
+### 付属の音声
+
+「音色库 → 内置」で豊川祥子（V5 Small）と藤田ことね（V4.1 Small）のサンプルをそれぞれ 5 本ずつ試聴できます。編集する場合は複製してください。
+
+![付属の音声と 5 本のサンプル](docs/images/voices.png)
+
 ### 「小鳥遊澪」を「たかなしみお」と読ませる
 
 「发音词典」に `小鳥遊 → たかなし` と `澪 → みお` を登録します。本ごとの辞書が共通辞書に優先し、同じ辞書内では最も長く一致する語を使います。同じシード値で読みを聴き比べ、保存前に変更の影響を受ける台詞を確認できます。台本と字幕の表記は変わらず、手動で選んだテイクも維持されます。
@@ -97,10 +128,18 @@
 
 ![学習データの分析画面。利用可能な時間、長さの分布、再確認が必要な録音](docs/images/training.png)
 
+### バックアップと自動化
+
+「设置 → 数据管理」で本棚や録音をバックアップしたり、保存先を移したりできます。外部の素材とモデルは別に保存してください。タスクトレイへの最小化やタスク完了通知も設定できます。
+
+ローカルの MCP サービスは初期状態でオフです。信頼できるクライアントに対して、音声生成と制作・入出力の権限を個別に設定できます。台詞の抽出や台本の取り込み、章の書き出しは[中国語の操作ガイド](使用说明.md)をご覧ください。
+
 <a id="build"></a>
 ## ソースからビルドする
 
 ランタイムとモデルの重みは別途用意します。Windows x64 に WebView2、Node.js 22.12 以降、npm、Rust の MSVC ツールチェーン、Visual Studio C++ Build Tools、Windows SDK をインストールしてください。以下はリポジトリ直下で PowerShell から実行します。
+
+付属の音声を同梱するには、同じバージョンのポータブル版から `builtin-voices/` フォルダーごとリポジトリのルートにコピーしてください。ソースには音声のメタデータとチェックサムのみ含まれます。
 
 1. `runtime/python/` に `python.exe`、標準ライブラリ、Tk、pip を含む独立した Python 3.10 x64 環境を置きます。`ffmpeg.exe` と `ffprobe.exe` は `runtime/ffmpeg/` に置きます。
 2. [Python の依存パッケージ](requirements.txt)をインストールします。PyTorch と torchaudio はアプリ側で別途設定します。
@@ -116,8 +155,8 @@
 npm.cmd --prefix desktop ci
 npm.cmd --prefix desktop run build
 cargo build --manifest-path shell/Cargo.toml --release --locked
-Copy-Item -LiteralPath .\shell\target\release\voicestudio.exe -Destination '声の軌跡 0.6.7 预览.exe'
-& '.\声の軌跡 0.6.7 预览.exe'
+Copy-Item -LiteralPath .\shell\target\release\voicestudio.exe -Destination '声の軌跡 0.6.9 预览.exe'
+& '.\声の軌跡 0.6.9 预览.exe'
 ```
 
 <details>

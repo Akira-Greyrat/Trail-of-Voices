@@ -31,13 +31,35 @@ export function layout(view: HTMLElement) {
     return start(r) + (horizontal ? r.width : r.height) / 2
   }
   function characters(index: number) {
-    const node = rows[index].firstElementChild!.firstChild!
+    const span = rows[index].firstElementChild!
     const range = document.createRange()
-    const size = node.textContent!.length
+    const nodes: { text: Text; start: number }[] = []
+    let size = 0
+    function add(text: Text) {
+      if (!text.length) return
+      nodes.push({ text, start: size })
+      size += text.length
+    }
+    if (span.childNodes.length === 1 && span.firstChild instanceof Text) add(span.firstChild)
+    else {
+      const walker = document.createTreeWalker(span, NodeFilter.SHOW_TEXT)
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (!n.parentElement?.closest('rt')) add(n as Text)
+      }
+    }
     function rect(at: number) {
+      if (!size) return span.getBoundingClientRect()
       const i = Math.max(0, Math.min(size - 1, at))
-      range.setStart(node, i)
-      range.setEnd(node, i + 1)
+      let l = 0,
+        h = nodes.length
+      while (l + 1 < h) {
+        const m = (l + h) >>> 1
+        if (nodes[m].start <= i) l = m
+        else h = m
+      }
+      const { text, start } = nodes[l]
+      range.setStart(text, i - start)
+      range.setEnd(text, i - start + 1)
       return range.getBoundingClientRect()
     }
     return { size, rect }

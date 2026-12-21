@@ -20,10 +20,12 @@ from fastapi.responses import FileResponse, Response
 import environment as env
 import tts_env as engine
 from tts_session import Session, identity
-from common import DATA, FF, load, save, safe
+from common import ROOT, DATA, FF, load, save, safe
 
 router = APIRouter(prefix='/api/tts')
 VOICES = DATA/'voices'
+BUILTINS = ROOT/'builtin-voices'
+BUILTIN_FILES = load(BUILTINS/'manifest.json', {}) if os.getenv('VOICE_STUDIO_PREVIEW') in ('068','069') else {}
 OUTPUTS = DATA/'generations'
 task = {'state':'idle'}
 session = expiry = runner = last_done = None
@@ -52,15 +54,34 @@ def uid():
         return last_id.strftime('%Y%m%d_%H%M%S_%f')
 
 
+def builtin_voice(key):
+    files = BUILTIN_FILES.get(key)
+    if not files:
+        return False
+    folder = BUILTINS/key
+    if not all((folder/name).is_file() for name in files):
+        return False
+    # Preserve edits to an existing personal record with the same ID.
+    personal = VOICES/key/'info.json'
+    return not personal.is_file() or load(personal) == load(folder/'info.json')
+
+
 def directory(base, key):
     check(isinstance(key,str) and re.fullmatch(r'\d{8}_\d{6}_\d{6}',key), '编号无效')
+    if base == VOICES and builtin_voice(key):
+        return BUILTINS/key
     path = base/key
     check((path/'info.json').is_file(),'记录不存在')
     return path
 
 
 def records(base):
-    return [load(p) for p in sorted(base.glob('*/info.json'), reverse=True)]
+    paths = sorted(base.glob('*/info.json'), reverse=True)
+    if base != VOICES or not BUILTIN_FILES:
+        return [load(p) for p in paths]
+    bundled = {key: dict(load(BUILTINS/key/'info.json'), builtin=True)
+               for key in BUILTIN_FILES if builtin_voice(key)}
+    return [load(p) for p in paths if p.parent.name not in bundled] + list(bundled.values())
 
 
 PROFILES = DATA/'speech-profiles.json'
@@ -341,6 +362,8 @@ def add(req:dict):
 def voice_action(key:str,action:str,req:dict):
     with lock:
         folder = directory(VOICES,key)
+        check(folder.parent != BUILTINS or action in ('open', 'duplicate', 'backup'),
+              '内置音色只读，请先复制一份再修改')
         item = load(folder/'info.json')
         if action=='edit':
             name = str(req.get('name',item['name'])).strip()
@@ -350,7 +373,7 @@ def voice_action(key:str,action:str,req:dict):
         elif action=='duplicate':
             new_id = uid()
             dest = VOICES/new_id
-            dest.mkdir()
+            dest.mkdir(parents=True)
             try:
                 for rel in packages.voice_files(item):
                     if (folder/rel).is_file():

@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-background"
+description = "Control the local tray and report task counts."
+commands.allow = ["tray_mode", "queue_notice"]

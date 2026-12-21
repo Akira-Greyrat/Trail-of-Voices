@@ -492,7 +492,7 @@ def mix(base, c, statuses):
 
 
 READER_DEFAULTS = dict(
-    chapter=False, status=False, vertical=False, paged=False, bold=False, highlight=True, progressive=True, speed=1,
+    ruby=True, chapter=False, status=False, vertical=False, paged=False, bold=False, highlight=True, progressive=True, speed=1,
     font='serif', theme='auto', size=21, leading=1.9, tracking=.04, gap=.8, indent=0,
     top=9, bottom=9, left=18, right=18,
 )

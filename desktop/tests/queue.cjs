@@ -27,7 +27,7 @@ async function launch(browser, check) {
         PYTHONPATH: path.join(root, 'vendor'),
         PYTHONNOUSERSITE: '1',
         VOICE_STUDIO_DATA: data,
-        VOICE_STUDIO_PREVIEW: '067',
+        VOICE_STUDIO_PREVIEW: '069',
       },
       windowsHide: true,
     },
@@ -102,6 +102,8 @@ async function run() {
       await p.click('#idleTime')
       await p.getByRole('option', { name: '5 分钟', exact: true }).click()
       await p.waitForFunction(() => document.querySelector('#idleTime')?.innerText.includes('5 分钟'))
+      await p.getByRole('switch', { name: '任务完成通知' }).click()
+      await p.locator('.settingsRail').getByText('已保存').waitFor()
       await p.click('#queueChip')
       if (!(await p.locator('#queueChip').innerText()).includes('已暂停')) await p.click('#queueHold')
       await p.waitForSelector('.taskHint')
@@ -164,6 +166,7 @@ async function run() {
     await launch(browser, async (p, post) => {
       await p.click('#sys')
       await p.waitForFunction(() => document.querySelector('#idleTime')?.innerText.includes('5 分钟'))
+      assert.equal(await p.getByRole('switch', { name: '任务完成通知' }).getAttribute('aria-checked'), 'true')
       await p.click('#home')
       await p.click('#queueChip')
       await p.waitForSelector('.taskHint')
@@ -197,7 +200,10 @@ async function run() {
       for (const folder of fs.readdirSync(jobs)) {
         assert.equal(JSON.parse(fs.readFileSync(path.join(jobs, folder, 'status.json'))).state, 'done')
       }
-      await p.waitForTimeout(350)
+      await p
+        .locator('#toast')
+        .filter({ hasText: /已完成 \d+ 项任务/ })
+        .waitFor()
       await p.screenshot({ path: path.join(data, 'Empty.png') })
       console.log('PASS active only, settings saved, priority, resume and empty after completion')
     })

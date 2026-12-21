@@ -61,6 +61,11 @@ async function open(at: Selection | null) {
   workspace.setState({ dirty: false })
   select.setState({ at, directory: undefined })
 }
+export async function openConversion(at: Selection) {
+  await invalidate('books')
+  await open(at)
+  await go('books')
+}
 function useSelection() {
   const { data = [], error, isPending } = useQuery(catalog)
   const at = select((s) => s.at)

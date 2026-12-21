@@ -1,0 +1,21 @@
+{
+  "base_resource": {
+    "id": "v5-small",
+    "name": "Irodori-TTS v5 Small",
+    "repo": "Aratako/Irodori-TTS-v5-Small",
+    "revision": "041d283300abd513046421c706165700e0b2c1dd",
+    "architecture": {
+      "model_dim": 1280,
+      "num_layers": 12,
+      "num_heads": 20,
+      "text_tokenizer_repo": "sbintuitions/modernbert-ja-310m",
+      "text_dim": 512,
+      "speaker_dim": 768,
+      "speaker_layers": 8,
+      "duration_hidden_dim": 1024,
+      "duration_layers": 3,
+      "prefix_dim": 768,
+      "prefix_layers": 8
+    }
+  }
+}

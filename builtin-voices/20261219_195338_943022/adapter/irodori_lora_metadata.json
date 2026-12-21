@@ -1,0 +1,6 @@
+{
+  "base_init": {
+    "mode": "checkpoint",
+    "checkpoint_path": "models/small/model.safetensors"
+  }
+}

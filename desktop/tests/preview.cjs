@@ -5,7 +5,7 @@ const fs = require('node:fs'),
 const { chromium } = require('playwright-core')
 const root = path.resolve(__dirname, '../..')
 fs.mkdirSync(path.join(root, 'work'), { recursive: true })
-const data = fs.mkdtempSync(path.join(root, 'work', 'v067-'))
+const data = fs.mkdtempSync(path.join(root, 'work', 'v069-'))
 console.log(data)
 const sample = path.join(data, 'test.wav')
 if (process.env.VOICE_TEST_WAV) fs.copyFileSync(process.env.VOICE_TEST_WAV, sample)
@@ -37,7 +37,7 @@ const server = spawn(
       PYTHONPATH: path.join(root, 'vendor'),
       PYTHONUTF8: '1',
       VOICE_STUDIO_DATA: data,
-      VOICE_STUDIO_PREVIEW: '067',
+      VOICE_STUDIO_PREVIEW: '069',
     },
     windowsHide: true,
   },
@@ -84,6 +84,7 @@ server.stdout.once('data', async (dataUrl) => {
     const click = (id) => p.click('#' + id),
       button = (t) => p.getByRole('button', { name: t, exact: true }).first().click()
     await p.waitForSelector('#home')
+    await p.waitForSelector('html[data-accent=ocean]', {state:'attached'})
     await shot('Home')
     await button('生成与训练')
     await p.waitForSelector('#main .ttsSource')
@@ -169,6 +170,22 @@ server.stdout.once('data', async (dataUrl) => {
       await p.waitForFunction(() => document.querySelector('#toast')?.textContent.includes('已存入'))
     }
     await click('library')
+    const catalog = path.join(root, 'builtin-voices', 'manifest.json')
+    if (fs.existsSync(catalog) && Object.entries(JSON.parse(fs.readFileSync(catalog, 'utf8'))).every(
+      ([id, files]) => Object.keys(files).every((file) => fs.existsSync(path.join(path.dirname(catalog), id, file))),
+    )) {
+      const builtin = p.locator('#voiceGrid details').filter({has: p.locator('summary', {hasText: '内置'})})
+      await builtin.waitFor()
+      assert.equal(await builtin.locator('.voiceCard').count(), 2)
+      for (const name of ['丰川祥子/Oblivionis', '藤田琴音 / 藤田ことね']) {
+        await builtin.locator('.voicePick', {hasText: name}).click()
+        await p.locator('.profileHead h2', {hasText: name}).waitFor()
+        assert.equal(await p.locator('.referenceList button').count(), 5)
+        await p.locator('.referenceList button').last().click()
+        assert.equal(await p.locator('.voiceProfile .destructive, .voiceTags input').count(), 0)
+      }
+      await shot('Builtins')
+    }
     await button('新建音色')
     await button('浏览')
     await button('导入音色')

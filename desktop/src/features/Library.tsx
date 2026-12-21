@@ -59,10 +59,14 @@ export function Library() {
         .includes(query.trim().toLowerCase()),
   )
   const groups = v.voiceGroups || []
+  const personal = list.filter((x) => !x.builtin)
   const sections = [...groups, ''].map((g) => ({
     g,
-    voices: list.filter((x) => (g ? x.groups?.includes(g) : !x.groups?.length)),
+    builtin: false,
+    voices: personal.filter((x) => (g ? x.groups?.includes(g) : !x.groups?.length)),
   }))
+  const builtins = list.filter((x) => x.builtin)
+  if (builtins.length) sections.push({ g: '内置', builtin: true, voices: builtins })
   const active = list.find((x) => x.id === picked) || list[0]
   const matched = active?.kind === 'lora' ? adapterModel(v, active.base, v.model) : undefined
   const samples = active?.duration
@@ -188,9 +192,10 @@ export function Library() {
           />
         </div>
         <nav id="voiceGrid">
-          {sections.map(({ g, voices }) =>
-            ((query || kind) && !voices.length) || (!g && !voices.length && groups.length) ? null : (
-              <details key={g} open>
+          {sections.map(({ g, voices, builtin }) =>
+            ((query || kind) && !voices.length) ||
+            (!g && !voices.length && (groups.length || builtins.length)) ? null : (
+              <details key={builtin ? 'builtin' : 'group:' + g} open>
                 <summary>
                   {g || '未分组'} <small>{voices.length}</small>
                 </summary>
@@ -295,8 +300,15 @@ export function Library() {
               <div>
                 <h2>{active.name}</h2>
                 <small>
-                  {voiceType(active)} · {active.id.slice(0, 4)}-{active.id.slice(4, 6)}-
-                  {active.id.slice(6, 8)} 创建
+                  {voiceType(active)} ·{' '}
+                  {active.builtin
+                    ? '内置音色'
+                    : active.id.slice(0, 4) +
+                      '-' +
+                      active.id.slice(4, 6) +
+                      '-' +
+                      active.id.slice(6, 8) +
+                      ' 创建'}
                 </small>
               </div>
               <div className="actions">
@@ -306,7 +318,7 @@ export function Library() {
                   title="打开音色目录"
                   onClick={() => action(active, 'open')}
                 />
-                <Button onClick={() => setEdit({ voice: active })}>编辑</Button>
+                {!active.builtin && <Button onClick={() => setEdit({ voice: active })}>编辑</Button>}
                 <Button icon="speak" className="primary" onClick={() => generate(v, active)}>
                   用于生成
                 </Button>
@@ -322,42 +334,52 @@ export function Library() {
             )}
             <div className="voiceTags">
               <b>标签</b>
-              {active.tags?.map((t) => (
-                <Button
-                  className="plain"
-                  title={'移除标签 ' + t}
-                  key={t}
-                  onClick={() => action(active, 'edit', { tags: toggle(active.tags, t) })}
-                >
-                  {t}
-                  <Icon name="close" />
-                </Button>
-              ))}
-              <input
-                placeholder="添加标签"
-                aria-label="添加标签"
-                maxLength={32}
-                value={active.id === picked ? tag : ''}
-                onChange={(e) => {
-                  pick(active.id)
-                  setTag(e.target.value)
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.nativeEvent.isComposing)
-                    (e.currentTarget.nextElementSibling as HTMLButtonElement)?.click()
-                }}
-              />
-              <Button
-                icon="plus"
-                className="plain"
-                aria-label="确认添加标签"
-                disabled={!tag.trim() || active.id !== picked}
-                onClick={() => addTag(active)}
-              />
+              {active.builtin ? (
+                active.tags?.map((t) => (
+                  <span className="plain" key={t}>
+                    {t}
+                  </span>
+                ))
+              ) : (
+                <>
+                  {active.tags?.map((t) => (
+                    <Button
+                      className="plain"
+                      title={'移除标签 ' + t}
+                      key={t}
+                      onClick={() => action(active, 'edit', { tags: toggle(active.tags, t) })}
+                    >
+                      {t}
+                      <Icon name="close" />
+                    </Button>
+                  ))}
+                  <input
+                    placeholder="添加标签"
+                    aria-label="添加标签"
+                    maxLength={32}
+                    value={active.id === picked ? tag : ''}
+                    onChange={(e) => {
+                      pick(active.id)
+                      setTag(e.target.value)
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.nativeEvent.isComposing)
+                        (e.currentTarget.nextElementSibling as HTMLButtonElement)?.click()
+                    }}
+                  />
+                  <Button
+                    icon="plus"
+                    className="plain"
+                    aria-label="确认添加标签"
+                    disabled={!tag.trim() || active.id !== picked}
+                    onClick={() => addTag(active)}
+                  />
+                </>
+              )}
             </div>
             <div className="line refHead">
               <h3>参考音频{samples.length > 1 && ' · ' + samples.length + ' 段'}</h3>
-              {(!active.duration || active.kind === 'audio') && (
+              {!active.builtin && (!active.duration || active.kind === 'audio') && (
                 <Button className="plain" icon="folder" onClick={() => action(active, 'reference')}>
                   {active.duration ? '替换音频' : '添加音频'}
                 </Button>
@@ -392,28 +414,33 @@ export function Library() {
               {samples[index]?.text || (!index && active.referenceText) || <small>暂无参考文本</small>}
             </div>
             <div className="voiceOps">
-              <Button
-                icon="project"
-                onClick={() =>
-                  setMenu({
-                    x: document.querySelector('.voiceOps')!.getBoundingClientRect().left,
-                    y: document.querySelector('.voiceOps')!.getBoundingClientRect().top,
-                    voice: active,
-                    sub: true,
-                  })
-                }
-              >
-                分组{active.groups?.length ? ' · ' + active.groups.length : ''}
-              </Button>
+              {!active.builtin && (
+                <Button
+                  icon="project"
+                  onClick={() =>
+                    setMenu({
+                      x: document.querySelector('.voiceOps')!.getBoundingClientRect().left,
+                      y: document.querySelector('.voiceOps')!.getBoundingClientRect().top,
+                      voice: active,
+                      sub: true,
+                    })
+                  }
+                >
+                  分组{active.groups?.length ? ' · ' + active.groups.length : ''}
+                </Button>
+              )}
+              {active.builtin && <small>内置音色只读，复制后可编辑</small>}
               <Button icon="copy" onClick={() => action(active, 'duplicate')}>
                 复制一份
               </Button>
               <Button icon="download" onClick={() => action(active, 'backup')}>
                 备份
               </Button>
-              <Button className="plain destructive" onClick={() => action(active, 'archive')}>
-                删除
-              </Button>
+              {!active.builtin && (
+                <Button className="plain destructive" onClick={() => action(active, 'archive')}>
+                  删除
+                </Button>
+              )}
             </div>
           </section>
         )}
@@ -451,19 +478,23 @@ export function Library() {
             </>
           ) : (
             <>
-              <Button icon="folder" onClick={() => setMenu({ ...menu, sub: true })}>
-                添加到自定义分组
-                <Icon name="next" />
-              </Button>
+              {!current.builtin && (
+                <Button icon="folder" onClick={() => setMenu({ ...menu, sub: true })}>
+                  添加到自定义分组
+                  <Icon name="next" />
+                </Button>
+              )}
               <Button icon="copy" onClick={() => action(current, 'duplicate')}>
                 复制一份
               </Button>
               <Button icon="download" onClick={() => action(current, 'backup')}>
                 备份
               </Button>
-              <Button className="destructive" icon="trash" onClick={() => action(current, 'archive')}>
-                删除
-              </Button>
+              {!current.builtin && (
+                <Button className="destructive" icon="trash" onClick={() => action(current, 'archive')}>
+                  删除
+                </Button>
+              )}
             </>
           )}
         </ContextMenu>
