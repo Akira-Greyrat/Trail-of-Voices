@@ -158,6 +158,94 @@ module.exports = async ({ p, button, post, shot, root, data }) => {
   )
 }
 
+module.exports.projects = async ({ p, button, post, shot, data }) => {
+  p.setDefaultTimeout(7000)
+  const first = await (await post('books', { title: '春日来信' })).json()
+  await post('books/' + first.book + '/append', { revision: 1, name: '序曲' })
+  const second = await (await post('books', { title: '冬日来信' })).json()
+  await button('有声书').click()
+  const title = p.getByLabel('书名', { exact: true })
+  const project = (name) => p.locator('.bookTree summary').filter({ hasText: name })
+  const menu = async (name) => {
+    await project(name).click({ button: 'right' })
+    await p.locator('.appMenu small').filter({ hasText: name }).waitFor()
+  }
+  await title.waitFor()
+  assert.equal(await title.inputValue(), '冬日来信')
+  await p.route('**/api/books/*/folder', (route) => route.fulfill({ json: { ok: true } }))
+  await menu('春日来信')
+  await shot('ProjectMenu')
+  const opened = p.waitForRequest((r) => r.url().endsWith('/folder'))
+  await button('打开所在文件夹').click()
+  assert((await opened).url().endsWith('/books/' + first.book + '/folder'))
+  assert.equal(await project('春日来信').evaluate((el) => el.parentElement.open), false)
+  let archive
+  await p.route('**/api/choose', (route) => {
+    const kind = route.request().postDataJSON().kind
+    return route.fulfill({ json: kind === 'out' ? data : archive })
+  })
+  await menu('春日来信')
+  await button('导出项目').click()
+  const resources = p.getByRole('switch', { name: '包含音色资源' })
+  assert(!(await resources.isChecked()))
+  await resources.click()
+  await resources.evaluate((el) =>
+    Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)),
+  )
+  await shot('BookExport')
+  const exported = p.waitForResponse((r) => r.url().endsWith('/' + first.book + '/package'))
+  await button('选择导出目录').click()
+  const result = await exported
+  assert(result.request().postDataJSON().includeVoices)
+  archive = (await result.json()).path
+  assert(archive.endsWith('.book.zip') && fs.existsSync(archive))
+  await button('完成').click()
+  await title.fill('冬日草稿')
+  await menu('冬日来信')
+  await button('删除项目').click()
+  await p.getByText(/当前章节有未保存的修改/).waitFor()
+  await p.getByLabel('搜索书名或章节').fill('序曲')
+  await menu('春日来信')
+  await button('删除项目').click()
+  const dialog = p.getByRole('dialog')
+  await dialog.getByText(/春日来信》共 2 章/).waitFor()
+  await button('取消').click()
+  await menu('春日来信')
+  await button('删除项目').click()
+  await dialog.getByRole('button', { name: '删除项目' }).click()
+  await project('春日来信').waitFor({ state: 'detached' })
+  assert.equal(await title.inputValue(), '冬日草稿')
+  await p.getByLabel('搜索书名或章节').fill('')
+  await button('保存修改').click()
+  await button('已保存').waitFor()
+  await menu('冬日草稿')
+  await button('删除项目').click()
+  await dialog.getByRole('button', { name: '删除项目' }).click()
+  await button('创建书籍').waitFor()
+  await p.getByText('新建的书籍和章节会显示在这里').waitFor()
+  for (const { book } of [first, second]) {
+    assert(!fs.existsSync(path.join(data, 'books', book)))
+    assert(fs.existsSync(path.join(data, 'archived-books', book, 'book.json')))
+  }
+  await button('导入项目').click()
+  await button('取消').click()
+  await p.getByText('新建的书籍和章节会显示在这里').waitFor()
+  await button('导入项目').click()
+  await shot('BookImport')
+  await button('确认导入').click()
+  await project('春日来信').waitFor()
+  await p.locator('.bookTree nav button').filter({ hasText: '序曲' }).click()
+  await title.fill('修改副本')
+  await button('保存修改').click()
+  await project('修改副本').waitFor()
+  const originalBook = JSON.parse(
+    fs.readFileSync(path.join(data, 'archived-books', first.book, 'book.json')),
+  )
+  assert.equal(originalBook.title, '春日来信')
+  console.log('PASS export project ZIP, import copy, edit and save')
+  console.log('PASS book menu targeting, confirmation, dirty editor and archive')
+}
+
 module.exports.offline = async ({ p, button, shot, root, data }) => {
   p.setDefaultTimeout(6000)
   await p.setViewportSize({ width: 930, height: 650 })
@@ -297,6 +385,41 @@ module.exports.offline = async ({ p, button, shot, root, data }) => {
   assert.equal(await button('第 2 句间隔').innerText(), '0.2s')
   assert.equal(await button('试听第 1 句').innerText(), '00:00.3')
   await shot('Before')
+  const pageRows = () => p.locator('.scriptRow').count()
+  const fits = () =>
+    p.evaluate(() =>
+      ['main', '.scriptViewport'].every((selector) => {
+        const node = document.querySelector(selector)
+        return node.scrollHeight <= node.clientHeight + 1
+      }),
+    )
+  const small = await pageRows()
+  assert(small > 1 && small < 25 && (await fits()))
+  await p.setViewportSize({ width: 1600, height: 1050 })
+  await p.waitForFunction((n) => document.querySelectorAll('.scriptRow').length > n, small)
+  assert(await fits())
+  await p.setViewportSize({ width: 930, height: 650 })
+  await p.waitForFunction((n) => document.querySelectorAll('.scriptRow').length === n, small)
+  const allRows = async () => {
+    const ids = []
+    for (;;) {
+      assert(await fits())
+      ids.push(
+        ...(await p
+          .locator('.scriptRow textarea')
+          .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('aria-label')))),
+      )
+      if (await button('下一页').isDisabled()) break
+      await button('下一页').click()
+    }
+    while (!(await button('上一页').isDisabled())) await button('上一页').click()
+    assert.equal(new Set(ids).size, ids.length)
+    return ids
+  }
+  assert.deepEqual(
+    await allRows(),
+    Array.from({ length: 26 }, (_, i) => '第 ' + (i + 1) + ' 句台词'),
+  )
   const check = (n) => p.getByRole('checkbox', { name: '选择第 ' + n + ' 句', exact: true })
   const search = p.getByRole('searchbox', { name: '搜索台词' })
   const chooseSpeaker = async (name) => {
@@ -310,10 +433,11 @@ module.exports.offline = async ({ p, button, shot, root, data }) => {
   await p.getByText('没有匹配的台词').waitFor()
   await chooseSpeaker('旁白')
   await button('仅看未完成').click()
-  assert.equal(await p.locator('.scriptRow').count(), 24)
+  assert.equal((await allRows()).length, 24)
   await button('多选').click()
   await p.getByRole('checkbox', { name: '全选筛选结果' }).click()
-  assert.equal(await p.locator('.scriptRow.picked').count(), 24)
+  await p.getByText('已选 24 句', { exact: true }).waitFor()
+  assert.equal(await p.locator('.scriptRow.picked').count(), await pageRows())
   await shot('Filtered')
   const rowCheck = await check(3).boundingBox()
   const status = await button('第 3 句设置').boundingBox()
@@ -327,7 +451,7 @@ module.exports.offline = async ({ p, button, shot, root, data }) => {
   await check(4).click({ modifiers: ['Shift'] })
   assert.equal(await p.locator('.scriptRow.picked').count(), 4)
   await button('下一页').click()
-  await check(26).click()
+  await p.locator('.scriptRow input.pickSentence').first().click()
   await p.getByText('已选 5 句', { exact: true }).waitFor()
   await button('上一页').click()
   await shot('Batch')
@@ -336,7 +460,7 @@ module.exports.offline = async ({ p, button, shot, root, data }) => {
   await p.getByRole('checkbox', { name: '全选本章' }).click()
   await p.getByText('已选 26 句', { exact: true }).waitFor()
   await button('仅选本页').click()
-  await p.getByText('已选 25 句', { exact: true }).waitFor()
+  await p.getByText('已选 ' + (await pageRows()) + ' 句', { exact: true }).waitFor()
   await button('退出多选').click()
   await button('第 1 句角色').click({ button: 'right' })
   await button('选中该角色本章台词').click()
@@ -387,7 +511,7 @@ module.exports.offline = async ({ p, button, shot, root, data }) => {
   await button('第 2 句角色').click()
   await shot('RoleMenu')
   await button('上移').click()
-  await button('下一页').click()
+  while (!(await button('下一页').isDisabled())) await button('下一页').click()
   await p.getByLabel('第 26 句台词').waitFor()
   await button('角色配音').click()
   await button('添加角色').click()
@@ -505,7 +629,7 @@ module.exports.offline = async ({ p, button, shot, root, data }) => {
   assert.equal(await button('第 4 句角色').innerText(), '旁白')
   await button('移除选中').click()
   await button('确认移除').click()
-  assert.equal(await p.locator('.scriptRow').count(), 24)
+  assert.equal((await allRows()).length, 24)
   await button('保存修改').click()
   await button('已保存').waitFor()
   await p.reload()
@@ -589,5 +713,44 @@ module.exports.offline = async ({ p, button, shot, root, data }) => {
   await p.locator('.bookPlayer .wave').waitFor()
   assert(await p.locator('.recordings').evaluate((el) => el.scrollWidth <= el.clientWidth))
   console.log('PASS direct import without a model, cancel, folder targeting, pin, playback')
+  await p.setViewportSize({ width: 1480, height: 900 })
+  if (!(await p.locator('.bookTree').isVisible())) await button('切换书籍目录').click()
+  const original = await p.getByLabel('书名', { exact: true }).inputValue()
+  const tree = p.locator('.bookTree details')
+  await tree.locator('summary').click({ button: 'right' })
+  await p.unroute('**/api/choose')
+  let zip
+  await p.route('**/api/choose', (route) =>
+    route.fulfill({ json: route.request().postDataJSON().kind === 'out' ? data : zip }),
+  )
+  await button('导出项目').click()
+  const exported = p.waitForResponse((r) => r.url().endsWith('/package'))
+  await button('选择导出目录').click()
+  const result = await (await exported).json()
+  assert.equal(result.takes, 3)
+  zip = result.path
+  await button('完成').click()
+  await button('导入项目').click()
+  await button('确认导入').click()
+  await p.locator('.bookTree summary').filter({ hasText: '（导入）' }).waitFor()
+  await tree.first().locator('button').last().click()
+  await button('试听第 2 句').waitFor()
+  assert.equal(await button('试听第 2 句').innerText(), '00:07.4')
+  await button('第 2 句设置').click()
+  const versions = p.locator('.lineVersions')
+  if (!(await versions.evaluate((el) => el.open))) await versions.locator('summary').click()
+  await button('当前版本 #1').waitFor()
+  await button('选用版本 #2').click()
+  await button('当前版本 #2').waitFor()
+  await button('保存修改').click()
+  await button('已保存').waitFor()
+  await tree.last().locator('summary').click()
+  await tree.last().locator('button').last().click()
+  await p.waitForFunction(
+    (name) => document.querySelector('[aria-label="书名"]').value === name,
+    original,
+  )
+  assert.equal(await p.locator('.bookTree [aria-current=true]').count(), 1)
+  console.log('PASS reimport project with takes, switch between matching chapters')
   console.log('PASS books offline editing, UTF8, script validation, page navigation and shared cast')
 }

@@ -25,7 +25,7 @@ from common import ROOT, DATA, FF, load, save, safe
 router = APIRouter(prefix='/api/tts')
 VOICES = DATA/'voices'
 BUILTINS = ROOT/'builtin-voices'
-BUILTIN_FILES = load(BUILTINS/'manifest.json', {}) if os.getenv('VOICE_STUDIO_PREVIEW') in ('068','069') else {}
+BUILTIN_FILES = load(BUILTINS/'manifest.json', {}) if os.getenv('VOICE_STUDIO_PREVIEW') in ('068','069','070') else {}
 OUTPUTS = DATA/'generations'
 task = {'state':'idle'}
 session = expiry = runner = last_done = None

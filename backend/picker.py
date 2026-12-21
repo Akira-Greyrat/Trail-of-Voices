@@ -18,6 +18,8 @@ else:
     formats=('音视频','*.mkv *.mp4 *.flv *.mov *.webm *.m4a *.flac *.wav *.aac *.mp3 *.ogg *.ts *.avi *.mka') if kind=='source' else ('字幕','*.srt *.ass *.ssa')
     if kind=='voice': formats=('音色包或音视频','*.zip *.wav *.mp3 *.flac *.ogg *.opus *.aac *.m4a *.mp4 *.mkv *.mov *.webm *.avi *.wma')
     if kind=='dictionary': formats=('日中词典 ZIP','*.zip')
+    if kind=='listen': formats=('音频（自动读取同名 SRT）','*.wav *.mp3')
+    if kind=='book': formats=('有声书项目 ZIP','*.zip')
     if kind=='adapter': formats=('LoRA 音色包','*.zip')
     if kind=='weights': formats=('模型权重','*.pt *.th *.ckpt')
     path=filedialog.askopenfilename(parent=root,title='选择'+formats[0],filetypes=[formats,('全部文件','*.*')])

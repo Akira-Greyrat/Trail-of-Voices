@@ -23,7 +23,7 @@ async function run(browser) {
         PYTHONPATH: path.join(root, 'vendor'),
         PYTHONNOUSERSITE: '1',
         VOICE_STUDIO_DATA: data,
-        VOICE_STUDIO_PREVIEW: '069',
+        VOICE_STUDIO_PREVIEW: '070',
       },
     },
   )
@@ -50,6 +50,12 @@ async function run(browser) {
         data: body,
       })
     await p.goto(url.href)
+    if (process.env.VOICE_TEST_ILLUSTRATED) {
+      await require('./illustrated.cjs')({p,button,shot,root,data,post})
+      assert.deepEqual(errors, [])
+      console.log('PASS illustrated shelf')
+      return
+    }
     if (process.env.VOICE_TEST_SETTINGS) {
       await require('./settings.cjs')({ p, button, shot, data })
       assert.deepEqual(errors, [])
@@ -308,6 +314,11 @@ async function run(browser) {
     }
     if (process.env.VOICE_TEST_LIBRARY) {
       await require('./library.cjs')({ p, button, post, shot, root, data })
+      assert.deepEqual(errors, [])
+      return
+    }
+    if (process.env.VOICE_TEST_BOOKS === 'projects') {
+      await require('./books.cjs').projects({ p, button, post, shot, data })
       assert.deepEqual(errors, [])
       return
     }

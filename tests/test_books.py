@@ -7,6 +7,7 @@ import threading
 import unittest
 from unittest.mock import patch
 import wave
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT/'backend'), str(ROOT/'vendor')]
@@ -18,6 +19,161 @@ import tts
 
 
 class BookTest(unittest.TestCase):
+    def test_editable_project_round_trip(self):
+        source = books.ROOT
+        destination = source / 'second-profile'
+        destination.mkdir()
+        app = FastAPI()
+        active = []
+        books.install(app, threading.RLock(), lambda: active, None, None)
+        routes = {r.name: r.endpoint for r in app.routes}
+        key = self.b['id']
+        voice = tts.uid()
+        adapter = tts.uid()
+        self.b['defaults'] = dict(steps=48, scale=1.2)
+        self.b['chapters'].append(books.chapter('第二章'))
+        self.b['roles']['葵'] = dict(voice=voice)
+        self.b['roles']['蓮'] = dict(voice=adapter)
+        self.b['roles']['旁白'] = dict(voice='base')
+        rules = [dict(word='雨', kana='あめ', enabled=True)]
+        with patch.object(tts, 'VOICES', source/'voices'), patch.object(lex, 'STORE', source/'rules.json'):
+            save(lex.STORE, dict(revision=1, books={key: rules}, **{'global': []}))
+            (tts.VOICES/voice).mkdir(parents=True)
+            sample = tts.VOICES/voice/'sample.wav'
+            with wave.open(str(sample), 'wb') as out:
+                out.setparams((1, 2, 44100, 0, 'NONE', ''))
+                out.writeframes(bytes(44100))
+            save(tts.VOICES/voice/'info.json', dict(id=voice, name='试音', kind='audio', base=''))
+            (tts.VOICES/adapter/'adapter').mkdir(parents=True)
+            save(tts.VOICES/adapter/'info.json', dict(id=adapter, name='蓮', kind='lora', base='v5-small'))
+            save(tts.VOICES/adapter/'adapter/adapter_config.json', dict(peft_type='LORA'))
+            (tts.VOICES/adapter/'adapter/adapter_model.safetensors').write_bytes((2).to_bytes(8, 'little') + b'{}')
+            first, second = self.c['lines']
+            art = b'GIF89a' + bytes(64)
+            cover = books.illustrations.store(source/key, art)
+            self.b.update(cover=cover, author='作家', description='项目简介')
+            self.c['pictures'] = [dict(image=cover, after=first['id'])]
+            second['params'] = dict(style='大声', references=[str(sample)], voice=voice)
+            books.write(self.b)
+            jobs = books.plan(self.b, self.c, [])[1]
+            earlier = self.render(jobs[0])
+            latest = self.render(jobs[0])
+            req = dict(revision=self.b['revision'], chapter=self.c['id'], line=second['id'], path=str(sample))
+            manual = routes['command'](key, 'import', req)
+            export = dict(path=str(source), revision=manual['revision'], includeVoices=True)
+            active.append(dict(bookId=key))
+            with self.assertRaises(HTTPException):
+                routes['command'](key, 'package', export)
+            active.clear()
+            full = routes['command'](key, 'package', export)
+            lean = routes['command'](key, 'package', dict(export, includeVoices=False))
+            self.assertEqual((full['takes'], full['references'], full['voices']), (3, 1, 2))
+            self.assertFalse(books.read(key)['chapters'][0]['lines'][0]['pin'])
+            with zipfile.ZipFile(lean['path']) as z:
+                self.assertFalse(any(x.startswith(('references/', 'voices/')) for x in z.namelist()))
+                self.assertNotIn(source.name.encode(), z.read('trail-book.json'))
+        with patch.object(books, 'ROOT', destination/'books'), patch.object(books, 'DATA', destination), \
+                patch.object(tts, 'VOICES', destination/'voices'), patch.object(lex, 'STORE', destination/'rules.json'):
+            portable = routes['import_book'](lean)
+            self.assertEqual((portable['missing'], portable['omitted']), (2, 1))
+            self.assertFalse(tts.VOICES.exists())
+            restored = routes['import_book'](full)
+            self.assertEqual(restored['voices'], 2)
+            self.assertEqual(routes['import_book'](full)['voices'], 0)
+            self.assertEqual(len(routes['catalog']()), 3)
+            for result in (portable, restored):
+                self.assertNotEqual(result['book'], key)
+                copy = books.read(result['book'])
+                self.assertEqual(len(copy['chapters']), 2)
+                self.assertEqual(copy['author'], '作家')
+                self.assertEqual(copy['description'], '项目简介')
+                self.assertEqual((books.ROOT/copy['id']/'images'/copy['cover']).read_bytes(), art)
+                self.assertEqual(copy['chapters'][0]['pictures'], self.c['pictures'])
+                self.assertEqual(copy['defaults'], self.b['defaults'])
+                self.assertEqual(lex.state()['books'][copy['id']], rules)
+                c = copy['chapters'][0]
+                states = books.plan(copy, c, [])[0]
+                self.assertEqual(states[first['id']]['current'], latest)
+                self.assertEqual([t['id'] for t in states[first['id']]['takes']], [latest, earlier])
+                self.assertEqual(states[second['id']]['current'], manual['id'])
+                self.assertTrue(books.mix(books.ROOT/copy['id'], c, states))
+                self.assertEqual(c['lines'][1]['params']['style'], '大声')
+                if result is restored:
+                    ref = Path(c['lines'][1]['params']['references'][0])
+                    self.assertTrue(ref.is_file() and ref.is_relative_to(books.ROOT/copy['id']))
+                    self.assertEqual(copy['roles'], self.b['roles'])
+                c['lines'][0].update(text='こんにちは。', pin='')
+                routes['command'](copy['id'], 'save', dict(copy, chapter=c['id'], lines=c['lines'],
+                                                          name='编辑后', lead=c['lead']))
+                self.assertEqual(books.read(copy['id'])['chapters'][0]['title'], '编辑后')
+            self.assertEqual(routes['import_book'](lean)['missing'], 0)
+            save(tts.VOICES/voice/'info.json', dict(id=voice, name='本机同编号', kind='audio'))
+            conflict = routes['import_book'](full)
+            self.assertNotEqual(books.read(conflict['book'])['roles']['葵']['voice'], voice)
+            self.assertEqual(books.load(tts.VOICES/voice/'info.json')['name'], '本机同编号')
+
+    def test_book_package_invalid_archive_is_not_published(self):
+        import book_packages
+        root = books.ROOT
+        with patch.object(books, 'DATA', root), patch.object(lex, 'STORE', root/'lex.json'):
+            package = book_packages.export(self.b['id'], dict(revision=self.b['revision'], path=str(root),
+                                            includeVoices=False), threading.Lock(), lambda: [])
+            with zipfile.ZipFile(package['path'], 'a') as z:
+                z.writestr('../outside.txt', 'unexpected')
+            with self.assertRaises(HTTPException):
+                book_packages.restore(package, threading.Lock())
+            self.assertEqual(list(root.glob('*/book.json')), [self.folder/'book.json'])
+            self.assertFalse((root/'outside.txt').exists())
+
+    def test_project_folder_and_safe_delete(self):
+        from desktop_tasks import DesktopExecutor
+        app = FastAPI()
+        key = self.b['id']
+        task = dict(kind='tts', bookId=key, state='paused')
+        active = [task]
+        books.install(app, threading.Lock(), lambda: active, None, None)
+        routes = {r.name: r.endpoint for r in app.routes}
+        command = routes['command']
+        other = routes['create'](dict(title='other'))['book']
+        req = dict(revision=self.b['revision'])
+        with patch.object(os, 'startfile', create=True) as start:
+            command(key, 'folder', {})
+            start.assert_called_once_with(self.folder)
+            start.reset_mock()
+            command(key, 'folder', {'images': True})
+            start.assert_called_once_with(self.folder / 'images')
+            self.assertTrue((self.folder / 'images').is_dir())
+            self.assertEqual(books.read(key)['revision'], req['revision'])
+            with self.assertRaises(HTTPException):
+                command('../', 'folder', {})
+            with patch.object(os, 'startfile', side_effect=OSError):
+                with self.assertRaises(HTTPException):
+                    command(key, 'folder', {})
+        with tempfile.TemporaryDirectory(dir=books.ROOT) as data, patch.object(books, 'DATA', Path(data)):
+            with self.assertRaisesRegex(HTTPException, '配音任务'):
+                command(key, 'delete', req)
+            task['bookId'] = other
+            for bad in ({}, {'revision': True}, {'revision': 1}):
+                with self.assertRaises(HTTPException):
+                    command(key, 'delete', bad)
+            archived = Path(data) / 'archived-books' / key
+            archived.mkdir(parents=True)
+            with self.assertRaises(HTTPException):
+                command(key, 'delete', req)
+            archived.rmdir()
+            self.assertEqual(books.read(key), self.b)
+            audio = self.folder / 'audio'
+            audio.mkdir()
+            (audio / 'sample.wav').write_bytes(b'take')
+            command(key, 'delete', req)
+            self.assertEqual([b['id'] for b in routes['catalog']()], [other])
+            self.assertFalse(self.folder.exists())
+            self.assertEqual((archived / 'audio' / 'sample.wav').read_bytes(), b'take')
+            with self.assertRaises(ValueError):
+                DesktopExecutor(None).validate_retry(dict(kind='tts', bookId=key))
+            with self.assertRaises(HTTPException):
+                command(key, 'delete', req)
+
     def test_bookmark_tracks_line_across_edits_without_changing_the_script(self):
         app = FastAPI()
         books.install(app, threading.Lock(), None, None, None)
@@ -37,6 +193,24 @@ class BookTest(unittest.TestCase):
         self.assertEqual(books.reading_mark(self.b)['line'], self.c['lines'][0]['id'])
         self.c['lines'].clear()
         self.assertIsNone(books.reading_mark(self.b))
+
+    def test_reader_shortcuts(self):
+        app = FastAPI()
+        books.install(app, threading.Lock(), None, None, None)
+        actions = {r.name:r.endpoint for r in app.routes}
+        with patch.object(books, 'DATA', self.folder):
+            get, put = actions['reader_shortcuts'], actions['save_reader_shortcuts']
+            self.assertEqual(get(), {})
+            keys = dict(settings='Ctrl+KeyK', play='', previousLine='', PageDown='Alt+Shift+ArrowDown')
+            put(keys)
+            actions['preferences'](dict(vertical=True))
+            for bad in [dict(settings='Space', play='Space'), dict(play=3), dict(play='Ctrl++')]:
+                with self.assertRaises(HTTPException):
+                    put(bad)
+            self.assertEqual(get(), keys)
+            put({})
+            self.assertEqual(get(), {})
+            self.assertTrue(books.reader_preferences()['vertical'])
 
     def test_reader_preferences(self):
         app = FastAPI()

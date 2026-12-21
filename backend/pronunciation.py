@@ -79,7 +79,7 @@ def compile_rules(rows):
 
 
 def snapshot(key=''):
-    if os.getenv('VOICE_STUDIO_PREVIEW') not in ('067','068','069'):
+    if os.getenv('VOICE_STUDIO_PREVIEW') not in ('067','068','069','070'):
         return lambda s: s
     return compile_rules(view(state(), key))
 

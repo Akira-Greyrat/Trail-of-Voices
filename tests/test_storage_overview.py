@@ -32,6 +32,8 @@ class StorageTest(unittest.TestCase):
         self.file(book/'book.json', b'{"title":"Example"}')
         self.file(book/'audio/line.wav')
         self.file(book/'exports/chapter.wav')
+        self.file(self.data/'archived-books/old/book.json', b'{"title":"Archived"}')
+        self.file(self.data/'archived-books/old/audio/line.wav')
         self.file(self.data/'training/actor/project.json', b'{"name":"Actor"}')
         self.file(self.data/'training/actor/runs/final.bin')
         self.file(self.data/'reader-speech/a.wav')
@@ -49,6 +51,8 @@ class StorageTest(unittest.TestCase):
             result = storage.Inventory().report()
         rows = {r['label']: r for r in result['rows']}
         self.assertEqual(rows['Example']['parts']['录音版本'], 3)
+        self.assertEqual(rows['Archived']['group'], '已删除的有声书项目')
+        self.assertEqual(rows['Archived']['parts']['录音版本'], 3)
         self.assertEqual(rows['Actor']['parts']['训练结果'], 3)
         self.assertEqual(rows['Old']['parts']['分析缓存'], 3)
         self.assertEqual(rows['Old']['parts']['导出素材'], 3)

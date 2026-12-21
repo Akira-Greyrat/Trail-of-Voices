@@ -14,6 +14,25 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class Production(unittest.TestCase):
+    def test_performance_review(self):
+        b = self.call('create_book', title='表演检查')
+        target = dict(book=b['book'], chapter=b['chapter'])
+        r = self.call('import_script', **target, revision=b['revision'], lines=[
+            dict(text='[gentle]そう。[sigh][short pause]大丈夫。', params=dict(model='v5')),
+            dict(text='<soft>待って。</soft>', params=dict(model='v5-int8')),
+            dict(text='待って。', params=dict(model='v4.1', style='小さな声で。'), gap=.6),
+            dict(text='[sigh]ええ。', params=dict(model='v4.1')),
+        ])
+        self.assertIn('review_performance', r['next'])
+        review = self.call('review_performance', **target)
+        self.assertEqual(review['revision'], r['revision'])
+        self.assertEqual(review['incompatibleLines'], [4])
+        self.assertEqual(review['counts'], dict(tone=2, sound=2, pause=1, style=1, lineStyle=1,
+                                                gap=3, v5=2, v5Marked=2))
+        self.assertEqual(self.call('get_book', book=b['book'])['revision'], r['revision'])
+        self.change(False, False)
+        self.call('review_performance', **target, fail=True)
+
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
@@ -97,6 +116,13 @@ class Production(unittest.TestCase):
         call('configure_book',**target,revision=b['revision'],roles={'葵':{}},fail=True)
         r = call('configure_book',**target,revision=r['revision'],roles={'葵':{'voice':voice['id']}})
         lines = call('get_chapter',**target)['items']
+        import base64
+        (self.folder/'image.png').write_bytes(base64.b64decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='))
+        r = call('add_book_image',**target,revision=r['revision'],path='image.png',after=lines[0]['id'])
+        r = call('add_book_image',**target,revision=r['revision'],path='image.png',cover=True)
+        view = call('get_chapter', **target)
+        self.assertEqual(view['pictures'], [dict(after=lines[0]['id'], image=view['cover'])])
         self.assertEqual(lines[0]['params']['seed'],42)
         self.assertEqual(lines[0]['gap'],.5)
         self.assertEqual(lines[1]['role'],'旁白')

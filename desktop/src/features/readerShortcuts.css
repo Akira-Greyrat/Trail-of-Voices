@@ -1,0 +1,79 @@
+dialog.decision.readerKeys {
+  width: min(510px, 94vw);
+  max-height: min(780px, 90vh);
+  padding: 18px 22px;
+  overflow: hidden;
+}
+.readerKeys[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.readerKeys small {
+  color: var(--muted);
+  line-height: 1.6;
+}
+.keysTitle,
+.keysFooter,
+.keysList section > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.readerKeys .keysTitle h2,
+.keysFooter > :first-child,
+.keysList span {
+  margin-right: auto;
+}
+.keysList {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 6px;
+  border-block: 1px solid var(--line);
+}
+.keysList h3 {
+  color: var(--rx-ink);
+  font-size: 14px;
+  margin: 15px 0 6px;
+}
+.keysList section > div {
+  padding: 4px 0;
+}
+.keysList section > div:last-child {
+  padding-bottom: 12px;
+}
+.keysList section + section {
+  border-top: 1px solid var(--line);
+}
+.keysList button[aria-pressed] {
+  min-width: 128px;
+  background: var(--soft);
+  padding: 5px 10px;
+  font-size: 13px;
+}
+.keysList button[aria-pressed='true'] {
+  background: var(--highlight);
+  border-color: var(--rx-ink);
+  color: var(--rx-ink);
+}
+.keysList .plain {
+  padding: 5px;
+  color: var(--muted);
+}
+.readerKeys .keyError {
+  color: var(--danger, #ce562d);
+}
+.readingSettings header > button[aria-haspopup='dialog'] {
+  padding: 5px 8px;
+  gap: 5px;
+}
+@media (max-width: 820px) {
+  .readingSettings header {
+    padding-inline: 12px;
+    gap: 3px;
+    flex-wrap: wrap;
+  }
+  .readingSettings header > button {
+    padding-inline: 6px;
+  }
+}

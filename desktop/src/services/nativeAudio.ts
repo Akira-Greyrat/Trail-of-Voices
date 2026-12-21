@@ -13,6 +13,17 @@ export class NativeTrack {
   private timer?: number
   private gain = 1
   private rate = 1
+  private sample?: { seconds: number; at: number }
+  private displayed = 0
+  // Interpolate between native polls without sending a command per animation frame.
+  // A stalled player must not let the reader run ahead indefinitely.
+  displayTime() {
+    if (!this.sample) return
+    const elapsed = Math.min(80, performance.now() - this.sample.at)
+    const time = this.sample.seconds + (elapsed / 1000) * this.rate
+    this.displayed = Math.max(this.displayed, time)
+    return this.displayed
+  }
   private commands: Promise<void> = Promise.resolve()
   constructor(
     private source: string,
@@ -43,13 +54,19 @@ export class NativeTrack {
       void this.enqueue(async () => {
         const at = await this.control('position')
         if (this.stopped || revision !== this.revision) return
-        if (at < 0) return this.ended()
+        if (at < 0) {
+          this.sample = undefined
+          return this.ended()
+        }
+        this.sample = { seconds: this.origin + at, at: performance.now() }
         this.progress(this.origin + at)
         this.poll(revision)
       })
     }, 50)
   }
   play(at: number) {
+    this.sample = undefined
+    this.displayed = at
     const revision = ++this.revision
     clearTimeout(this.timer)
     return this.enqueue(async () => {
@@ -78,6 +95,7 @@ export class NativeTrack {
     })
   }
   pause() {
+    this.sample = undefined
     const revision = ++this.revision
     clearTimeout(this.timer)
     return this.enqueue(async () => {

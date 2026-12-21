@@ -53,6 +53,8 @@ export function useReadingProgress(
   const active = useRef(-1)
   const [cursorLine, setCursorLine] = useState(point.current.index)
   const readRange = useRef<Range | null>(null)
+  const sweep = useRef<HTMLDivElement>(null)
+  const glyph = useRef<{ start: number; end: number; vertical: boolean } | null>(null)
   const [index, setIndex] = useState(-1)
   const [seek, jump] = useState(initial ? { time: initial, play: false } : undefined)
   const [pages, setPages] = useState({ page: 0, count: 1 })
@@ -99,11 +101,28 @@ export function useReadingProgress(
     setPages((old) => (old.page === page && old.count === count ? old : { page, count }))
   }
   function restore() {
+    clearSweep()
     if (!flow.current || pending.current !== undefined) return
     layout(flow.current).place(point.current)
     measure()
   }
-  function highlight(i: number, offset: number) {
+  function clearSweep() {
+    if (glyph.current && sweep.current) sweep.current.style.transform = 'scale(0)'
+    glyph.current = null
+  }
+  function paintSweep(bar: HTMLDivElement, at: number) {
+    const { start, end, vertical } = glyph.current!
+    const part = Math.max(0, Math.min(1, (at - start) / (end - start)))
+    bar.style.transform = (vertical ? 'scaleY(' : 'scaleX(') + part + ')'
+  }
+  function highlight(i: number, offset: number, fraction = 0) {
+    const bar = sweep.current
+    const cached = glyph.current
+    if (bar && cached && i === active.current && offset >= cached.start && offset < cached.end) {
+      return paintSweep(bar, offset + fraction)
+    }
+    if (i === -1 && active.current === -1) return
+    clearSweep()
     const rows = flow.current?.querySelector('article')?.children
     if (i !== active.current) {
       rows?.[active.current]?.classList.remove('readingNow')
@@ -111,20 +130,32 @@ export function useReadingProgress(
       active.current = i
       setIndex(i)
     }
-    // Paint the spoken prefix without splitting text nodes used by pagination
-    // or changing the user's selection. Offsets are estimated from cue time.
+    // Keep completed characters in one native highlight. Measure just the
+    // leading glyph once, then animate its background without changing text.
     const range = readRange.current
     const node = rows?.[i]?.firstElementChild?.firstChild
-    if (!range) return
+    if (!range || !bar || !paper.current || !flow.current) return
     if (!(node instanceof Text)) {
       range.collapse()
       return
     }
-    let end = Math.min(offset + 1, node.length)
-    const code = node.data.charCodeAt(end)
-    if (code >= 0xdc00 && code <= 0xdfff) end++
-    if (range.startContainer !== node) range.setStart(node, 0)
-    if (range.endContainer !== node || range.endOffset !== end) range.setEnd(node, end)
+    const start = offset > 0 && /[\uDC00-\uDFFF]/.test(node.data[offset]) ? offset - 1 : offset
+    const end = Math.min(node.length, start + (node.data.codePointAt(start)! > 0xffff ? 2 : 1))
+    range.setStart(node, 0)
+    range.setEnd(node, start)
+    if (bar.hidden || end <= start) return
+    const char = document.createRange()
+    char.setStart(node, start)
+    char.setEnd(node, end)
+    const rect = char.getBoundingClientRect()
+    const box = paper.current.getBoundingClientRect()
+    const vertical = flow.current.dataset.vertical === 'true'
+    glyph.current = { start, end, vertical }
+    bar.style.left = rect.left - box.left + 'px'
+    bar.style.top = rect.top - box.top + 'px'
+    bar.style.width = rect.width + 'px'
+    bar.style.height = rect.height + 'px'
+    paintSweep(bar, offset + fraction)
   }
   function select(next: Point, play: boolean) {
     clearTimeout(pending.current)
@@ -158,6 +189,7 @@ export function useReadingProgress(
           ? -view.scrollLeft
           : view.scrollTop
     if (Math.abs(pos - expected.current) < 0.1) return
+    clearSweep()
     expected.current = pos
     clearTimeout(pending.current)
     pending.current = window.setTimeout(finishScroll, 140)
@@ -203,13 +235,17 @@ export function useReadingProgress(
       // Seeking to silence keeps the preceding sentence visible, without
       // highlighting it. Leading silence belongs to the chapter start.
       const next = audioPoint(page, Math.max(0, previous), time)
-      highlight(page.cueLines[current] ?? -1, next.offset)
-      if (next.index !== point.current.index) setCursorLine(next.index)
-      if (next.index === point.current.index && next.offset === point.current.offset) return
-      point.current = next
-      const view = layout(flow.current)
-      view.place(next, true)
-      if (view.position !== layout(flow.current).position) measure()
+      if (next.index !== point.current.index || next.offset !== point.current.offset) {
+        if (next.index !== point.current.index) setCursorLine(next.index)
+        point.current = next
+        const view = layout(flow.current)
+        view.place(next, true)
+        if (view.position !== layout(flow.current).position) measure()
+      }
+      if (current < 0) return highlight(-1, 0)
+      const [start, end] = page.cues[current]
+      const progress = ((time - start) / (end - start)) * page.lines[next.index].text.length
+      highlight(next.index, next.offset, Math.max(0, progress - next.offset))
     },
     [page],
   )
@@ -290,6 +326,8 @@ export function useReadingProgress(
   const after = page.cueLines.findIndex((line) => line > cursorLine)
   const before = page.cueLines.findIndex((line) => line >= cursorLine)
   return {
+    sweep,
+    point: () => point.current,
     previousLine: page.cueLines[(before < 0 ? page.cueLines.length : before) - 1],
     nextLine: page.cueLines[after],
     pages,

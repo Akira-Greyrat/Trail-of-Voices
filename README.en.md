@@ -11,7 +11,7 @@
 <p align="center">Read EPUB and TXT books in horizontal or vertical layouts. Turn a chapter into a Japanese audiobook, compare takes line by line, and export audio with timed subtitles.</p>
 
 <p align="center">
-  <code>Windows x64</code>　<code>v0.6.9 preview</code>　<a href="LICENSE">AGPL-3.0</a>
+  <code>Windows x64</code>　<code>v0.7.0 source preview</code>　<a href="LICENSE">AGPL-3.0</a>
 </p>
 
 <p align="center">
@@ -25,7 +25,11 @@
 <a id="start"></a>
 ## Quick start
 
-**Windows x64**　[Installer EXE](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.6.9-preview.1/Trail-of-Voices-0.6.9-preview.1-Windows-x64-Setup.exe) · [Portable ZIP](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.6.9-preview.1/Trail-of-Voices-0.6.9-preview.1-Windows-x64-Portable.zip) · [Release notes](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/tag/v0.6.9-preview.1)
+**v0.7.0 source preview**　[Build from source](#build) to organize your shelf with tags, favorites, and reading status. Search inside books, add bookmarks, and customize shortcuts in the reader or the app settings. When importing WAV or MP3, put a UTF-8 SRT with the same base name alongside it for synchronized captions. Playback resumes by time even without captions.
+
+Add local images in **有声书 → 封面与插图**, or select a line and click **插图**. Right-click the book title to export an editable `.book.zip` project with its cover and illustrations. Voice assets are optional.
+
+**Windows x64 · v0.6.9**　[Installer EXE](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.6.9-preview.1/Trail-of-Voices-0.6.9-preview.1-Windows-x64-Setup.exe) · [Portable ZIP](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.6.9-preview.1/Trail-of-Voices-0.6.9-preview.1-Windows-x64-Portable.zip) · [Release notes](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/tag/v0.6.9-preview.1)
 
 The installer adds a Start menu shortcut for the current user. Uninstalling keeps projects and downloaded resources.
 
@@ -63,7 +67,7 @@ Choose **阅读 → 导入书籍** or drag several files onto the shelf. Try [Th
 
 </details>
 
-Right-click selected text to look up a Japanese word in Chinese or hear it spoken. These actions require the dictionary and speech runtime respectively. To start an audiobook, right-click a book or chapter and choose **全书转为有声书 / 本章转为有声书**. The new project copies the text and assigns it to the narrator. Cast other characters and generate audio there. Your book and progress stay intact.
+Right-click selected text to look up a Japanese word in Chinese or hear it spoken. These actions require the dictionary and speech runtime respectively. To start an audiobook, right-click a book or chapter and choose **全书转为有声书 / 本章转为有声书**. The new project copies the cover, illustrations in the selected range, and text. All lines start with the narrator. Cast other characters and generate audio there. Your book and progress stay intact.
 
 <a id="script"></a>
 ## Try a scene from *The Station Across the Sea*
@@ -155,8 +159,8 @@ To bundle the voices, copy the entire `builtin-voices/` folder from the matching
 npm.cmd --prefix desktop ci
 npm.cmd --prefix desktop run build
 cargo build --manifest-path shell/Cargo.toml --release --locked
-Copy-Item -LiteralPath .\shell\target\release\voicestudio.exe -Destination '声の軌跡 0.6.9 预览.exe'
-& '.\声の軌跡 0.6.9 预览.exe'
+Copy-Item -LiteralPath .\shell\target\release\voicestudio.exe -Destination '声の軌跡 0.7.0 预览.exe'
+& '.\声の軌跡 0.7.0 预览.exe'
 ```
 
 <details>

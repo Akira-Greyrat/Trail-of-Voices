@@ -33,6 +33,12 @@ def sample_file(index):
     return f'sample-{index}.wav' if index else 'sample.wav'
 
 
+def validate_weights(folder):
+    with (folder/WEIGHT).open('rb') as f:
+        size = int.from_bytes(f.read(8),'little')
+        require(0<size<16_000_000 and isinstance(json.loads(f.read(size)),dict), '权重格式不正确')
+
+
 def voice_files(item):
     return [sample_file(i) for i in range(1+len(item.get('extraSamples', [])))] + [
         'adapter/'+name for name in FILES]
@@ -199,9 +205,7 @@ class Bundle:
         for name in FILES:
             if sub+name in self.entries:
                 self.copy(sub+name, dest/name)
-        with (dest/WEIGHT).open('rb') as f:
-            size = int.from_bytes(f.read(8),'little')
-            require(0<size<16_000_000 and isinstance(json.loads(f.read(size)),dict), '权重格式不正确')
+        validate_weights(dest)
         refs = selected['references']
         if req.get('reference'):
             require(any(r['path']==req['reference'] for r in refs),'请重新选择参考音频')

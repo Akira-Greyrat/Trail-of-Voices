@@ -109,8 +109,9 @@ class Inventory:
             except (OSError, ValueError, AttributeError):
                 title = job.name
             self.add(job, '分离项目', str(title), detail=project_detail)
-        self.records(DATA/'books', 'book.json', 'title', '有声书',
-                     {'audio': '录音版本', 'exports': '章节合成', 'excerpts': '选段试听'})
+        for folder, group in [('books', '有声书'), ('archived-books', '已删除的有声书项目')]:
+            self.records(DATA/folder, 'book.json', 'title', group,
+                         {'audio': '录音版本', 'exports': '章节合成', 'excerpts': '选段试听'})
         self.records(DATA/'ebooks', 'index.json', 'title', '阅读与词典',
                      {'images': '封面与插图', 'chapters': '电子书正文'})
         self.records(DATA/'training', 'project.json', 'name', '训练',
@@ -123,6 +124,7 @@ class Inventory:
             ('speech-profiles.json', '音色与生成', '音色参数'),
             ('reader-speech', '阅读与词典', '选词配音缓存'),
             ('reader.json', '阅读与词典', '阅读设置'),
+            ('reader-shortcuts.json', '阅读与词典', '阅读快捷键'),
             ('reading-dictionary', '阅读与词典', '日中词库与下载包'),
             ('pronunciation.json', '阅读与词典', '自定义读音'),
             ('词典导出', '阅读与词典', '词典导出'),
@@ -203,10 +205,10 @@ class Inventory:
         self.add(ROOT/'builtin-voices', '音色与生成', '内置音色与 LoRA')
         for name, label in [('runtime/python', 'Python'), ('runtime/ffmpeg', 'FFmpeg'),
                             ('runtime', '其他运行组件'), ('vendor', 'Python 依赖'),
-                            ('backend', '本地服务'), ('web', '共享界面'), ('desktop/dist-069', '预览版界面')]:
+                            ('backend', '本地服务'), ('web', '共享界面'), ('desktop/dist-070', '预览版界面')]:
             self.add(ROOT/name, '程序与运行库', label)
         for item in ROOT.iterdir():
-            if item.name.startswith('声の軌跡') and item.suffix == '.exe' and '0.6.9' not in item.name:
+            if item.name.startswith('声の軌跡') and item.suffix == '.exe' and '0.7.0' not in item.name:
                 self.add(item, '便携包与其他版本', item.name)
             elif item.suffix.lower() in ('.dll', '.exe', '.md', '.txt') or item.name == 'LICENSE':
                 self.add(item, '程序与运行库', item.name)

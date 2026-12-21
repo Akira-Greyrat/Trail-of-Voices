@@ -17,7 +17,7 @@ export default defineConfig({
     },
   },
   build: {
-    outDir: 'dist-069',
+    outDir: 'dist-070',
     target: 'es2022',
     license: true,
     rollupOptions: {

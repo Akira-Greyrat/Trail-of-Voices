@@ -1,3 +1,5 @@
+import { useScriptPages } from './useScriptPages'
+import { BookImages, ArtStrip, type Artwork, type Picture } from './BookImages'
 import { Pronunciation } from './Pronunciation'
 import { available as modelReady, family, voiceModel, matches } from '../services/models'
 import { ContextMenu, type Point } from '../components/ContextMenu'
@@ -16,10 +18,10 @@ import {
 import { createPortal } from 'react-dom'
 import { issue, Parameters, PerformanceBar, TagBar, useTags } from './SpeechControls'
 import { ask } from '../components/Decision'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { useQuery } from '@tanstack/react-query'
-import { Button, Choice, Icon, Numeric, ErrorView } from '../components/ui'
+import { Button, Choice, Icon, Numeric, ErrorView, Toggle } from '../components/ui'
 import { AudioPlayer } from '../components/AudioPlayer'
 import { api, choose, endpoint, invalidate, queue, refreshQueue, speech, when } from '../services/api'
 import { registerDraftSave, clean, go, notify, workspace, setPanel } from '../stores/workspace'
@@ -31,13 +33,14 @@ type Selection = { book: string; chapter: string }
 export type Catalog = {
   id: string
   title: string
+  revision: number
   chapters: { id: string; title: string; count: number }[]
 }[]
 type Recording = Pick<Take, 'id' | 'text' | 'duration' | 'frames' | 'rate'> & { role: string } & (
     { importedFile: string } | Pick<Take, 'style' | 'voiceName' | 'seed'>
   )
 type Status = { failure?: string; current: string; pending: string; reason: string; takes: Recording[] }
-type Script = {
+type Script = Artwork & {
   title: string
   revision: number
   chapter: string
@@ -87,9 +90,151 @@ export function BookTree() {
     </div>
   )
 }
-function Directory() {
+type Transfer = { book: Catalog[number] } | { path: string }
+type ImportResult = Selection & {
+  title: string
+  missing: number
+  omitted: number
+  voices: number
+  takes: number
+}
+function ProjectDialog({
+  transfer,
+  close,
+}: {
+  transfer: Transfer
+  close: (result?: ImportResult) => Promise<void>
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [includeVoices, include] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const exporting = 'book' in transfer
+  useLayoutEffect(() => {
+    const el = dialog.current!
+    el.showModal()
+    return () => el.close()
+  }, [])
+  async function run() {
+    setBusy(true)
+    setError('')
+    try {
+      if (exporting) {
+        const path = await choose('out')
+        if (!path) return
+        const { id, revision } = transfer.book
+        const result = await api<{ path: string }>('books/' + id + '/package', {
+          revision,
+          path,
+          includeVoices,
+        })
+        await close()
+        await ask(result.path, { title: '项目已导出', info: true, accept: '完成' })
+      } else {
+        const result = await api<ImportResult>('books/import', { path: transfer.path })
+        await close(result)
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '操作失败，请重试')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return createPortal(
+    <dialog
+      ref={dialog}
+      className="decision bookTransfer"
+      aria-labelledby="bookTransferTitle"
+      onCancel={(e) => {
+        e.preventDefault()
+        if (!busy) close()
+      }}
+    >
+      <h2 id="bookTransferTitle">{exporting ? '导出有声书项目' : '导入有声书项目'}</h2>
+      {exporting ? (
+        <>
+          <p>
+            《{transfer.book.title}》共 {transfer.book.chapters.length}{' '}
+            章。项目包包含封面、插图、剧本、角色配置、本书读音词典和各句的录音版本。
+          </p>
+          <Toggle label="包含音色资源" value={includeVoices} onChange={include} disabled={busy} />
+          <p>
+            {includeVoices
+              ? '随包保存本书引用的音色、LoRA 和参考音频。请确认有权分享这些素材。基础模型需单独配置。'
+              : '仅保存音色关联。换电脑后可能需要重新分配音色和参考音频，已有录音仍可播放。'}
+          </p>
+        </>
+      ) : (
+        <>
+          <p>{transfer.path}</p>
+          <p>
+            将创建独立副本，保留原项目。包内音色会加入音色库，当前录音会固定到对应台词。请仅导入可信来源的项目包。
+          </p>
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+      <div className="actions">
+        <Button disabled={busy} onClick={() => close()}>
+          取消
+        </Button>
+        <Button className="primary" disabled={busy} onClick={run}>
+          {exporting ? (busy ? '正在导出…' : '选择导出目录') : busy ? '正在导入…' : '确认导入'}
+        </Button>
+      </div>
+    </dialog>,
+    document.body,
+  )
+}
+
+function Directory({ setDeleting }: { setDeleting: (value: boolean) => void }) {
   const { data, at } = useSelection()
   const [query, setQuery] = useState('')
+  const [menu, setMenu] = useState<Point & { id: string }>()
+  const [transfer, setTransfer] = useState<Transfer>()
+  async function finishTransfer(result?: ImportResult) {
+    setTransfer(undefined)
+    if (!result) return
+    // The newest book becomes the implicit first row on refresh. Keep the
+    // original editor mounted until the normal draft check has completed.
+    if (at) select.setState({ at })
+    setQuery('')
+    await invalidate('books', 'tts/info', 'storage/overview')
+    await open({ book: result.book, chapter: result.chapter })
+    const message = `已导入《${result.title}》，共 ${result.takes} 个录音版本，新增 ${result.voices} 个音色。`
+    if (result.missing || result.omitted) {
+      await ask(
+        message + `\n缺少 ${result.missing} 个音色、${result.omitted} 段参考音频，请在重新生成前补充。`,
+        {
+          title: '项目已导入',
+          info: true,
+        },
+      )
+    } else notify(message)
+  }
+  const project = data.find((b) => b.id === menu?.id)
+  async function remove(book: Catalog[number]) {
+    setMenu(undefined)
+    const current = at?.book === book.id
+    if (current && workspace.getState().dirty) {
+      notify('当前章节有未保存的修改，请先保存再删除项目')
+      return
+    }
+    const confirmed = await ask(
+      `《${book.title}》共 ${book.chapters.length} 章。删除后将从有声书和阅读书架移除。已保存的文件仍占用磁盘空间，可在「设置 → 空间管理 → 已删除的有声书项目」查看。`,
+      { title: '删除有声书项目？', accept: '删除项目' },
+    )
+    if (!confirmed) return
+    setDeleting(true)
+    try {
+      await api('books/' + book.id + '/delete', { revision: book.revision })
+      if (current) select.setState({ at: null })
+      void invalidate('storage/overview')
+      notify('已删除《' + book.title + '》，项目文件已归档')
+    } finally {
+      await invalidate('books')
+      setDeleting(false)
+    }
+  }
   const term = query.trim().toLowerCase()
   const matches = data
     .map((b) =>
@@ -115,12 +260,30 @@ function Directory() {
           onChange={(e) => setQuery(e.target.value)}
         />
       </label>
+      <Button
+        className="bookImport"
+        icon="folder"
+        onClick={async () => {
+          const path = await choose('book')
+          if (path) setTransfer({ path })
+        }}
+      >
+        导入项目
+      </Button>
+      {transfer && <ProjectDialog transfer={transfer} close={finishTransfer} />}
       <nav aria-label="书籍目录">
         {term && !matches.length && <small>没有匹配的书籍或章节</small>}
         {data.length === 0 && <small>新建的书籍和章节会显示在这里</small>}
         {matches.map((b) => (
           <details key={b.id} open={!!term || at?.book === b.id}>
-            <summary title={b.title}>
+            <summary
+              title={b.title}
+              onContextMenu={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+                setMenu({ id: b.id, x: e.clientX, y: e.clientY })
+              }}
+            >
               <Icon name="book" />
               {b.title}
             </summary>
@@ -128,9 +291,9 @@ function Directory() {
               <button
                 key={c.id}
                 title={c.title}
-                aria-current={at?.chapter === c.id}
+                aria-current={at?.book === b.id && at.chapter === c.id}
                 onClick={() => {
-                  if (at?.chapter !== c.id) open({ book: b.id, chapter: c.id })
+                  if (at?.book !== b.id || at.chapter !== c.id) open({ book: b.id, chapter: c.id })
                 }}
               >
                 <span>{c.title}</span>
@@ -141,15 +304,47 @@ function Directory() {
         ))}
       </nav>
       <small>{data.length} 本书 · 本地保存</small>
+      {menu && project && (
+        <ContextMenu point={menu} close={() => setMenu(undefined)}>
+          <small style={{ overflowWrap: 'anywhere' }}>{project.title}</small>
+          <Button
+            icon="download"
+            onClick={() => {
+              setMenu(undefined)
+              if (at?.book === project.id && workspace.getState().dirty)
+                return notify('请先保存当前章节的修改，再导出项目')
+              setTransfer({ book: project })
+            }}
+          >
+            导出项目
+          </Button>
+          <Button
+            icon="folder"
+            onClick={async () => {
+              setMenu(undefined)
+              await api('books/' + project.id + '/folder', {})
+            }}
+          >
+            打开所在文件夹
+          </Button>
+          <Button className="destructive" icon="trash" onClick={() => remove(project)}>
+            删除项目
+          </Button>
+        </ContextMenu>
+      )}
     </DirectoryPane>
   )
 }
 const ScriptImport = lazy(() => import('./ScriptImport'))
 export function Books() {
   const dir = select((s) => s.directory)
+  const [deleting, setDeleting] = useState(false)
   return (
-    <div className={'readingDesk ' + (dir === false ? 'closed' : dir ? 'opened' : 'auto')}>
-      <Directory />
+    <div
+      inert={deleting}
+      className={'readingDesk ' + (dir === false ? 'closed' : dir ? 'opened' : 'auto')}
+    >
+      <Directory setDeleting={setDeleting} />
       <div className="manuscript">
         <BookContent />
       </div>
@@ -291,13 +486,13 @@ const labels: Record<keyof Role, string> = {
   cfgStyle: '风格引导',
   cfgText: '文本引导',
 }
-const pageSize = 25
 function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: View; env: Speech }) {
   const [draft, setDraft] = useState<Script>()
   const [busy, setBusy] = useState(false)
   const importDraft = useRef('')
   const [importing, setImporting] = useState(saved.lines.length === 0)
   const [adding, add] = useState(false)
+  const [artAt, manageArt] = useState<string>()
   const [chapterTitle, setChapterTitle] = useState('')
   const [newName, setNewName] = useState<string | null>(null)
   const [active, setActive] = useState('')
@@ -335,7 +530,7 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
   useLayoutEffect(() => {
     if (player) document.querySelector('.bookPlayer')?.scrollIntoView({ block: 'nearest' })
   }, [player?.id])
-  const [page, setPage] = useState(0)
+  const [cursor, setCursor] = useState(0)
   const [filter, setFilter] = useState(false)
   const [speaker, setSpeaker] = useState('')
   const [query, setQuery] = useState('')
@@ -346,6 +541,14 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
   const filtered = !!(filter || speaker || term)
   const doc = draft || saved
   const { lines, roles } = doc
+  const byAnchor = useMemo(() => {
+    const map = new Map<string, Picture[]>()
+    for (const pic of doc.pictures || []) {
+      if (!map.has(pic.after)) map.set(pic.after, [])
+      map.get(pic.after)!.push(pic)
+    }
+    return map
+  }, [doc.pictures])
   const roleNames = Object.keys(roles)
   const currentRole = roleNames.includes(role) ? role : roleNames[0] || '旁白'
 
@@ -423,9 +626,18 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
       return text.includes(term) || text.replace(/<\/?[\w-]+>|\[[^\]]+\]/g, '').includes(term)
     })
   const available = indices.some((i) => !states[i].pending && !states[i].current && !states[i].reason)
-  const pages = Math.max(1, Math.ceil(indices.length / pageSize))
-  const currentPage = Math.min(pages - 1, page)
-  const shown = indices.slice(currentPage * pageSize, (currentPage + 1) * pageSize)
+  const { viewport, shown, currentPage, pages, startOf } = useScriptPages(
+    lines,
+    indices,
+    byAnchor,
+    cursor,
+  )
+  function turnPage(page: number) {
+    const i = startOf(page)
+    setCursor(i)
+    setActive(lines[i].id)
+    viewport.current?.scrollTo(0, 0)
+  }
   const index = shown.find((i) => lines[i].id === active) ?? shown[0]
   const selected = lines[index]
   const batch = indices.filter((i) => picked.has(lines[i].id))
@@ -440,7 +652,7 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
   }
   function resetResults() {
     clearPicked()
-    setPage(0)
+    setCursor(0)
     setSpacing(undefined)
     setEditingText('')
   }
@@ -497,6 +709,8 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
   function selectLine(id: string) {
     setRoleTarget('')
     setActive(id)
+    const i = lines.findIndex((x) => x.id === id)
+    if (i >= 0) setCursor(i)
   }
   function openDefaults(name: string) {
     setMenu(undefined)
@@ -525,6 +739,18 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
   function change(patch: Partial<Script>) {
     setExcerpt('')
     play(undefined)
+    if (patch.lines && doc.pictures?.length && !patch.pictures) {
+      const ids = new Set(patch.lines.map((x) => x.id))
+      if (doc.pictures.some((p) => p.after && !ids.has(p.after))) {
+        const previous = new Map<string, string>()
+        let last = ''
+        for (const x of lines) {
+          if (ids.has(x.id)) last = x.id
+          previous.set(x.id, last)
+        }
+        patch.pictures = doc.pictures.map((p) => ({ ...p, after: previous.get(p.after) || '' }))
+      }
+    }
     setDraft({ ...doc, ...patch })
     workspace.setState({ dirty: true })
   }
@@ -582,10 +808,10 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
     setMulti(false)
     selectLine(newRows[0].id)
     focusLine(newRows[0], newRows[0].text.length)
-    setPage(Math.floor(lines.length / pageSize))
+    setCursor(lines.length)
     setImporting(false)
   }
-  async function action(kind: string, updated?: Script, target?: string | string[]) {
+  async function action(kind: string, updated?: Script, target?: string | string[], artwork?: Artwork) {
     if (busy) return
     setBusy(true)
     try {
@@ -597,6 +823,11 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
         const { title, name, chapter, lead, lines, roles, defaults } = changes
         const result = await api<{ revision: number }>(base + 'save', {
           revision,
+          artwork:
+            artwork ??
+            (changes.pictures !== saved.pictures
+              ? { cover: changes.cover, pictures: changes.pictures }
+              : undefined),
           title,
           name,
           chapter,
@@ -613,7 +844,7 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
       const req = { revision, chapter: at.chapter }
       if (kind === 'import') {
         await api(base + kind, { ...req, line: target, path: recording })
-        await invalidate(path)
+        await invalidate('books', path)
         if (versions.current && versions.current.dataset.line === target) versions.current.open = true
         notify('已导入并选用本句录音')
       } else if (kind === 'append') {
@@ -673,14 +904,19 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
       time = (Math.round(time * rate) + t.frames + Math.round(x.gap * rate)) / rate
     } else time += t.duration + x.gap
   })
-  function setRows(rows: Line[], at: number, pos = 0) {
+  function setRows(rows: Line[], at: number, pos = 0, splitId?: string) {
     if (rows.length > 3000) throw Error('每章最多 3000 句')
     resetFilters()
     setMulti(false)
-    change({ lines: rows })
-    setPage(Math.floor(at / pageSize))
+    if (splitId && doc.pictures?.some((p) => p.after === splitId)) {
+      change({
+        lines: rows,
+        pictures: doc.pictures.map((p) => (p.after === splitId ? { ...p, after: rows[at].id } : p)),
+      })
+    } else change({ lines: rows })
     if (rows[at]) {
       selectLine(rows[at].id)
+      setCursor(at)
       focusLine(rows[at], pos)
     }
   }
@@ -706,7 +942,7 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
         gap: n === items.length - 1 ? x.gap : 0.4,
       })),
     )
-    setRows(rows, i + items.length - 1, items[items.length - 1].length)
+    setRows(rows, i + items.length - 1, items[items.length - 1].length, x.id)
   }
   async function split(i: number, pos: number, seconds: number) {
     const x = lines[i],
@@ -735,7 +971,7 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
       { ...x, text: left, gap: seconds, pin: '' },
       { ...line(x.role, right, x.gap), params: { ...x.params } },
     )
-    setRows(rows, i + 1)
+    setRows(rows, i + 1, 0, x.id)
   }
   async function operate(i: number, k: LineAction, span: Span) {
     const x = lines[i]
@@ -854,6 +1090,16 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
             }}
           />
         ))}
+      {!multi && selected && (
+        <Button
+          className="gapButton"
+          icon="image"
+          title="在选中台词后添加图片"
+          onClick={() => manageArt(selected.id)}
+        >
+          插图
+        </Button>
+      )}
       <Pop.Root
         open={!!spacing}
         onOpenChange={(b) => {
@@ -1319,6 +1565,24 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
 
   return (
     <div className="bookStudio" inert={busy}>
+      {artAt !== undefined && (
+        <BookImages
+          book={at.book}
+          lines={lines}
+          initial={artAt}
+          dirty={!!draft}
+          images={doc}
+          close={() => manageArt(undefined)}
+          save={async (artwork) => {
+            if (draft) await action('save', draft, undefined, artwork)
+            else {
+              await api(base + 'artwork', { revision: doc.revision, chapter: at.chapter, artwork })
+              await invalidate('books', path)
+              notify('已保存封面与插图')
+            }
+          }}
+        />
+      )}
       <header className="line chapterHead">
         <h1>有声书</h1>
         <div className="bookTitle">
@@ -1349,7 +1613,7 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
               resetFilters()
               setMulti(true)
               setPicked(new Set(ids))
-              setPage(Math.floor(lines.findIndex((x) => x.id === ids[0]) / pageSize))
+              setCursor(lines.findIndex((x) => x.id === ids[0]))
               setImporting(false)
             }}
           />
@@ -1444,7 +1708,6 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
             onLocate={(i) => {
               resetFilters()
               setMulti(false)
-              setPage(Math.floor(i / pageSize))
               selectLine(lines[i].id)
               requestAnimationFrame(() =>
                 document.getElementById('book-' + lines[i].id)?.scrollIntoView({ block: 'center' }),
@@ -1523,6 +1786,9 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
             </div>
           )}
           <div className="actions">
+            <Button icon="image" onClick={() => manageArt(selected?.id || '')}>
+              封面与插图
+            </Button>
             <Button icon="file" onClick={() => setImporting(!importing)}>
               {importing ? '收起导入' : '导入剧本'}
             </Button>
@@ -1547,71 +1813,76 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
         {!!lines.length && (
           <>
             {(indices.length > 0 || multi) && toolbar}
-            {shown.map((i) => {
-              const x = lines[i],
-                s = states[i]
-              const info = s.current
-                ? x.pin
-                  ? '已选用'
-                  : '已完成'
-                : s.pending
-                  ? '排队或生成中'
-                  : s.reason || s.failure || (s.takes.length ? '待更新' : '待生成')
-              return (
-                <ScriptRow
-                  key={x.id}
-                  i={i}
-                  x={x}
-                  stamp={starts[i]}
-                  duration={s.takes.find((t) => t.id === s.current)?.duration}
-                  playing={playingTake === s.current}
-                  onHear={() => {
-                    selectLine(x.id)
-                    hear(s.current, '第 ' + (i + 1) + ' 句 · ' + x.role)
-                  }}
-                  names={roleNames}
-                  active={!multi && !editingRole && selected === x}
-                  checked={multi ? picked.has(x.id) : undefined}
-                  editing={(focused) => setEditingText(focused ? x.id : '')}
-                  canMoveUp={i > 0 && indices.includes(i - 1)}
-                  toggle={(range) => togglePicked(i, range)}
-                  roleMenu={(e) => roleMenu(e, x.role)}
-                  ready={canGenerate}
-                  current={!!s.current}
-                  last={!indices.includes(i + 1)}
-                  pending={!!s.pending}
-                  reason={s.reason}
-                  info={info}
-                  tones={tones}
-                  v5={family(resolved(doc, x).model) === 'v5'}
-                  select={() => selectLine(x.id)}
-                  run={(k, span) => operate(i, k, span)}
-                  patch={(patch) => replace(i, patch)}
-                  paste={(text) => paste(i, text)}
-                />
-              )
-            })}
-            {!indices.length && (
-              <div className="emptyScript">
-                <span>{filter && !term && !speaker ? '本章已全部配音' : '没有匹配的台词'}</span>
-                <Button className="plain" onClick={resetFilters}>
-                  清除筛选
-                </Button>
-              </div>
-            )}
-            {pages > 1 && (
-              <div className="actions bookPages">
-                <Button disabled={!currentPage} onClick={() => setPage(currentPage - 1)}>
-                  上一页
-                </Button>
-                <span>
-                  {currentPage + 1} / {pages}
-                </span>
-                <Button disabled={currentPage + 1 === pages} onClick={() => setPage(currentPage + 1)}>
-                  下一页
-                </Button>
-              </div>
-            )}
+            <div ref={viewport} className="scriptViewport">
+              {shown.map((i) => {
+                const x = lines[i],
+                  s = states[i]
+                const info = s.current
+                  ? x.pin
+                    ? '已选用'
+                    : '已完成'
+                  : s.pending
+                    ? '排队或生成中'
+                    : s.reason || s.failure || (s.takes.length ? '待更新' : '待生成')
+                return (
+                  <Fragment key={x.id}>
+                    {i === 0 && (
+                      <ArtStrip book={at.book} items={byAnchor.get('')} edit={() => manageArt('')} />
+                    )}
+                    <ScriptRow
+                      i={i}
+                      x={x}
+                      stamp={starts[i]}
+                      duration={s.takes.find((t) => t.id === s.current)?.duration}
+                      playing={playingTake === s.current}
+                      onHear={() => {
+                        selectLine(x.id)
+                        hear(s.current, '第 ' + (i + 1) + ' 句 · ' + x.role)
+                      }}
+                      names={roleNames}
+                      active={!multi && !editingRole && selected === x}
+                      checked={multi ? picked.has(x.id) : undefined}
+                      editing={(focused) => setEditingText(focused ? x.id : '')}
+                      canMoveUp={i > 0 && indices.includes(i - 1)}
+                      toggle={(range) => togglePicked(i, range)}
+                      roleMenu={(e) => roleMenu(e, x.role)}
+                      ready={canGenerate}
+                      current={!!s.current}
+                      last={!indices.includes(i + 1)}
+                      pending={!!s.pending}
+                      reason={s.reason}
+                      info={info}
+                      tones={tones}
+                      v5={family(resolved(doc, x).model) === 'v5'}
+                      select={() => selectLine(x.id)}
+                      run={(k, span) => operate(i, k, span)}
+                      patch={(patch) => replace(i, patch)}
+                      paste={(text) => paste(i, text)}
+                    />
+                    <ArtStrip book={at.book} items={byAnchor.get(x.id)} edit={() => manageArt(x.id)} />
+                  </Fragment>
+                )
+              })}
+              {!indices.length && (
+                <div className="emptyScript">
+                  <span>{filter && !term && !speaker ? '本章已全部配音' : '没有匹配的台词'}</span>
+                  <Button className="plain" onClick={resetFilters}>
+                    清除筛选
+                  </Button>
+                </div>
+              )}
+            </div>
+            <div className="actions bookPages" style={{ visibility: pages > 1 ? 'visible' : 'hidden' }}>
+              <Button disabled={!currentPage} onClick={() => turnPage(currentPage - 1)}>
+                上一页
+              </Button>
+              <span>
+                {currentPage + 1} / {pages}
+              </span>
+              <Button disabled={currentPage + 1 === pages} onClick={() => turnPage(currentPage + 1)}>
+                下一页
+              </Button>
+            </div>
           </>
         )}
       </section>

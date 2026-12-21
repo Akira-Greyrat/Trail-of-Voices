@@ -170,6 +170,13 @@ SCRIPT = """
     if (!document.querySelector('.immersive .player[data-engine="native"]') ||
         Number(document.querySelector('.immersive .wave input').value)<=at) throw Error('Native speed switch failed')
     if (!CSS.highlights.get('read-prefix')?.size) throw Error('No progress highlight')
+    const sweep=await find('.readingSweep')
+    const frames=new Set()
+    for (let i=0; i<12; i++) {
+      await new Promise(resolve=>requestAnimationFrame(resolve))
+      if (!sweep.hidden) frames.add(sweep.style.transform)
+    }
+    if (frames.size<3) throw Error('No smooth progress between native samples')
     const direction=await find('.readingSettings [aria-label="阅读方向"] button:last-child')
     direction.click()
     const vertical=await find('.readingFlow[data-vertical="true"]')
@@ -304,7 +311,7 @@ def smoke(folder):
     for name, value in [('request', config), ('media', {'duration': 90.0}),
                         ('status', {'state': 'done', 'percent': 100, 'action': 'process'})]:
         (project / (name + '.json')).write_text(json.dumps(value), 'utf8')
-    with (base / 'desktop/dist-069/index.html').open('a', encoding='utf8') as html:
+    with (base / 'desktop/dist-070/index.html').open('a', encoding='utf8') as html:
         dictionary = data / '词典测试.zip'
         with ZipFile(dictionary, 'w') as archive:
             archive.writestr('index.json', json.dumps(dict(format=3, title='sample')))

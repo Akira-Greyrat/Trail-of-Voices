@@ -5,7 +5,7 @@ const fs = require('node:fs'),
 const { chromium } = require('playwright-core')
 const root = path.resolve(__dirname, '../..')
 fs.mkdirSync(path.join(root, 'work'), { recursive: true })
-const data = fs.mkdtempSync(path.join(root, 'work', 'v069-'))
+const data = fs.mkdtempSync(path.join(root, 'work', 'v070-'))
 console.log(data)
 const sample = path.join(data, 'test.wav')
 if (process.env.VOICE_TEST_WAV) fs.copyFileSync(process.env.VOICE_TEST_WAV, sample)
@@ -37,7 +37,7 @@ const server = spawn(
       PYTHONPATH: path.join(root, 'vendor'),
       PYTHONUTF8: '1',
       VOICE_STUDIO_DATA: data,
-      VOICE_STUDIO_PREVIEW: '069',
+      VOICE_STUDIO_PREVIEW: '070',
     },
     windowsHide: true,
   },

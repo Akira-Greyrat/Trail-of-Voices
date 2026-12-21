@@ -87,6 +87,7 @@ type Props = {
   toggleRequested?: boolean
   onToggleHandled?: () => void
   onPosition?: (time: number) => void
+  smoothPosition?: boolean
   onPlayingChange?: (playing: boolean) => void
 }
 export function AudioPlayer({
@@ -105,6 +106,7 @@ export function AudioPlayer({
   onToggleHandled,
   onPlayingChange,
   onPosition,
+  smoothPosition,
 }: Props) {
   const ref = useRef<HTMLAudioElement>(null),
     [position, seek] = useState(start),
@@ -121,6 +123,7 @@ export function AudioPlayer({
   const audio = useQuery({
     queryKey: ['audio', path, body, peaks],
     queryFn: async ({ signal }) => {
+      if (stream && !peaks) return { values: [], blob: null }
       if (peaks)
         return {
           values: (await (await request(peaks, undefined, signal)).json()) as number[],
@@ -170,7 +173,7 @@ export function AudioPlayer({
       if (
         e.code !== 'Space' ||
         e.defaultPrevented ||
-        (e.target as Element).closest('input,select,button,textarea,[role=dialog],[role=listbox]')
+        (e.target as Element).closest('input,select,button,textarea,dialog,[role=dialog],[role=listbox]')
       )
         return
       e.preventDefault()
@@ -264,9 +267,22 @@ export function AudioPlayer({
   }, [stream, blob, peaks, start, end, auto, nativeDuration, path])
   const span = Math.max(0.01, stop - start),
     frac = Math.max(0, Math.min(1, (position - start) / span))
+  const animate = smoothPosition && playing
   useEffect(() => {
-    onPosition?.(position)
-  }, [position, onPosition])
+    if (!animate || document.hidden) onPosition?.(position)
+  }, [position, onPosition, animate])
+  useEffect(() => {
+    if (!animate || !onPosition) return
+    const node = ref.current!
+    let frame: number
+    function tick() {
+      const time = native.current ? native.current.displayTime() : node.currentTime
+      if (time !== undefined) onPosition!(time)
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [animate, onPosition])
   const allPeaks = audio.data?.values ?? []
   const total = nativeDuration ?? duration
   const peaksData = useMemo(
@@ -300,6 +316,7 @@ export function AudioPlayer({
     } else if (ref.current) ref.current.currentTime = t
     cursor.current = t
     seek(t)
+    if (smoothPosition) onPosition?.(t)
   }
   playButton.current = play
   const ready = !!(stream || blob || nativeDuration)

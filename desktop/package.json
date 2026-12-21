@@ -1,6 +1,6 @@
 {
   "name": "trail-of-voices-desktop",
-  "version": "0.6.9-preview.1",
+  "version": "0.7.0-preview.1",
   "private": true,
   "type": "module",
   "scripts": {

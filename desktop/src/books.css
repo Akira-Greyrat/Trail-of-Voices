@@ -986,6 +986,22 @@
   width: 14px;
   flex: none;
 }
+.bookTree .bookImport {
+  margin: 0 4px 10px;
+  flex: none;
+}
+.bookTransfer .toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding-top: 15px;
+  margin-top: 15px;
+  font-weight: 600;
+}
+.bookTransfer p[role='alert'] {
+  color: var(--danger, #c44b40);
+}
 .bookTree .treehead {
   border: none;
   padding-bottom: 4px;
@@ -1013,4 +1029,159 @@
   .scriptText > div {
     visibility: hidden;
   }
+}
+
+.artEditor {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.voiceShade .voiceForm:has(.artEditor) {
+  width: min(640px, 92vw);
+  overflow-y: auto;
+}
+.artEditor input[hidden] {
+  display: none;
+}
+.artEditor .actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.artFront,
+.artInsert,
+.artEdit {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.artFront {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 6px;
+}
+.artFront > div:first-child {
+  display: grid;
+  place-items: center;
+  width: 61px;
+  height: 84px;
+  border-radius: 6px;
+  color: var(--rx-ink);
+  background: var(--highlight);
+}
+.artFront > div:nth-child(2),
+.artInsert select,
+.artEdit > div {
+  flex: 1;
+  min-width: 0;
+}
+.artFront img {
+  width: 61px;
+  height: 84px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+.artFront small {
+  display: block;
+  margin-top: 6px;
+}
+.artThumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+  gap: 8px;
+  max-height: 260px;
+  overflow: auto;
+}
+.artThumbs button {
+  height: auto;
+  display: grid;
+  gap: 6px;
+  padding: 6px;
+  justify-items: center;
+  grid-template-columns: minmax(0, 1fr);
+}
+.artThumbs button[aria-pressed='true'] {
+  border-color: var(--rx-ink);
+  background: var(--highlight);
+}
+.artThumbs img {
+  width: 100%;
+  height: 87px;
+  object-fit: contain;
+}
+.artEdit {
+  padding: 12px;
+  background: var(--soft);
+  border-radius: 8px;
+}
+.artEdit > img {
+  width: 110px;
+  height: 136px;
+  object-fit: contain;
+}
+.artEdit select {
+  width: 100%;
+  margin: 8px 0 12px;
+}
+.artStrip {
+  height: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  margin: 6px auto;
+  background: var(--soft);
+  color: var(--muted);
+  border: 1px dashed var(--line);
+}
+.artStrip img {
+  height: 48px;
+  width: 36px;
+  object-fit: contain;
+  border-radius: 2px;
+}
+
+.books .readingDesk:has(.scriptViewport),
+.books .manuscript:has(.scriptViewport) > .bookStudio {
+  height: 100%;
+}
+.books .readingDesk:has(.scriptViewport) .bookTree {
+  min-height: 0;
+  height: 100%;
+  max-height: 100%;
+}
+.bookStudio:has(.scriptViewport),
+.bookStudio .script:has(.scriptViewport) {
+  display: flex;
+  flex-direction: column;
+}
+.bookStudio:has(.scriptViewport) > *,
+.bookStudio .script:has(.scriptViewport) > * {
+  flex-shrink: 0;
+}
+.books .bookStudio .script:has(.scriptViewport) {
+  flex: 1 0 auto;
+  margin-bottom: 0;
+  padding-bottom: 12px;
+}
+.bookStudio .script .scriptViewport {
+  --strip-height: 72px;
+  position: relative;
+  flex: 1 0 62px;
+  overflow: auto;
+}
+.scriptViewport .scriptRow {
+  margin: 0 0 1px;
+}
+.scriptViewport .artStrip {
+  margin: 0 auto;
+  height: calc(var(--strip-height) - 10px);
+  border-block: 5px solid var(--surface);
+  box-sizing: content-box;
+  padding-block: 0;
+  max-width: 90%;
+}
+.bookPages {
+  font-variant-numeric: tabular-nums;
 }

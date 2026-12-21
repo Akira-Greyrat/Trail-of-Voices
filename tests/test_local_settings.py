@@ -61,6 +61,8 @@ class McpTest(unittest.TestCase):
         req = {'jsonrpc':'2.0','id':1,'method':'initialize','params':{'protocolVersion':'2025-03-26'}}
         reply = mcp_bridge.dispatch(req, ROOT)
         self.assertEqual(reply['result']['protocolVersion'], '2025-03-26')
+        for term in ('speech_tags', 'params.style', 'gap', 'review_performance'):
+            self.assertIn(term, reply['result']['instructions'])
         self.assertIsNone(mcp_bridge.dispatch({'jsonrpc':'2.0','method':'notifications/initialized'}, ROOT))
 
     def test_restrict_calls(self):

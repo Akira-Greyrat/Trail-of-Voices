@@ -90,7 +90,7 @@ function TitleBar() {
       >
         <Logo />
         <span>声の軌跡</span>
-        <em>0.6.9 预览</em>
+        <em>0.7.0 预览</em>
       </div>
       <Downloads />
       <Queue />

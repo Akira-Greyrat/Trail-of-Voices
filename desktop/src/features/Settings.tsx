@@ -1,4 +1,5 @@
 import { DataSettings, McpSettings } from './LocalSettings'
+import { ShortcutButton } from './ReaderShortcuts'
 import { ReaderVoiceSettings } from './ReaderSpeech'
 import { Guide } from '../components/Guide'
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -295,6 +296,9 @@ export function Settings({ v }: { v: Machine }) {
               tools={<Button onClick={() => go('home', { setupTab: 'speech' })}>配置环境</Button>}
             >
               {select('ttsSource', '下载源', downloadSources)}
+            </Panel>
+            <Panel title="阅读快捷键" tools={<ShortcutButton />}>
+              <small>自定义翻页、切换章节和听读按键，所有书籍共用。</small>
             </Panel>
             <Panel
               title="阅读选词配音"

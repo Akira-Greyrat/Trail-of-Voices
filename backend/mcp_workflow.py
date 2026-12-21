@@ -128,7 +128,7 @@ class Workflow:
             raise ValueError('参数错误 ' + '.'.join(map(str, error['loc'])) + ' · ' + error['msg']) from None
         if name in {'probe_media','separate_media','import_take','export_book','export_dataset',
                     'import_dataset','export_batch','export_track','export_speech','export_take',
-                    'export_voice','import_voice','inspect_voice','read_text','list_files'}:
+                    'export_voice','import_voice','inspect_voice','read_text','list_files','inspect_epub','add_epub_artwork'}:
             # File conversion, model archives and mixing must not stall queue progress.
             return func(self, **values)
         with self.app.mutex:

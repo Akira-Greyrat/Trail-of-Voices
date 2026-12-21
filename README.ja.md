@@ -11,7 +11,7 @@
 <p align="center">EPUB や TXT を縦書き・横書きで読み、好きな章をオーディオブックに。登場人物ごとに声を割り当て、一文ずつ聴き比べて音声と字幕を書き出せます。</p>
 
 <p align="center">
-  <code>Windows x64</code>　<code>v0.6.9 preview</code>　<a href="LICENSE">AGPL-3.0</a>
+  <code>Windows x64</code>　<code>v0.7.0 ソース版プレビュー</code>　<a href="LICENSE">AGPL-3.0</a>
 </p>
 
 <p align="center">
@@ -25,7 +25,11 @@
 <a id="start"></a>
 ## 使い始める
 
-**Windows x64**　[インストーラー EXE](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.6.9-preview.1/Trail-of-Voices-0.6.9-preview.1-Windows-x64-Setup.exe) · [ポータブル版 ZIP](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.6.9-preview.1/Trail-of-Voices-0.6.9-preview.1-Windows-x64-Portable.zip) · [リリースノート](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/tag/v0.6.9-preview.1)
+**v0.7.0 ソース版プレビュー**　[ソースからビルド](#build)すると、タグ、お気に入り、読書状況で本棚を整理できます。本文検索やしおりに対応し、読書画面とアプリの設定のどちらからでもショートカットを変更できます。WAV や MP3 と同じフォルダーに同名の UTF-8 形式の SRT を置くと、字幕も読み込まれます。字幕がなくても前回の再生位置から聴けます。
+
+「有声书 → 封面与插图」から画像を追加できます。台詞を選んで「插图」を押すと、その直後に挿絵を入れられます。書名を右クリックすると、表紙と挿絵を含む編集可能な `.book.zip` を書き出せます。音声素材を同梱するかどうかも選べます。
+
+**Windows x64 · v0.6.9**　[インストーラー EXE](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.6.9-preview.1/Trail-of-Voices-0.6.9-preview.1-Windows-x64-Setup.exe) · [ポータブル版 ZIP](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.6.9-preview.1/Trail-of-Voices-0.6.9-preview.1-Windows-x64-Portable.zip) · [リリースノート](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/tag/v0.6.9-preview.1)
 
 インストール後はスタートメニューから起動できます。アンインストールしてもプロジェクトとダウンロード済みのリソースは残ります。
 
@@ -63,7 +67,7 @@
 
 </details>
 
-本文を選択して右クリックすると、日中辞書を引いたり、読み上げ音声を生成したりできます。それぞれ辞書データと音声合成環境が必要です。本や章を右クリックして「全书转为有声书 / 本章转为有声书」を選ぶと、本文だけを新しいプロジェクトにコピーします。最初は全行がナレーションです。役を割り当てて音声を生成しても、元の本と読書位置はそのまま残ります。
+本文を選択して右クリックすると、日中辞書を引いたり、読み上げ音声を生成したりできます。それぞれ辞書データと音声合成環境が必要です。本や章を右クリックして「全书转为有声书 / 本章转为有声书」を選ぶと、表紙と選択範囲の挿絵、本文を新しいプロジェクトにコピーします。最初は全行がナレーションです。役を割り当てて音声を生成しても、元の本と読書位置はそのまま残ります。
 
 <a id="script"></a>
 ## 『海の向こうの駅』を試す
@@ -155,8 +159,8 @@
 npm.cmd --prefix desktop ci
 npm.cmd --prefix desktop run build
 cargo build --manifest-path shell/Cargo.toml --release --locked
-Copy-Item -LiteralPath .\shell\target\release\voicestudio.exe -Destination '声の軌跡 0.6.9 预览.exe'
-& '.\声の軌跡 0.6.9 预览.exe'
+Copy-Item -LiteralPath .\shell\target\release\voicestudio.exe -Destination '声の軌跡 0.7.0 预览.exe'
+& '.\声の軌跡 0.7.0 预览.exe'
 ```
 
 <details>

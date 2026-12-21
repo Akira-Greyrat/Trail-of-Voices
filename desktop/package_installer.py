@@ -8,7 +8,7 @@ from zipfile import ZipFile
 
 from package_preview import ROOT, EXE, OUT, PREFIX
 
-VERSION = '0.6.9-preview.1'
+VERSION = '0.7.0-preview.1'
 SETUP = ROOT / f'Trail-of-Voices-{VERSION}-Windows-x64-Setup.exe'
 
 

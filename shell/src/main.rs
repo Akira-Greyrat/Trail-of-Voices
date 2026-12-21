@@ -31,8 +31,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             selected
         } else { data }
     };
-    if preview && !dir.join("desktop/dist-069/index.html").is_file() {
-        return Err("请完整解压预览版，缺少 desktop/dist-069/index.html".into());
+    if preview && !dir.join("desktop/dist-070/index.html").is_file() {
+        return Err("请完整解压预览版，缺少 desktop/dist-070/index.html".into());
     }
     fs::create_dir_all(&data)?;
     if tauri::webview_version().is_err() {
@@ -51,7 +51,7 @@ if ([System.Windows.MessageBox]::Show('显示声の軌跡界面需要 Microsoft 
     }
     let mut server = Command::new(dir.join("runtime/python/python.exe"))
         .args(["-u", "-X", "utf8", "backend/server.py", "--desktop"])
-        .env("VOICE_STUDIO_PREVIEW", if preview { "069" } else { "0" })
+        .env("VOICE_STUDIO_PREVIEW", if preview { "070" } else { "0" })
         .env("VOICE_STUDIO_DATA", &data)
         .env_remove("PYTHONHOME")
         .env("PYTHONNOUSERSITE", "1")
@@ -79,7 +79,7 @@ if ([System.Windows.MessageBox]::Show('显示声の軌跡界面需要 Microsoft 
         let acl = acl.replace(r#""permissions":["#, r#""permissions":["allow-clip-playback","allow-background","#);
         app.add_capability(acl)?;
         let _window = WebviewWindowBuilder::new(app,"main",WebviewUrl::External(address))
-            .title(if preview { "声の軌跡 · 0.6.9 预览" } else { "声の軌跡" }).inner_size(1280.,840.).min_inner_size(930.,650.)
+            .title(if preview { "声の軌跡 · 0.7.0 预览" } else { "声の軌跡" }).inner_size(1280.,840.).min_inner_size(930.,650.)
             .on_navigation(move |url| url.origin().ascii_serialization()==origin)
             .decorations(false).shadow(true).disable_drag_drop_handler().center().build()?;
         #[cfg(feature = "preview")]

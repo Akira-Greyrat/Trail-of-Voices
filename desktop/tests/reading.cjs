@@ -198,6 +198,15 @@ module.exports = async ({ p, button, post, shot, data }) => {
   await p.locator('.rShelf button').filter({ hasText: '雨の日' }).click()
   await p.locator('.rChapters button').first().click()
   const paper = p.locator('.readingPaper')
+  const expectSweep = async (vertical) => {
+    await p.waitForFunction((vertical) => {
+      const bar = document.querySelector('.readingSweep')
+      if (!bar || bar.hidden) return false
+      const rect = bar.getBoundingClientRect()
+      const part = vertical ? rect.height / bar.offsetHeight : rect.width / bar.offsetWidth
+      return part > 0.1 && part < 0.9 && bar.style.transform.startsWith(vertical ? 'scaleY' : 'scaleX')
+    }, vertical)
+  }
   const expectHighlight = async (mode) => {
     await paper.locator('.readingFlow[data-highlight="' + (mode !== 'off') + '"]').waitFor()
     const painted = await paper.locator('article').evaluate((article) => {
@@ -296,8 +305,10 @@ module.exports = async ({ p, button, post, shot, data }) => {
   await p.waitForFunction(() => +document.querySelector('.immersive .wave input')?.value > 0.49)
   await blank()
   await expectHighlight('prefix')
+  await expectSweep(false)
   await button('暂停').click()
   await expectHighlight('off')
+  assert(await paper.locator('.readingSweep').isHidden())
   assert(await button('下一句').isDisabled())
   const rate = p.getByLabel('播放倍速')
   await rate.selectOption('2')
@@ -309,6 +320,13 @@ module.exports = async ({ p, button, post, shot, data }) => {
   await paper.locator('.readingNow[data-line="1"]').waitFor()
   await button('上一句').click()
   await button('下一句').click()
+  await button('暂停').click()
+  await button('关闭阅读设置').click()
+  await p.keyboard.press('Comma')
+  await paper.locator('.readingNow[data-line="0"]').waitFor()
+  await p.keyboard.press('Period')
+  await paper.locator('.readingNow[data-line="1"]').waitFor()
+  await blank()
   await button('暂停').click()
   await rate.selectOption('1.25')
   await p.getByRole('switch', { name: '显示状态' }).click()
@@ -345,6 +363,9 @@ module.exports = async ({ p, button, post, shot, data }) => {
   assert.deepEqual(await style(), ['vertical-rl', '27px', '43.2px', '3.24px', '27px'])
   assert.equal(await paper.locator('.readingNow').getAttribute('data-line'), '1')
   const progressive = p.getByRole('switch', { name: '逐字高亮（估算）' })
+  await button('播放').click()
+  await expectSweep(true)
+  await button('暂停').click()
   await progressive.click()
   await expectHighlight('off')
   await button('播放').click()

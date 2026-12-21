@@ -19,8 +19,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.readingHub header input {
-  max-width: 225px;
+.shelfTools input[type='search'] {
+  width: 225px;
 }
 .readingHub h2 {
   margin: 28px 0 16px;
@@ -223,6 +223,13 @@ dialog.immersive {
 .readingFlow article span[title]:hover {
   text-decoration: underline;
   text-underline-offset: 0.2em;
+}
+.readingSweep {
+  position: absolute;
+  pointer-events: none;
+  background: var(--mark);
+  transform-origin: top left;
+  transform: scale(0);
 }
 .readingFlow[data-highlight='true'][data-progressive='true'] span::highlight(read-prefix) {
   background-color: var(--mark);

@@ -120,6 +120,10 @@ class DesktopExecutor:
             preload_spec(t['model'])
             return
         if t['kind']=='tts':
+            if t.get('bookId'):
+                import books
+                if not (books.ROOT / books.uid(t['bookId']) / 'book.json').is_file():
+                    raise ValueError('有声书项目已删除，无法重试配音任务')
             return
         state=load(self.folder(t)/'status.json',{})
         if state.get('taskId')!=t['id'] or state.get('state') not in ('error','stopped'):

@@ -4,6 +4,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import wave
 from pathlib import Path
 from unittest.mock import patch
 from zipfile import ZipFile
@@ -77,6 +78,80 @@ class Ebooks(unittest.TestCase):
             self.call['manage'](self.key, 'remove', {})
             self.assertTrue(books.read(at['book']))
             self.assertEqual(self.call['shelf'](), [])
+
+    def test_independent_artwork(self):
+        blob = io.BytesIO()
+        sample(blob)
+        ebooks.ingest(blob, 'epub', 'test', '', '', self.key)
+        self.call['manage'](self.key, 'metadata', dict(title='新书名', favorite=True, tags=['故事']))
+        index = self.call['shelf']()[0]
+        self.assertEqual(index['title'], '新书名')
+        self.assertTrue(index['favorite'])
+        at = self.call['manage'](self.key, 'convert', dict(chapter='1'))
+        book = books.read(at['book'])
+        chapter = book['chapters'][0]
+        image = book['cover']
+        self.assertEqual(chapter['pictures'], [dict(after='', image=image)])
+        chapter.pop('pictures')
+        book.pop('cover')
+        books.write(book)
+        with self.assertRaises(HTTPException):
+            ebooks.supplement(book, chapter['id'], index, '0', '1')
+        self.assertEqual(books.read(at['book']), book)
+        ebooks.supplement(book, chapter['id'], index, '1', '1')
+        self.call['manage'](self.key, 'remove', {})
+        self.assertEqual(books.read(at['book'])['cover'], image)
+        self.assertTrue((books.ROOT/at['book']/'images'/image).is_file())
+        self.assertEqual(len(self.call['locations'](at['book'], dict(query='虹'))), 1)
+        with self.assertRaises(HTTPException):
+            books.illustrations.path_for(books.ROOT/at['book'], '../test.jpeg')
+
+    def test_front_pages_before_contents(self):
+        blob = io.BytesIO()
+        sample(blob)
+        ebooks.ingest(blob, 'epub', 'test', '', '', self.key)
+        index = ebooks.index_for(self.key)
+        at = self.call['manage'](self.key, 'convert', dict(chapter='1'))
+        book = books.read(at['book'])
+        chapter = book['chapters'][0]
+        chapter.pop('pictures')
+        folder = ebooks.ROOT / self.key
+        first = folder/'chapters'/'0.json'
+        data = (folder/'images'/index['cover']).read_bytes()
+        (folder/'images'/'42.png').write_bytes(data + b'front')
+        ebooks.save(first, [dict(image=index['cover'], text=''), dict(image='42.png', text=''),
+                            dict(text='目次')])
+        result = ebooks.supplement(book, chapter['id'], index, '1', '1', include_front=True)
+        self.assertEqual(result['front'], 1)
+        self.assertEqual([p['after'] for p in chapter['pictures']], ['', ''])
+        self.assertNotEqual(chapter['pictures'][0]['image'], book['cover'])
+        self.assertEqual(chapter['pictures'][1]['image'], book['cover'])
+        self.assertEqual([row['text'] for row in chapter['lines']], ['虹が見える。'])
+
+    def test_recording_resume_and_caption_errors(self):
+        path = ebooks.ROOT.parent / '试听.wav'
+        with wave.open(str(path), 'wb') as track:
+            track.setparams((1, 2, 8000, 0, 'NONE', ''))
+            track.writeframes(bytes(32000))
+        source = dict(path=str(path.resolve()))
+        key = self.call['recording'](source)['id']
+        self.assertFalse(self.call['read'](key, '0')['captions'])
+        self.call['bookmark'](key, '0', dict(line='0', seconds=1.25, offset=0, align=0))
+        self.assertTrue(self.call['recording'](source)['existing'])
+        self.assertEqual(self.call['read'](key, '0')['position'], 1.25)
+        first = '1\n00:00:00,000 --> 00:00:01,000\n甲\n\n'
+        srt = path.with_suffix('.srt')
+        for interval in ('错误', '00:00:00,500 --> 00:00:01,500', '00:00:01,000 --> 00:00:03,000'):
+            srt.write_text(first + '2\n' + interval + '\n乙', 'utf-8-sig')
+            with self.assertRaises(HTTPException) as error:
+                self.call['recording'](source)
+            self.assertIn('第 2 条', error.exception.detail)
+            self.assertEqual(len(self.call['shelf']()), 1)
+        srt.write_text(first + '2\n00:00:01,000 --> 00:00:02,000\n乙', 'utf-8-sig')
+        captioned = self.call['recording'](source)['id']
+        self.assertNotEqual(key, captioned)
+        self.assertEqual(self.call['read'](captioned, '0')['cues'], [[0, 1], [1, 2]])
+        self.assertEqual(self.call['read'](key, '0')['position'], 1.25)
 
     def test_txt(self):
         for enc in ('utf-8-sig','gb18030','cp932','utf-16'):

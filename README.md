@@ -11,7 +11,7 @@
 <p align="center">用横排或竖排阅读 EPUB 和 TXT。把喜欢的章节转成多角色有声书，逐句试听，导出音频和同步字幕。</p>
 
 <p align="center">
-  <code>Windows x64</code>　<code>v0.6.9 preview</code>　<a href="LICENSE">AGPL-3.0</a>
+  <code>Windows x64</code>　<code>v0.7.0 源码预览</code>　<a href="LICENSE">AGPL-3.0</a>
 </p>
 
 <p align="center">
@@ -25,7 +25,11 @@
 <a id="start"></a>
 ## 快速开始
 
-**Windows x64**　[安装版 EXE](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.6.9-preview.1/Trail-of-Voices-0.6.9-preview.1-Windows-x64-Setup.exe) · [便携版 ZIP](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.6.9-preview.1/Trail-of-Voices-0.6.9-preview.1-Windows-x64-Portable.zip) · [发行说明](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/tag/v0.6.9-preview.1)
+**v0.7.0 源码预览**　[从源码构建](#build)后，可在书架上按标签、收藏和阅读状态整理书籍，搜索正文，添加书签。阅读设置和全局设置中的「生成与阅读」都可以修改阅读快捷键。导入 WAV 或 MP3 时，同目录下的同名 UTF-8 SRT 会自动载入。没有字幕也能按时间续听。
+
+在「有声书 → 封面与插图」中添加本地图片，或选中台词点「插图」。右键书名导出可继续编辑的 `.book.zip`，封面和插图随包保存，可选择是否包含音色资源。
+
+**Windows x64 · v0.6.9**　[安装版 EXE](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.6.9-preview.1/Trail-of-Voices-0.6.9-preview.1-Windows-x64-Setup.exe) · [便携版 ZIP](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.6.9-preview.1/Trail-of-Voices-0.6.9-preview.1-Windows-x64-Portable.zip) · [发行说明](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/tag/v0.6.9-preview.1)
 
 安装版按当前用户安装，从开始菜单启动。卸载保留项目与下载资源。
 
@@ -63,7 +67,7 @@
 
 </details>
 
-选中文字后右键可查日中词典或生成配音，两项功能分别需要词库和生成环境。想制作整章时，右键书籍或章节，选择「全书转为有声书 / 本章转为有声书」。新项目只复制正文，初始角色为旁白，随后可分配角色并生成录音。原书和阅读进度都会保留。
+选中文字后右键可查日中词典或生成配音，两项功能分别需要词库和生成环境。想制作整章时，右键书籍或章节，选择「全书转为有声书 / 本章转为有声书」。新项目会复制封面、所选范围的插图和正文。初始角色为旁白，随后可分配角色并生成录音。原书和阅读进度都会保留。
 
 <a id="script"></a>
 ## 试做一章《海の向こうの駅》
@@ -155,8 +159,8 @@
 npm.cmd --prefix desktop ci
 npm.cmd --prefix desktop run build
 cargo build --manifest-path shell/Cargo.toml --release --locked
-Copy-Item -LiteralPath .\shell\target\release\voicestudio.exe -Destination '声の軌跡 0.6.9 预览.exe'
-& '.\声の軌跡 0.6.9 预览.exe'
+Copy-Item -LiteralPath .\shell\target\release\voicestudio.exe -Destination '声の軌跡 0.7.0 预览.exe'
+& '.\声の軌跡 0.7.0 预览.exe'
 ```
 
 <details>

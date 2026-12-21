@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse
 
 import tts
 import pronunciation
+import illustrations
 from common import DATA, FF, load, save
 from tts import check
 
@@ -187,19 +188,39 @@ def update(book, req):
     book['title'] = string(req.get('title'))
     c['title'] = string(req.get('name'))
     c['lead'] = number(req.get('lead'))
-    roles = req.get('roles')
+    cast = validate_roles(req.get('roles'))
+    check(all(r['role'] in cast for other in book['chapters'] if other != c for r in other['lines']),
+          '其他章节仍在使用该角色')
+    book['roles'] = cast
+    seen = {x['id'] for other in book['chapters'] if other != c for x in other['lines']}
+    result = validate_lines(req.get('lines'), cast, seen)
+    if 'defaults' not in req:
+        for row in result:
+            row['style'] = row.pop('params').get('style', '')
+    if migrating:
+        original = ROOT / book['id'] / 'book.json'
+        backup = original.with_name('book.before-061.json')
+        if original.exists() and not backup.exists():
+            save(backup, load(original))
+    illustrations.reanchor(c, result)
+    c['lines'] = result
+    if 'artwork' in req:
+        illustrations.edit(ROOT / book['id'], book, c, req['artwork'])
+    return write(book)
+
+
+def validate_roles(roles):
     check(isinstance(roles, dict) and len(roles) <= 200, '每本书最多 200 个角色')
     cast = {}
     for name, r in roles.items():
         check(string(name, 40) == name and isinstance(r, dict) and
               name not in ('__proto__', 'constructor', 'prototype'), '请检查角色名')
         cast[name] = settings(r)
-    check(all(r['role'] in cast for other in book['chapters'] if other != c for r in other['lines']),
-          '其他章节仍在使用该角色')
-    book['roles'] = cast
-    lines = req.get('lines')
+    return cast
+
+
+def validate_lines(lines, cast, seen):
     check(isinstance(lines, list) and len(lines) <= 3000, '每章最多 3000 句，请拆分章节')
-    seen = {x['id'] for other in book['chapters'] if other != c for x in other['lines']}
     result = []
     for row in lines:
         check(isinstance(row, dict), '台词格式错误')
@@ -213,15 +234,7 @@ def update(book, req):
                            role=string(row.get('role'), 40), gap=number(row.get('gap')), seed=seed,
                            params=settings(line_settings(row)),
                            pin=uid(row['pin']) if row.get('pin') else ''))
-        if 'defaults' not in req:
-            result[-1]['style'] = result[-1].pop('params').get('style', '')
-    if migrating:
-        original = ROOT / book['id'] / 'book.json'
-        backup = original.with_name('book.before-061.json')
-        if original.exists() and not backup.exists():
-            save(backup, load(original))
-    c['lines'] = result
-    return write(book)
+    return result
 
 
 def signature(job, line_id, assets=None):
@@ -332,7 +345,8 @@ def import_recording(key, req, mutex):
     attempt = tts.uid()
     dest = base / 'audio' / attempt
     try:
-        with tempfile.TemporaryDirectory(dir=base) as tmp:
+        # Keep an in-flight decode outside the project if it is archived meanwhile.
+        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
             staging = Path(tmp) / attempt
             staging.mkdir()
             wav = staging / 'sample.wav'
@@ -364,13 +378,13 @@ def import_recording(key, req, mutex):
         raise HTTPException(400, '导入失败，请检查录音、磁盘空间和文件权限') from exc
 
 
-def inventory(key, cid):
+def inventory(key, cid=None):
     takes = {}
     for path in (ROOT / key / 'audio').glob('*/info.json'):
         try:
             modified = path.stat().st_mtime_ns
             record = take_info(path, modified)
-            if record['chapterId'] != cid or (path.parent / 'sample.wav').stat().st_size <= 44:
+            if (cid is not None and record['chapterId'] != cid) or (path.parent / 'sample.wav').stat().st_size <= 44:
                 continue
             takes.setdefault(record['lineId'], []).append((modified, record['id'], record))
         except (OSError, KeyError, ValueError, wave.Error, EOFError):
@@ -394,10 +408,11 @@ def render_targets(req, chapter):
     return targets
 
 
-def plan(book, c, live, *, targets=None, recent=()):
+def plan(book, c, live, *, targets=None, recent=(), takes=None):
     state = tts.engine.inspect()
     read_text = pronunciation.snapshot(book['id'])
-    takes = inventory(book['id'], c['id'])
+    if takes is None:
+        takes = inventory(book['id'], c['id'])
     pending = {t['audioKey']: t['state'] for t in live if t.get('bookId') == book['id']}
     failures = {t['audioKey']: t['msg'] for t in reversed(recent)
                 if t.get('bookId') == book['id'] and t['state'] == 'error'}
@@ -458,6 +473,7 @@ def mix(base, c, statuses):
     folder = base / 'exports' / key
     wav, srt = folder / 'chapter.wav', folder / 'chapter.srt'
     with mix_lock:
+        check((base / 'book.json').is_file(), '找不到书籍')
         if not (wav.exists() and srt.exists() and (folder/'timeline.json').exists()):
             folder.mkdir(parents=True, exist_ok=True)
             tmp = folder / 'mix.tmp'
@@ -542,13 +558,51 @@ def reading_mark(book):
         return v if type(v) in (int, float) and 0 <= v <= limit else default
     return dict(chapter=c['id'], index=index, line=rows[index]['id'],
                 offset=int(bounded('offset', 100000)), align=bounded('align', 1),
-                signature=mark.get('signature'), seconds=bounded('seconds', 2147483600))
+                picture=mark.get('picture'), signature=mark.get('signature'), seconds=bounded('seconds', 2147483600))
+
+
+def shelf_info(book, folder):
+    mark = folder / 'reading.json'
+    return dict(author=book.get('author', ''), description=book.get('description', ''),
+                cover=book.get('cover', ''), tags=book.get('tags', []),
+                favorite=book.get('favorite', False), finished=book.get('finished', False),
+                added=folder.stat().st_ctime, lastRead=mark.stat().st_mtime if mark.exists() else 0)
+
+
+def set_metadata(book, folder, req):
+    import base64
+    import binascii
+    for field, limit in [('title', 160 if book.get('format') else 80), ('author', 160), ('description', 2000)]:
+        if field in req:
+            book[field] = string(req[field], limit, field == 'title')
+    for key in ('favorite', 'finished'):
+        if key in req:
+            check(type(req[key]) is bool, '书籍状态无效')
+            book[key] = req[key]
+    if 'tags' in req:
+        tags = req['tags']
+        check(isinstance(tags, list) and len(tags) <= 24, '每本书最多 24 个标签')
+        book['tags'] = list(dict.fromkeys(string(t, 32) for t in tags))
+    if 'coverData' in req:
+        data = req['coverData']
+        check(isinstance(data, str) and len(data) <= illustrations.MAX_IMAGE * 4 // 3, '封面过大')
+        try:
+            raw = base64.b64decode(data, validate=True)
+        except (ValueError, binascii.Error):
+            check(False, '封面数据无效')
+        book['cover'] = illustrations.store(folder, raw) if data else ''
 
 
 def install(app, mutex, live, enqueue, recent):
+    import book_packages
+
+    @app.post('/api/books/import')
+    def import_book(req: dict):
+        return book_packages.restore(req, mutex)
+
     @app.post('/api/reader/{key}/bookmark/{cid}')
     def bookmark(key: str, cid: str, req: dict):
-        line = ident(req.get('line'))
+        line = req.get('line')
         offset = req.get('offset')
         check(type(offset) is int and 0 <= offset <= 100000, '阅读位置有误')
         mark = dict(chapter=cid, line=line, offset=offset, align=number(req.get('align'), 0, 1))
@@ -558,10 +612,33 @@ def install(app, mutex, live, enqueue, recent):
             mark.update(signature=signature, seconds=number(req.get('seconds'), 0, 2147483600))
         with mutex:
             c = find(read(key), cid)
-            index = next((i for i, row in enumerate(c['lines']) if row['id'] == line), None)
+            if isinstance(line, str) and line.startswith('pic-'):
+                pic = next((p for i, p in enumerate(c.get('pictures', []))
+                            if line == f"pic-{i}-{p['image']}"), None)
+                check(pic and c['lines'], '插图已变更，请重新打开章节')
+                line = pic['after'] or c['lines'][0]['id']
+                mark.update(picture=mark['line'], line=line)
+            index = next((i for i, row in enumerate(c['lines']) if row['id'] == ident(line)), None)
             check(index is not None, '本句已被移除，请重新打开章节')
             save(ROOT / key / 'reading.json', dict(mark, index=index))
         return {'ok': True}
+
+    @app.get('/api/reader/shortcuts')
+    def reader_shortcuts():
+        keys = load(DATA / 'reader-shortcuts.json', {})
+        return keys if isinstance(keys, dict) else {}
+
+    @app.post('/api/reader/shortcuts')
+    def save_reader_shortcuts(req: dict):
+        check(len(req) <= 64 and all(
+            re.fullmatch(r'[A-Za-z]{1,32}', action) and isinstance(key, str) and
+            (not key or re.fullmatch(r'(?:Ctrl\+)?(?:Alt\+)?(?:Shift\+)?[A-Za-z0-9]{1,24}', key))
+            for action, key in req.items()), '快捷键格式有误')
+        assigned = [key for key in req.values() if key]
+        check(len(set(assigned)) == len(assigned), '快捷键不能重复')
+        with mutex:
+            save(DATA / 'reader-shortcuts.json', req)
+        return req
 
     @app.post('/api/reader/preferences')
     def preferences(req: dict):
@@ -606,14 +683,18 @@ def install(app, mutex, live, enqueue, recent):
                     result.update(position=mark['seconds'])
             except HTTPException as exc:
                 result.update(warning=exc.detail)
-        return result
+        return illustrations.interleave(result, c) if os.getenv('VOICE_STUDIO_PREVIEW') == '070' else result
+
+    @app.get('/api/books/{key}/image/{name}')
+    def book_image(key: str, name: str):
+        return illustrations.response(ROOT / uid(key), name)
 
     @app.post('/api/reader/{key}/position/{signature}')
     def resume(key: str, signature: str, req: dict):
         check(re.fullmatch('[0-9a-f]{64}', signature), '章节音频编号无效')
         folder = ROOT / uid(key) / 'exports' / signature
-        check((folder / 'chapter.wav').is_file(), '章节音频不存在')
         with mutex:
+            check((folder / 'chapter.wav').is_file(), '章节音频不存在')
             save(folder / 'resume.json', number(req.get('seconds'), 0, 2147483600))
         return {'ok': True}
 
@@ -625,7 +706,7 @@ def install(app, mutex, live, enqueue, recent):
                 b = load(path)
                 mark = reading_mark(b)
                 progress = dict(chapter=mark['chapter'], index=mark['index']) if mark else None
-                result.append(dict(id=b['id'], title=b['title'], progress=progress, chapters=[
+                result.append(dict(id=b['id'], title=b['title'], revision=b['revision'], progress=progress, **shelf_info(b, path.parent), chapters=[
                     dict(id=c['id'], title=c['title'], count=len(c['lines'])) for c in b['chapters']]))
             return result
 
@@ -647,16 +728,52 @@ def install(app, mutex, live, enqueue, recent):
             history = list(recent())
         statuses, _ = plan(b, c, active, recent=history)
         return dict(title=b['title'], revision=b['revision'], name=c['title'], chapter=cid,
+                    cover=b.get('cover',''), pictures=c.get('pictures', []),
                     roles=editable_roles(b), defaults=b.get('defaults', {}),
                     lines=[dict(x, params=line_settings(x)) for x in c['lines']], lead=c['lead'], statuses=statuses)
 
     @app.post('/api/books/{key}/{action}')
     def command(key: str, action: str, req: dict):
+        if action == 'package':
+            return book_packages.export(key, req, mutex, live)
         if action == 'import':
             return import_recording(key, req, mutex)
+        if action in ('folder', 'delete'):
+            folder = ROOT / uid(key)
+            check(folder.resolve() == ROOT.resolve() / key, '有声书项目目录无效')
+            if action == 'folder':
+                check((folder / 'book.json').is_file(), '找不到书籍')
+                images = req.get('images') is True
+                try:
+                    if images:
+                        folder = folder / 'images'
+                        check(folder.resolve() == ROOT.resolve() / key / 'images', '图片目录无效')
+                        folder.mkdir(exist_ok=True)
+                    os.startfile(folder)
+                except OSError as exc:
+                    raise HTTPException(400, '无法打开图片目录' if images else '无法打开项目所在文件夹') from exc
+                return {'ok': True}
+            check(type(req.get('revision')) is int, '请刷新书籍')
+            with mix_lock, mutex:
+                book = read(key, req['revision'])
+                check(book['id'] == key, '书籍编号与目录不符')
+                check(not any(t.get('bookId') == key for t in live()),
+                      '本书还有配音任务，请先等待完成或在任务队列中取消')
+                archive = DATA / 'archived-books'
+                try:
+                    archive.mkdir(exist_ok=True)
+                    check(archive.resolve() == DATA.resolve() / archive.name, '归档目录无效')
+                    check(not (archive / key).exists(), '归档目录中已有同编号项目，请先检查归档')
+                    folder.rename(archive / key)
+                except OSError as exc:
+                    raise HTTPException(400, '无法删除项目，请检查文件是否被占用或目录是否可写') from exc
+            return {'ok': True}
         with mutex:
             check(type(req.get('revision')) is int, '请刷新书籍')
             b = read(key, req['revision'])
+            if action == 'metadata':
+                set_metadata(b, ROOT / key, req)
+                return dict(revision=write(b)['revision'])
             if action == 'save':
                 return dict(revision=update(b, req)['revision'])
             if action == 'append':
@@ -665,6 +782,9 @@ def install(app, mutex, live, enqueue, recent):
                 write(b)
                 return dict(book=key, chapter=new['id'])
             c = find(b, req.get('chapter'))
+            if action == 'artwork':
+                illustrations.edit(ROOT / key, b, c, req.get('artwork'))
+                return dict(revision=write(b)['revision'])
             if action == 'excerpt':
                 spec = excerpt_spec(b, req)
                 prune_excerpts(key)

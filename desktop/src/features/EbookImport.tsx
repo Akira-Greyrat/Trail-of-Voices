@@ -49,7 +49,11 @@ export function EbookImage({ book, name }: { book: string; name: string }) {
       ([entry]) => {
         if (!entry.isIntersecting) return
         observer.disconnect()
-        request('ebooks/' + book + '/image/' + name, undefined, controller.signal)
+        request(
+          (book.length === 32 ? 'ebooks/' : 'books/') + book + '/image/' + name,
+          undefined,
+          controller.signal,
+        )
           .then((r) => r.blob())
           .then((blob) => {
             if (!controller.signal.aborted) {
