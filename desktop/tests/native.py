@@ -311,7 +311,7 @@ def smoke(folder):
     for name, value in [('request', config), ('media', {'duration': 90.0}),
                         ('status', {'state': 'done', 'percent': 100, 'action': 'process'})]:
         (project / (name + '.json')).write_text(json.dumps(value), 'utf8')
-    with (base / 'desktop/dist-070/index.html').open('a', encoding='utf8') as html:
+    with (base / 'desktop/dist-071/index.html').open('a', encoding='utf8') as html:
         dictionary = data / '词典测试.zip'
         with ZipFile(dictionary, 'w') as archive:
             archive.writestr('index.json', json.dumps(dict(format=3, title='sample')))

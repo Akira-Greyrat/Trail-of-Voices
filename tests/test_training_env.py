@@ -41,6 +41,43 @@ class TrainingChecks(unittest.TestCase):
             (self.home/'layer/torch/lib/torch_cuda.dll').unlink()
             self.assertIsNone(training.engine.inspect()['paths']['torch'])
 
+    def test_bundled_engines_and_separate_download_folder(self):
+        engine = training.engine
+        prefs = {}
+        with patch.object(engine, 'ROOT', self.home), patch.object(engine.env, 'prefs', return_value=prefs):
+            for version, exe, script in [('v5', 'python', 'backend/third_party/Irodori-TTS'),
+                                         ('v4.1', 'runtime/python', 'app')]:
+                for name in (exe+'/python.exe', script+'/infer.py', script+'/train.py'):
+                    path = engine.bundled(version)/name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.touch()
+            initial = engine.inspect()
+            self.assertTrue(initial['bundled'])
+            self.assertEqual(initial['version'], 'v5')
+            self.assertFalse(initial['ready'])
+            self.assertEqual(set(engine.runtimes(initial)), {'v5', 'v4.1'})
+            self.assertEqual(prefs, {})
+            downloads = self.home/'downloads'
+            prefs.update(ttsFolder=str(downloads), ttsRuntime=str(self.home/'missing'))
+            for name in ('torch/_C.cp310-win_amd64.pyd', 'torch/lib/torch_cpu.dll',
+                         'torch/lib/torch_cuda.dll', 'torchaudio/__init__.py'):
+                path = downloads/'pytorch-v4.1'/name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+            for key in ('v4.1', 'codec'):
+                folder = downloads/engine.repository(key)
+                folder.mkdir()
+                (folder/'weights').touch()
+            with patch.object(engine, 'files', return_value=[('weights', 0, '')]):
+                state = engine.inspect()
+                self.assertEqual(state['version'], 'v4.1')
+                self.assertTrue(state['ready'] and state['training'] and state['bundled'])
+                self.assertEqual(state['folder'], downloads)
+                self.assertEqual(engine.for_version('v5')['root'], engine.bundled('v5'))
+                prefs['ttsRuntime'] = str(self.home)
+                self.assertEqual(engine.inspect()['root'], self.home)
+                self.assertFalse(engine.inspect()['bundled'])
+
     def test_int8_is_not_a_training_base(self):
         self.info['paths']['v5-int8'] = self.info['paths'].pop('v5')
         self.assertFalse(training.describe(self.info)['ready'])

@@ -49,15 +49,15 @@ async function renderTtsSetup(v){
      '<span>'+size(v.sizes[k])+'</span>'+(k==='torch'?'<button id="ttsWheels"'+disabled(busy)+'>导入 WHL</button>':'')+'<button data-tts-get="'+k+'"'+disabled(busy)+'>下载</button>')+'</div>')
  }
  const suggestions=v.candidates.map((item,i)=>'<button data-root="'+i+'" title="'+esc(item.path)+'"'+disabled(busy||item.path===v.root)+'>'+icon('folder')+(item.path===v.root?'当前 ':'使用 ')+item.version+' 环境</button>').join('')
- const message=!v.python?'选择 Irodori TTS Desktop 安装目录，读取已有的 Python、推理程序和模型。':!v.paths.torch?'配置 PyTorch 后再检测。分离与生成可使用不同版本。':!v.paths.codec?'还需要日语音频编解码器。':!v.ready?'请选择标准版或低显存版基础模型。':v.training?'可直接生成语音。标准版基础模型也可用于训练。':'可以生成语音，训练还需要标准版模型。'
+ const message=!v.python?'直接导入 V5 或 V4.1 运行包 ZIP，无需解压。':!v.paths.torch?'配置 PyTorch 后再检测。分离与生成可使用不同版本。':!v.paths.codec?'还需要日语音频编解码器。':!v.ready?'请选择标准版或低显存版基础模型。':v.training?'可直接生成语音。标准版基础模型也可用于训练。':'可以生成语音，训练还需要标准版模型。'
  main.innerHTML='<header><h1>开始使用</h1>'+ttsButton('ttsGuide','guide','使用引导','plain')+'</header>'+environmentTabs()+
- '<section class="box banner">'+badge(v.ready?'ok':'warn')+'<div class="description"><b>'+(v.ready?'语音生成已就绪':'配置语音生成环境')+'</b><p>'+message+'</p></div><div class="actions">'+(v.ready?ttsButton('toSpeech','speak','去生成','primary'):ttsButton('pickRuntime','folder','选择运行目录','primary'))+'</div></section>'+
+ '<section class="box banner">'+badge(v.ready?'ok':'warn')+'<div class="description"><b>'+(v.ready?'语音生成已就绪':'配置语音生成环境')+'</b><p>'+message+'</p></div><div class="actions">'+(v.ready?ttsButton('toSpeech','speak','去生成','primary'):!v.python?ttsButton('pickRuntime','folder','导入运行包','primary'):ttsButton('showAssets','folder','查看缺少项','primary'))+'</div></section>'+
  '<div id="progressBox" hidden></div><div class="columns ttsSetup"><section class="box"><div class="sectionhead">运行环境'+ttsButton('recheckTts','refresh','重新检测')+'</div>'+
  row('显卡',system.gpu||'需要兼容 CUDA 的 NVIDIA 显卡。',system.gpu?'ok':'warn')+
  row('磁盘空间','资源盘可用 '+size(v.free))+
- row('Irodori 运行目录',v.root||'尚未选择',v.python?'ok':'off',v.python?locationTts('root'):'')+
- '<div class="actions ttsRoots">'+suggestions+'<button id="chooseRuntime"'+disabled(busy)+'>浏览目录</button></div>'+
- row('Python',v.python?(ver==='v5'?'3.12':'3.10')+' · '+v.python:'随 Irodori Desktop 提供',v.python?'ok':'off')+
+ row('语音引擎',v.python?ver.toUpperCase()+' · Python '+(ver==='v5'?'3.12':'3.10')+' · '+v.root:'尚未配置',v.python?'ok':'off',v.python?locationTts('root'):'')+
+ '<div class="actions ttsRoots">'+suggestions+(v.python?ttsButton('importRuntime','folder','导入运行包','plain'):'')+'<button id="chooseRuntime"'+disabled(busy)+'>使用已有环境</button></div>'+
+
  '<div class="pathline"><div><b>生成资源目录</b><p>'+esc(v.folder)+'</p></div><div class="pathbuttons">'+locationTts('folder')+'<button id="ttsDest"'+disabled(busy)+'>选择目录</button></div></div>'+
  '<p class="footnote">优先读取此目录，再检测 Irodori 自带资源。下载内容单独存放，原安装目录保持不变。</p></section>'+
  '<section class="box"><div class="sectionhead">计算环境与模型<button id="verifyTts"'+disabled(!v.python||!v.paths.torch||busy)+'>验证运行环境</button></div>'+
@@ -66,7 +66,7 @@ async function renderTtsSetup(v){
  '<p class="footnote">仅在确认后下载，支持断点续传和 SHA-256 校验。手动输入台词和导入参考音频无需转写模型。</p></section></div>'
  VoiceUI.select($('ttsMirror'))
  $('ttsMirror').onchange=e=>ttsMirror=e.target.value==='mirror'
- $('ttsGuide').onclick=()=>dialog('生成与训练环境','<ol class="steps"><li>安装或解压可信的 Irodori TTS Desktop，选择含有 Python 和推理程序的根目录。</li><li>选择生成资源目录，已有模型会自动识别。缺少的计算环境可从匹配的 torch 与 torchaudio 两个 WHL 文件所在目录导入。</li><li>选择一个基础模型。标准版支持 LoRA，低显存版可用参考音频。当前提供生成和音色管理，训练页尚未开放。</li></ol>')
+ $('ttsGuide').onclick=()=>dialog('生成与训练环境','<ol class="steps"><li>选择 V5 或 V4.1 运行包 ZIP，校验后自动安装。</li><li>下载的组件会自动放入生成资源目录。缺少的计算环境可从匹配的 torch 与 torchaudio 两个 WHL 文件所在目录导入。</li><li>选择一个基础模型。标准版支持 LoRA，低显存版可用参考音频。训练请使用预览版的训练页面。</li></ol>')
  $('recheckTts').onclick=openSetup
  $('verifyTts').onclick=async e=>{
    const b=e.currentTarget;b.disabled=true;b.textContent='正在验证…'
@@ -77,7 +77,9 @@ async function renderTtsSetup(v){
    if(path&&stamp===page)setTts(action,path)
  }
  $('chooseRuntime').onclick=()=>choose('runtime')
- if($('pickRuntime'))$('pickRuntime').onclick=$('chooseRuntime').onclick
+ if($('showAssets'))$('showAssets').onclick=()=>document.querySelector('.ttsSetup .category')?.scrollIntoView()
+ const pack=$('pickRuntime')||$('importRuntime')
+ if(pack){pack.disabled=busy;pack.onclick=async()=>{const path=await api('choose',{kind:'speechPack'});if(path&&stamp===page)setTts('importRuntime',path)}}
  if($('toSpeech'))$('toSpeech').onclick=()=>speechPage()
  if($('ttsWheels'))$('ttsWheels').onclick=()=>choose('wheels')
  $('ttsDest').onclick=()=>choose('folder')

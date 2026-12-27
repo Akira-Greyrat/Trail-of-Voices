@@ -14,7 +14,7 @@ import {
   modelName,
 } from '../services/api'
 import type { Item, Status, Transfer, Take, Queue as Snapshot } from '../services/types'
-import { go, notify } from '../stores/workspace'
+import { go, notify, workspace } from '../stores/workspace'
 import { Button, Icon, Meter } from '../components/ui'
 
 export async function change(action: string, id?: string) {
@@ -305,13 +305,16 @@ export function Downloads() {
   const running = data?.state === 'running'
   const active = useRef(false)
   useEffect(() => {
-    if (active.current && !running) invalidate('info', 'tts/info')
+    if (active.current && !running) {
+      if (data?.installedVersion) workspace.setState({ setupVersion: data.installedVersion })
+      invalidate('info', 'tts/info', 'training/environment', 'tts/tags')
+    }
     active.current = running
-  }, [running])
+  }, [running, data?.installedVersion])
   if (!running) return null
   return (
     <Button id="downloadState" onClick={() => go('home', { setupTab: data.scope === 'tts' ? 'speech' : 'separation' })}>
-      下载中 · {data.total ? Math.round((100 * data.done) / data.total) + '%' : '配置中'}
+      {data.importing ? '导入中' : '下载中'} · {data.total ? Math.round((100 * data.done) / data.total) + '%' : '配置中'}
     </Button>
   )
 }

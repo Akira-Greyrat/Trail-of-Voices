@@ -45,7 +45,7 @@ def dispatch(request, profile):
         requested = params.get('protocolVersion')
         result['result'] = dict(protocolVersion=requested if requested in versions else versions[0],
                                 capabilities={'tools': {}}, instructions=BOOK_INSTRUCTIONS,
-                                serverInfo=dict(name='trail-of-voices', version='0.7.0'))
+                                serverInfo=dict(name='trail-of-voices', version='0.7.1'))
     elif method == 'ping':
         result['result'] = {}
     elif method in ('tools/list', 'tools/call'):

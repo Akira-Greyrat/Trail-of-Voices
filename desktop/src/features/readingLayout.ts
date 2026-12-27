@@ -1,8 +1,10 @@
+import { pageCurl } from './pageCurl'
+
 // Multicolumn pages advance along the inline axis. Continuous text advances
 // along the block axis, which runs from right to left in vertical Japanese.
 export type Point = { index: number; offset: number; align: number }
 
-export function layout(view: HTMLElement) {
+export function layout(view: HTMLElement, curl = false) {
   const paged = view.dataset.paged === 'true'
   const vertical = view.dataset.vertical === 'true'
   const box = view.getBoundingClientRect()
@@ -21,7 +23,10 @@ export function layout(view: HTMLElement) {
     else view.scrollTop = value
   }
   function go(target: number) {
-    scroll(Math.max(0, Math.min(count - 1, target)) * step)
+    const next = Math.max(0, Math.min(count - 1, target))
+    // Both gestures and playback must capture the outgoing page before scrolling.
+    if (paged && curl && Math.abs(next - page) === 1) pageCurl(view, (next > page) !== vertical)
+    scroll(next * step)
   }
   function start(r: DOMRect) {
     if (paged) return vertical ? r.top - box.top : r.left - box.left

@@ -11,7 +11,7 @@
 <p align="center">用横排或竖排阅读 EPUB 和 TXT。把喜欢的章节转成多角色有声书，逐句试听，导出音频和同步字幕。</p>
 
 <p align="center">
-  <code>Windows x64</code>　<code>v0.7.0 预览版</code>　<a href="LICENSE">AGPL-3.0</a>
+  <code>Windows x64</code>　<code>v0.7.1</code>　<a href="LICENSE">AGPL-3.0</a>
 </p>
 
 <p align="center">
@@ -25,15 +25,19 @@
 <a id="start"></a>
 ## 快速开始
 
-**v0.7.0 预览版**　可在书架上按标签、收藏和阅读状态整理书籍，搜索正文，添加书签。阅读设置和全局设置中的「生成与阅读」都可以修改阅读快捷键。导入 WAV 或 MP3 时，同目录下的同名 UTF-8 SRT 会自动载入。没有字幕也能按时间续听。
+**v0.7.1**　可在书架上按标签、收藏和阅读状态整理书籍，搜索正文，添加书签。阅读设置和全局设置中的「生成与阅读」都可以修改阅读快捷键。导入 WAV 或 MP3 时，同目录下的同名 UTF-8 SRT 会自动载入。没有字幕也能按时间续听。
 
 在「有声书 → 封面与插图」中添加本地图片，或选中台词点「插图」。右键书名导出可继续编辑的 `.book.zip`，封面和插图随包保存，可选择是否包含音色资源。
 
-**Windows x64 · v0.7.0**　[安装版 EXE](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.7.0-preview.1/Trail-of-Voices-0.7.0-preview.1-Windows-x64-Setup.exe) · [便携版 ZIP](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.7.0-preview.1/Trail-of-Voices-0.7.0-preview.1-Windows-x64-Portable.zip) · [发行说明](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/tag/v0.7.0-preview.1)
+**Windows x64 · v0.7.1**　[安装版 EXE](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.7.1/Trail-of-Voices-0.7.1-Windows-x64-Setup.exe) · [便携版 ZIP](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.7.1/Trail-of-Voices-0.7.1-Windows-x64-Portable.zip) · [发行说明](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/tag/v0.7.1)
+
+**运行包**　[V5](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.7.1/Trail-of-Voices-Runtime-v5-Windows-x64.zip) · [V4.1](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.7.1/Trail-of-Voices-Runtime-v4.1-Windows-x64.zip) · [使用说明](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.7.1/Runtime-Guide.txt)
+
+运行包支持按需导入。新增 GitHub 项目收藏、README 本地缓存和语言统计，阅读器支持仿真翻页和独立插图页。
 
 安装版按当前用户安装，从开始菜单启动。卸载保留项目与下载资源。
 
-**已有便携包**　将完整文件夹解压到可写目录，双击 `声の軌跡 0.7.0 预览.exe`。请保留旁边的运行时和资源目录。若从 GitHub 获取的是源码，请先按[构建步骤](#build)准备环境。
+**已有便携包**　将完整文件夹解压到可写目录，双击 `声の軌跡 0.7.1.exe`。请保留旁边的运行时和资源目录。若从 GitHub 获取的是源码，请先按[构建步骤](#build)准备环境。
 
 根据第一件想做的事配置资源。首页会检查已有文件，模型按需安装。
 
@@ -42,10 +46,10 @@
 | 阅读 EPUB 或 TXT | 阅读 → 导入书籍 | 本地电子书，阅读无需显卡加速或语音模型 |
 | 阅读剧本或导入现成录音 | 有声书 → 阅读 | 本地书稿。逐句导入录音即可听读，无需配置生成模型 |
 | 从音视频提取对白 | 首页 → 分离提取 | CPU 或 NVIDIA CUDA 12.8 计算环境，任选一个分离模型 |
-| 生成日语语音 | 首页 → 生成与训练 | NVIDIA CUDA、可信的 Irodori TTS Desktop 运行目录、PyTorch、日语编解码器和一个可用底模 |
+| 生成日语语音 | 首页 → 生成与训练 | NVIDIA CUDA、PyTorch、日语编解码器和一个可用底模 |
 | 训练角色 LoRA | 训练 → 训练环境 | 标准版 V5 Small 或 V4.1 Small，已校对的单角色录音和台词 |
 
-> 已有生成环境时，先在首页选择运行目录。生成页仅显示已就绪的底模，训练版本可单独选择。两个发行包均附带两款 LoRA 音色，使用前需另行配置推理环境和匹配的底模。
+> 在「生成与训练 → 导入运行包」直接选择 V5 或 V4.1 的 Runtime ZIP，无需解压。两套可独立安装，也可复用已有环境。再按需下载 PyTorch、日语编解码器和匹配的底模。
 
 <a id="reader"></a>
 ## 从电子书到有声书
@@ -153,14 +157,14 @@
 ```
 
 3. 如需角色切句，在 `models/` 中放入 `silero.onnx`、`eres2net.onnx` 和 `campplus.onnx`。校验值见 [BUNDLED](backend/environment.py)。只提取整轨人声时可跳过。日语自动转写另需 Whisper small。
-4. 构建前端和默认启用的 Tauri 预览版。
+4. 构建前端和Tauri 桌面端。
 
 ```powershell
 npm.cmd --prefix desktop ci
 npm.cmd --prefix desktop run build
 cargo build --manifest-path shell/Cargo.toml --release --locked
-Copy-Item -LiteralPath .\shell\target\release\voicestudio.exe -Destination '声の軌跡 0.7.0 预览.exe'
-& '.\声の軌跡 0.7.0 预览.exe'
+Copy-Item -LiteralPath .\shell\target\release\voicestudio.exe -Destination '声の軌跡 0.7.1.exe'
+& '.\声の軌跡 0.7.1.exe'
 ```
 
 <details>
@@ -182,7 +186,7 @@ npm.cmd --prefix ui run build
 
 ## 数据与许可
 
-推理、音频处理和导出在本机进行。预览版默认把项目和设置保存在 `data-preview/`，稳定版使用 `data/`。升级前请退出正在运行的版本并备份项目。使用外部 AI 整理剧本时，请自行确认可分享的内容。
+推理、音频处理和导出在本机进行。0.7.1 延续原有的 `data-preview/` 目录和自定义数据路径。升级前请退出正在运行的版本并备份项目。使用外部 AI 整理剧本时，请自行确认可分享的内容。
 
 [使用说明](使用说明.md) · [桌面端说明](desktop/README.md) · [报告问题](https://github.com/Akira-Greyrat/Trail-of-Voices/issues)
 

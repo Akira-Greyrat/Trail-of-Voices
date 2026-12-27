@@ -598,3 +598,47 @@ dialog.immersive {
 .readSelection small {
   display: block;
 }
+
+.readingFlow .inlineGlyph {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  position: relative;
+  vertical-align: -0.1em;
+  overflow: hidden;
+  color: transparent;
+}
+.inlineGlyph img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.pageCurl {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+  contain: strict;
+}
+.pageCurlFace {
+  position: absolute;
+  inset: 0;
+  background: var(--paper);
+}
+.pageCurlFold {
+  position: absolute;
+  top: -25%;
+  height: 150%;
+  right: 0;
+  background: linear-gradient(to right,
+    color-mix(in srgb, var(--paper), black 14%),
+    var(--paper) 23%,
+    color-mix(in srgb, var(--paper), white 16%) 64%,
+    color-mix(in srgb, var(--paper), black 18%) 98%,
+    color-mix(in srgb, var(--paper), white 28%));
+  box-shadow: -5px 0 18px #0003, 12px 0 34px #0004;
+  transform-origin: right center;
+}

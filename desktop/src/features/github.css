@@ -1,0 +1,532 @@
+#rail:has(#github) {
+  overflow-y: auto;
+}
+#main.github {
+  overflow: auto;
+  color: var(--ink);
+}
+.ghDesk {
+  max-width: 1370px;
+  margin: auto;
+}
+.ghDesk h1,
+.ghDialog h2,
+.ghEmpty h2 {
+  margin: 0;
+  font-size: 21px;
+  color: var(--ink);
+}
+.ghRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.ghFlex {
+  flex: 1;
+}
+.ghToolbar {
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+.ghDesk small,
+.ghOwner,
+.ghDialog p,
+.ghEmpty p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.ghFilters {
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+.ghFilters label {
+  display: flex;
+  flex: 0 1 345px;
+  min-width: 160px;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  border-radius: 7px;
+  padding: 0 10px;
+}
+.ghFilters label:focus-within {
+  border-color: var(--brand);
+}
+#main .ghFilters input {
+  border: 0;
+  outline: 0;
+  padding: 8px 0;
+  margin: 0;
+  width: 100%;
+  min-width: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.ghMode {
+  display: flex;
+  gap: 3px;
+  background: var(--soft);
+  border-radius: 7px;
+  padding: 3px;
+}
+#main .ghMode button,
+#main .ghTabs button {
+  background: transparent;
+  border: 0;
+  padding: 6px 10px;
+  color: var(--muted);
+}
+#main .ghDesk button[aria-pressed='true'] {
+  color: var(--rx-ink);
+  background: var(--highlight);
+  border-color: var(--brand);
+}
+.ghEmpty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin: 14vh auto 0;
+  text-align: center;
+}
+.ghEmpty > .ico {
+  height: 54px;
+  width: 54px;
+  padding: 12px;
+  background: var(--highlight);
+  color: var(--rx-ink);
+  border-radius: 16px;
+}
+.ghEmpty h2,
+.ghDialog h2 {
+  font-size: 18px;
+}
+.ghEmpty p {
+  margin: 0;
+}
+.ghItems {
+  display: grid;
+  gap: 12px;
+}
+.ghCards {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+}
+.ghItem,
+.ghDoc {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  min-width: 0;
+}
+.ghItem {
+  color: var(--ink);
+  position: relative;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  isolation: isolate;
+}
+.ghItem:is(:hover, :focus-within) {
+  border-color: color-mix(in srgb, var(--brand) 60%, var(--line));
+}
+#main .ghItem .ghHit {
+  cursor: pointer;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  padding: 0;
+  z-index: 1;
+}
+.ghItem button:not(.ghHit) {
+  position: relative;
+  z-index: 2;
+}
+.ghInfo,
+.ghActions,
+.ghLink,
+.ghLink > span {
+  min-width: 0;
+  max-width: 100%;
+}
+.ghLink {
+  margin: 0;
+  justify-content: flex-start;
+}
+#main .ghLink button:first-child {
+  min-width: 0;
+  font-size: 15px;
+  padding: 4px 10px;
+}
+#main .ghLink button + button {
+  flex: none;
+  max-width: 46%;
+  overflow: hidden;
+}
+.ghLink b,
+.ghOwner,
+.ghVersion b,
+.ghActions small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.ghOwner {
+  margin: 6px 0 0;
+}
+.ghItem p {
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.ghLanguages {
+  min-width: 0;
+}
+.ghDetail > .ghLanguages {
+  margin: 18px 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.ghLangHead {
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  gap: 6px 14px;
+}
+#main .ghLangHead button {
+  margin-left: auto;
+  padding: 0;
+  font-size: 13px;
+  color: var(--rx-ink);
+}
+.ghBar {
+  display: flex;
+  height: 10px;
+  border-radius: 6px;
+  overflow: hidden;
+  gap: 2px;
+  background: var(--surface);
+}
+.ghBar > span {
+  min-width: 2px;
+  box-shadow: inset 0 0 0 1px #0001;
+}
+.ghLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 18px;
+  font-size: 14px;
+  margin-top: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.ghLegend > span {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  min-width: 0;
+}
+.ghLegend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #0002;
+  flex: none;
+}
+.ghLegend b {
+  color: var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ghItem .ghBar {
+  height: 7px;
+  gap: 1px;
+}
+.ghItem .ghLegend {
+  margin-top: 8px;
+  gap: 5px 12px;
+  font-size: 12px;
+}
+.ghItem .ghLegend i {
+  width: 8px;
+  height: 8px;
+}
+.ghCards .ghItem > :is(.ghLanguages, small) {
+  margin-top: auto;
+}
+.ghActions {
+  gap: 6px;
+}
+.ghActions small {
+  font-size: 12px;
+}
+.ghDesk .ghBuiltin {
+  font-size: 12px;
+  color: var(--rx-ink);
+  background: var(--highlight);
+  border-radius: 5px;
+  padding: 3px 8px;
+  flex: none;
+}
+#main .ghActions .plain {
+  padding: 5px;
+  color: var(--muted);
+}
+#main .ghActions .plain:hover {
+  color: var(--rx-ink);
+  background: var(--highlight);
+}
+#main .ghActions .plain:last-child:hover {
+  color: #cd4242;
+}
+#main .ghDesk .ghVersion {
+  color: var(--rx-ink);
+  padding: 4px 0;
+  max-width: 55%;
+  min-width: 0;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.ghList {
+  gap: 7px;
+}
+.ghList .ghItem {
+  display: grid;
+  grid-template-columns: minmax(215px, 26%) 1fr minmax(170px, 20%) minmax(210px, 23%);
+  gap: 16px;
+  padding: 12px 16px;
+  align-items: center;
+}
+.ghList .ghActions {
+  margin: 0;
+}
+.ghTitle {
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.ghDetail > p {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  margin: 8px 0;
+}
+.ghDetail .ghAlert,
+.ghDialog [role='alert'] {
+  color: var(--ink);
+  padding: 10px 14px;
+  background: var(--highlight);
+  border-radius: 6px;
+}
+.ghDoc {
+  margin-top: 18px;
+  overflow: hidden;
+}
+.ghTabs {
+  border-bottom: 1px solid var(--line);
+  padding: 10px 15px;
+  gap: 4px;
+}
+.ghText {
+  color: var(--ink);
+  padding: 20px clamp(16px, 3vw, 44px);
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+  user-select: text;
+  cursor: text;
+  overflow: auto;
+}
+.ghText :is(h1, h2) {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 8px;
+}
+.ghText pre,
+.ghText code {
+  font:
+    13px/1.6 Consolas,
+    monospace;
+  background: var(--soft);
+  color: var(--ink);
+  border-radius: 5px;
+  padding: 2px 4px;
+  white-space: pre-wrap;
+}
+.ghText pre {
+  padding: 14px;
+}
+.ghText blockquote {
+  border-left: 3px solid var(--border);
+  padding: 0 14px;
+  margin: 14px 0;
+  color: var(--muted);
+}
+.ghText table {
+  border-collapse: collapse;
+}
+.ghText :is(td, th) {
+  border: 1px solid var(--line);
+  padding: 6px 12px;
+}
+.ghMarkdown {
+  line-height: 1.55;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.ghMarkdown div[align='center'] {
+  text-align: center;
+  margin-bottom: 16px;
+}
+.ghText .ghMarkdown p {
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+.ghMarkdown :is(p, ul, ol, pre, table, blockquote) {
+  margin: 0 0 16px;
+}
+.ghMarkdown :is(h1, h2, h3, h4) {
+  scroll-margin-top: 16px;
+  margin: 24px 0 16px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.ghMarkdown h1 {
+  font-size: 2em;
+}
+.ghMarkdown h2 {
+  font-size: 1.5em;
+}
+.ghMarkdown h3 {
+  font-size: 1.2em;
+}
+.ghMarkdown :first-child {
+  margin-top: 0;
+}
+.ghMarkdown :last-child {
+  margin-bottom: 0;
+}
+.ghMarkdown :is(ol, ul) {
+  padding-left: 2em;
+}
+.ghMarkdown li + li {
+  margin-top: 0.35em;
+}
+.ghMarkdown :is(td, th) {
+  vertical-align: top;
+  padding: 10px 13px;
+}
+.ghMarkdown tr:nth-child(even) {
+  background: var(--soft);
+}
+.ghMarkdown img {
+  max-width: 100%;
+  height: auto;
+  vertical-align: middle;
+}
+.ghMarkdown > p:has(> img:only-child) > img {
+  display: block;
+}
+.ghMarkdown a {
+  color: var(--rx-ink);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+.ghMarkdown .ghAlt {
+  font-size: 13px;
+  color: var(--muted);
+}
+.ghMarkdown pre {
+  padding: 16px;
+  overflow-x: auto;
+}
+.ghMarkdown pre code {
+  white-space: pre;
+  padding: 0;
+}
+@container (max-width:600px) {
+  .ghMarkdown table:has(td h3) :is(tbody, tr, td) {
+    display: block;
+    width: 100%;
+  }
+}
+#main dialog.ghDialog {
+  width: min(510px, 90vw);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  margin: auto;
+  padding: 24px;
+}
+.ghDialog::backdrop {
+  background: #0005;
+}
+.ghDialog .ghRow {
+  justify-content: space-between;
+}
+.ghDialog label {
+  display: block;
+  margin: 18px 0 6px;
+  font-weight: 500;
+}
+#main .ghDialog input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 9px 10px;
+  margin: 0;
+}
+#main .ghDialog label input {
+  margin-top: 6px;
+}
+.ghDialog p {
+  margin: 12px 0;
+}
+.ghDialog .ghEnd {
+  justify-content: flex-end;
+  margin-top: 24px;
+}
+@container (max-width:950px) {
+  .ghList .ghItem {
+    grid-template-columns: minmax(0, 1fr) minmax(145px, 26%) minmax(190px, 32%);
+  }
+  .ghList .ghItem p {
+    display: none;
+  }
+  .ghFilters label {
+    flex: 1;
+  }
+}
+@container (max-width:640px) {
+  .ghList .ghItem {
+    grid-template-columns: minmax(0, 1fr) minmax(190px, 40%);
+    row-gap: 10px;
+  }
+  .ghList .ghItem > :is(.ghLanguages, small) {
+    grid-column: 1 / -1;
+    order: 1;
+  }
+}
+@container (max-width:510px) {
+  .ghList .ghItem {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ghToolbar .ghFlex {
+    display: none;
+  }
+  .ghToolbar h1 {
+    flex-basis: 100%;
+  }
+}

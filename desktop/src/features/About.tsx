@@ -197,7 +197,7 @@ export function About() {
       <header className="aboutBrand">
         <Logo />
         <h1>声の軌跡</h1>
-        <span>0.7.0 预览</span>
+        <span>0.7.1</span>
         <Button className="aboutLicense" onClick={() => openLink('license')}>
           AGPL-3.0
         </Button>

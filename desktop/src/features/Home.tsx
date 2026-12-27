@@ -72,11 +72,11 @@ export function Transfer() {
     <section className="box" id="progressBox">
       <div className="line">
         <b>{t.msg}</b>
-        {t.state === 'running' && <Button onClick={() => setup('cancel')}>暂停</Button>}
+        {t.state === 'running' && <Button onClick={() => setup('cancel')}>{t.importing ? '取消导入' : '暂停'}</Button>}
       </div>
       {t.state === 'running' && (
         <>
-          <Meter value={t.total ? (100 * t.done) / t.total : undefined} label="下载进度" />
+          <Meter value={t.total ? (100 * t.done) / t.total : undefined} label={t.importing ? '导入进度' : '下载进度'} />
           <small>
             {size(t.done || 0)} / {t.total ? size(t.total) : '正在准备'}
           </small>
@@ -282,6 +282,12 @@ function TtsHome({ v: primary, gpu, vram }: { v: Speech; gpu: string; vram?: num
   const [savingSource, setSavingSource] = useState(false)
   const mirror = useQuery(machine).data?.general.ttsSource ?? 'official'
   const ver = v.version
+  const runtimeLabel = ver === 'v5' ? 'V5 · Python 3.12' : 'V4 · Python 3.10'
+  const busy = useQuery(transfer).data?.state === 'running'
+  async function importRuntime() {
+    const path = await choose('speechPack')
+    if (path) await configure('importRuntime', path)
+  }
   const ram = vram ? Math.round((vram / 1024) * 10) / 10 : 0
   const models = primaryModels(v)
   const fitting = models
@@ -302,7 +308,7 @@ function TtsHome({ v: primary, gpu, vram }: { v: Speech; gpu: string; vram?: num
         modelName(recommended) +
         (v.paths[recommended] ? '，已在本机找到。' : '。')
   const summary = !v.python
-    ? '先选择已有的 Irodori Desktop 运行目录，再检查本地组件。'
+    ? '选择 V5 或 V4.1 运行包 ZIP，无需解压。导入后再配置右侧的计算环境与模型。'
     : v.ready
       ? '当前环境已满足生成要求，无需再下载其他模型。'
       : !recommended && !models.some((k) => v.paths[k])
@@ -329,11 +335,12 @@ function TtsHome({ v: primary, gpu, vram }: { v: Speech; gpu: string; vram?: num
         >
           <Button
             className="primary"
+            disabled={!v.python && busy}
             onClick={() =>
-              v.ready ? go('generate') : !v.python ? pick('runtime', true) : pickMissing()
+              v.ready ? go('generate') : !v.python ? importRuntime() : pickMissing()
             }
           >
-            {v.ready ? '去生成' : !v.python ? '选择运行目录' : '查看缺少项'}
+            {v.ready ? '去生成' : !v.python ? '导入运行包' : '查看缺少项'}
           </Button>
         </Line>
       </section>
@@ -351,8 +358,19 @@ function TtsHome({ v: primary, gpu, vram }: { v: Speech; gpu: string; vram?: num
         >
           <Line title="显卡" info={gpu || '需要兼容 CUDA 的显卡'} ok={!!gpu} />
           <Line title="磁盘空间" info={'可用 ' + size(v.free)} ok={enough} />
-          <Line guide="runtime" title="Irodori 运行目录" ok={!!v.python} info={v.root || '尚未选择'}>
-            {v.root && <Folder tts item="root" version={ver} />}
+          <Line
+            guide="runtime"
+            title="语音引擎"
+            ok={!!v.python}
+            info={v.python ? (
+              <span title={v.python}>
+                <span>{runtimeLabel}</span>
+                <br />
+                {v.root}
+              </span>
+            ) : '尚未配置，可导入运行包或使用已有环境'}
+          >
+            {v.python && <Folder tts item="root" version={ver} />}
           </Line>
           <div className="actions" data-guide="runtime">
             {v.candidates.map((c) => (
@@ -369,16 +387,16 @@ function TtsHome({ v: primary, gpu, vram }: { v: Speech; gpu: string; vram?: num
                 {c.version === 'v4.1' ? 'V4' : 'V5'} 环境
               </Button>
             ))}
+            {v.python && <Button disabled={busy} onClick={importRuntime}>导入运行包</Button>}
             <Button
               onClick={async () => {
                 const path = await choose('folder')
                 if (path) await link(path)
               }}
             >
-              浏览目录
+              使用已有环境
             </Button>
           </div>
-          <Line title="Python" info={v.python || '由 Irodori Desktop 提供'} ok={!!v.python} />
           <Line guide="resources" title="生成资源目录" info={v.folder}>
             <Folder tts item="folder" />
             <Button onClick={() => pick('folder', true)}>选择目录</Button>

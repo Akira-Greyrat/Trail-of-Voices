@@ -8,8 +8,8 @@ from zipfile import ZipFile
 
 from package_preview import ROOT, EXE, OUT, PREFIX
 
-VERSION = '0.7.0-preview.1'
-SETUP = ROOT / f'Trail-of-Voices-{VERSION}-Windows-x64-Setup.exe'
+VERSION = '0.7.1'
+SETUP = OUT.with_name(OUT.stem.removesuffix('-Portable') + '-Setup.exe')
 
 
 def build():
@@ -38,8 +38,9 @@ RequestExecutionLevel user
 !include "x64.nsh"
 Name "声の軌跡 {VERSION}"
 OutFile "{SETUP}"
-InstallDir "$LOCALAPPDATA\Programs\TrailOfVoicesPreview"
+InstallDir "$LOCALAPPDATA\Programs\TrailOfVoices"
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\TrailOfVoicesPreview"
+; Keep the prior uninstall registry identity so upgrades retain the selected directory.
 InstallDirRegKey HKCU "${{KEY}}" "InstallLocation"
 SetCompressor zlib
 !define MUI_ICON "{ROOT}\shell\icons\icon.ico"
@@ -58,18 +59,18 @@ Section
   SetOutPath "$INSTDIR"
   File /r "{Path(tmp) / PREFIX}\*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
-  WriteRegStr HKCU "${{KEY}}" "DisplayName" "声の軌跡 预览"
+  WriteRegStr HKCU "${{KEY}}" "DisplayName" "声の軌跡"
   WriteRegStr HKCU "${{KEY}}" "DisplayVersion" "{VERSION}"
   WriteRegStr HKCU "${{KEY}}" "DisplayIcon" "$INSTDIR\{EXE}"
   WriteRegStr HKCU "${{KEY}}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${{KEY}}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
-  CreateShortcut "$SMPROGRAMS\声の軌跡 预览.lnk" "$INSTDIR\{EXE}"
+  CreateShortcut "$SMPROGRAMS\声の軌跡.lnk" "$INSTDIR\{EXE}"
 SectionEnd
 Section "Uninstall"
   ReadRegStr $0 HKCU "${{KEY}}" "InstallLocation"
   StrCmp $0 "$INSTDIR" 0 keepShortcut
   DeleteRegKey HKCU "${{KEY}}"
-  Delete "$SMPROGRAMS\声の軌跡 预览.lnk"
+  Delete "$SMPROGRAMS\声の軌跡.lnk"
   keepShortcut:
 ''' + '\n'.join(f'  Delete "$INSTDIR\\{path}"' for path in files)
                           + '\n' + '\n'.join(f'  RMDir "$INSTDIR\\{path}"' for path in folders)

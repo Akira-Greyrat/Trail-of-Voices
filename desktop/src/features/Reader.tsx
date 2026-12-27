@@ -13,7 +13,7 @@ import { ShelfEditor, Bookmark, Locations, type Location } from './ShelfTools'
 import './ebooks.css'
 import './reader.css'
 import { ReaderVoiceSettings, Pronounce } from './ReaderSpeech'
-import { layout, type Point } from './readingLayout'
+import type { Point } from './readingLayout'
 import { Definitions, useLookup } from './ReadingDictionary'
 import { ShortcutButton, useReaderShortcut } from './ReaderShortcuts'
 import { useReadingProgress } from './useReadingProgress'
@@ -21,6 +21,7 @@ import { useReadingProgress } from './useReadingProgress'
 import { ReadingControls, readingStyle, type Preferences, type Limits } from './ReadingControls'
 type Progress = { chapter: string; index: number; seconds?: number }
 export type ShelfBook = Catalog[number] & {
+  toc?: string[]
   progress?: Progress
   format?: 'txt' | 'epub' | 'audio'
   duration?: number
@@ -81,9 +82,10 @@ export type Page = {
     voiced: boolean
     ordinal?: number
     image?: string
-    parts?: [string, string][]
+    parts?: [string, string, string?][]
   }[]
   autoplay?: boolean
+  entry?: 'start' | 'end'
   sentenceCount?: number
   cueLines: number[]
   missing: number
@@ -121,10 +123,12 @@ export function Reader() {
   const [problem, fail] = useState('')
   const book = data?.find((b) => b.id === key)
   const resume = book?.chapters.find((c) => c.id === book.progress?.chapter && c.count)
+  const [showAll, setShowAll] = useState(false)
+  const toc = book?.toc?.length && book.toc.length < book.chapters.length ? new Set(book.toc) : null
   const term = query.trim().toLowerCase()
   const ordinals = new Map(book?.chapters.map((c, i) => [c.id, i + 1]))
   const rows = book
-    ? book.chapters.filter((x) => x.title.toLowerCase().includes(term))
+    ? book.chapters.filter((x) => (showAll || !toc || toc.has(x.id)) && x.title.toLowerCase().includes(term))
     : data
         .filter(
           (x) =>
@@ -215,10 +219,17 @@ export function Reader() {
   }
   function select(id: string) {
     choose(id)
+    setShowAll(false)
     search('')
     fail('')
   }
-  async function enter(id: string, bookId = key, target?: Location, autoplay = false) {
+  async function enter(
+    id: string,
+    bookId = key,
+    target?: Location,
+    autoplay = false,
+    entry?: Page['entry'],
+  ) {
     wait(id)
     fail('')
     try {
@@ -232,8 +243,9 @@ export function Reader() {
         next.mark = { index, offset: target.offset, align: 0.2 }
         next.position = 0
       }
-      if (autoplay && next.path) {
-        next.autoplay = true
+      if (entry || (autoplay && next.path)) {
+        next.entry = entry
+        next.autoplay = autoplay && !!next.path
         next.mark = undefined
         next.position = 0
       }
@@ -400,8 +412,13 @@ export function Reader() {
       )}
       <div className="shelfBar">
         <h2>
-          {book ? '选择章节' : '选择书籍'} <small>{rows.length}</small>
+          {book ? (toc && !showAll ? '原书目录' : '选择章节') : '选择书籍'} <small>{rows.length}</small>
         </h2>
+        {toc && (
+          <Button className="plain" onClick={() => setShowAll(!showAll)}>
+            {showAll ? '返回原书目录' : '全部页面（含封面和插图）'}
+          </Button>
+        )}
         {!book && (
           <div>
             <select aria-label="阅读状态" value={status} onChange={(e) => statusBy(e.target.value)}>
@@ -502,7 +519,7 @@ export function Reader() {
               onContextMenu={(e) => book && actions(e, book, x.id)}
               onClick={() => enter(x.id)}
             >
-              <span>{String(ordinals.get(x.id) ?? i + 1).padStart(2, '0')}</span>
+              <span>{String(toc && !showAll ? (book?.toc?.indexOf(x.id) ?? i) + 1 : (ordinals.get(x.id) ?? i + 1)).padStart(2, '0')}</span>
               <b>{x.title}</b>
               <small>
                 {loading === x.id
@@ -546,10 +563,10 @@ export function Reader() {
             page={page}
             turn={
               book
-                ? async (delta, auto) => {
+                ? async (delta, auto, entry) => {
                     const chapters = book.chapters.filter((c) => c.count)
                     const target = chapters[chapters.findIndex((c) => c.id === page.chapter) + delta]
-                    if (target) await enter(target.id, key, undefined, auto)
+                    if (target) await enter(target.id, key, undefined, auto, entry)
                   }
                 : undefined
             }
@@ -597,17 +614,21 @@ const Body = memo(function Body({
           >
             {x.image ? (
               <EbookImage book={book} name={x.image} />
-            ) : x.parts && ruby ? (
-              x.parts.map(([base, rt], j) =>
-                rt ? (
-                  <ruby key={j}>
+            ) : x.parts && (ruby || x.parts.some((p) => p[2])) ? (
+              x.parts.map(([base, rt, glyph], j) => {
+                const content = glyph ? (
+                  <span key={j} className="inlineGlyph">
                     {base}
+                    <EbookImage book={book} name={glyph} />
+                  </span>
+                ) : base
+                return ruby && rt ? (
+                  <ruby key={j}>
+                    {content}
                     <rt>{rt}</rt>
                   </ruby>
-                ) : (
-                  base
-                ),
-              )
+                ) : content
+              })
             ) : (
               x.text || '♪'
             )}
@@ -722,7 +743,7 @@ function Immersive({
   current: number
   until: number
   timer: (time: number) => void
-  turn?: (delta: number, auto?: boolean) => Promise<void>
+  turn?: (delta: number, auto?: boolean, entry?: Page['entry']) => Promise<void>
   total: number
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -782,7 +803,9 @@ function Immersive({
       el.close()
     }
   }, [])
-  const reading = useReadingProgress(page, flow, paper, prefs, open)
+  const reading = useReadingProgress(page, flow, paper, prefs, open, (delta) => {
+    void navigate(delta, false, delta > 0 ? 'start' : 'end')
+  })
   const { index, pages, position, seek, error } = reading
   const activePicture = useMemo(() => {
     if (!playing || !showArt || !pictures.length) return ''
@@ -792,9 +815,9 @@ function Immersive({
     return pictures.find((p) => p.i > previous && p.i < index)?.name || ''
   }, [playing, showArt, pictures, index, page])
   useEffect(() => {
-    if (!playing || !showArt) preview('')
-    else if (activePicture) preview(activePicture)
-  }, [activePicture, playing, showArt])
+    // A full page should never cover the next sentence. Thumbnails can linger.
+    if (activePicture || !playing || !showArt || prefs.picturePage) preview(activePicture)
+  }, [activePicture, playing, showArt, prefs.picturePage])
   useEffect(() => {
     if (!art) return
     const timeout = window.setTimeout(() => preview(''), 6500)
@@ -830,14 +853,14 @@ function Immersive({
     debounce.current = window.setTimeout(flush, 250)
   }
   const navigating = useRef(false)
-  const navigate = async (delta: number, auto = false) => {
-    if (navigating.current || !turn) return
+  async function navigate(delta: number, auto = false, entry?: Page['entry']): Promise<void> {
+    if (navigating.current || !turn || current + delta < 0 || current + delta >= total) return
     navigating.current = true
     try {
       flush()
       reading.finishScroll()
       await Promise.all([writes.current, reading.persist()])
-      await turn(delta, auto)
+      await turn(delta, auto, entry)
     } finally {
       navigating.current = false
     }
@@ -858,6 +881,7 @@ function Immersive({
       onCancel={(e) => {
         e.preventDefault()
         if (zoom) enlarge('')
+        else if (art && prefs.picturePage && !open) preview('')
         else if (selection) menu(undefined)
         else if (open) settings(false)
         else void back()
@@ -907,22 +931,7 @@ function Immersive({
           const delta = action === 'nextChapter' ? 1 : -1
           if (!e.repeat && current + delta >= 0 && current + delta < total) void navigate(delta)
         } else if (flow.current) {
-          if (turn && !open && flow.current && (action === 'PageDown' || action === 'PageUp')) {
-            const view = layout(flow.current)
-            const forward = action === 'PageDown'
-            const atEdge = view.paged
-              ? forward
-                ? view.page + 1 === view.count
-                : view.page === 0
-              : forward
-                ? view.position + view.extent >= view.length - 1
-                : view.position <= 1
-            if (atEdge) {
-              if (!e.repeat) void navigate(forward ? 1 : -1)
-              return
-            }
-          }
-          reading.keypress(action)
+          reading.keypress(action, e.repeat)
         }
       }}
     >
@@ -988,6 +997,7 @@ function Immersive({
           ref={flow}
           className="readingFlow"
           data-paged={prefs.paged}
+          data-picture-page={prefs.picturePage}
           onScroll={reading.scrolled}
           data-vertical={prefs.vertical}
           data-highlight={playing && prefs.highlight}
@@ -1004,12 +1014,24 @@ function Immersive({
             listen={page.path ? listen : undefined}
           />
         </div>
+        {art && !open && !zoom && (
+          <button
+            key={art}
+            className="listeningArt"
+            data-picture-page={prefs.picturePage}
+            aria-label={prefs.picturePage ? '收起插图，继续看正文' : '查看当前插图'}
+            onClick={(e) => {
+              e.stopPropagation()
+              if (prefs.picturePage) {
+                preview('')
+                paper.current?.focus({ preventScroll: true })
+              } else enlarge(art)
+            }}
+          >
+            <EbookImage book={page.book} name={art} />
+          </button>
+        )}
       </div>
-      {art && !open && !zoom && (
-        <button className="listeningArt" aria-label="查看当前插图" onClick={() => enlarge(art)}>
-          <EbookImage book={page.book} name={art} />
-        </button>
-      )}
       {zoom && (
         <button
           className="artZoom"
@@ -1050,11 +1072,8 @@ function Immersive({
                 title={label}
                 disabled={edge && !canTurn}
                 onClick={() => {
-                  if (edge) void navigate(delta)
-                  else {
-                    reading.move(delta)
-                    paper.current?.focus()
-                  }
+                  reading.move(delta)
+                  paper.current?.focus()
                 }}
               >
                 {side === -1 ? '‹' : '›'}
@@ -1205,13 +1224,16 @@ function Immersive({
           </small>
           {prefs.paged && (
             <div className="readPager">
-              <Button disabled={pages.page === 0} onClick={() => reading.move(-1)}>
+              <Button disabled={pages.page === 0 && !current} onClick={() => reading.move(-1)}>
                 上一页
               </Button>
               <span>
                 {pages.page + 1} / {pages.count} 页
               </span>
-              <Button disabled={pages.page + 1 >= pages.count} onClick={() => reading.move(1)}>
+              <Button
+                disabled={pages.page + 1 >= pages.count && current + 1 >= total}
+                onClick={() => reading.move(1)}
+              >
                 下一页
               </Button>
             </div>
@@ -1230,6 +1252,13 @@ function Immersive({
             </div>
           )}
           {pictures.length > 0 && (
+            <Toggle
+              label="插图独立成页"
+              value={prefs.picturePage}
+              onChange={(picturePage) => update({ picturePage })}
+            />
+          )}
+          {pictures.length > 0 && (
             <details className="artList">
               <summary>本章插图 · {pictures.length}</summary>
               <div>
@@ -1241,7 +1270,7 @@ function Immersive({
               </div>
               {page.path && (
                 <Toggle
-                  label="播放时浮窗显示插图"
+                  label={prefs.picturePage ? '播放时显示插图页' : '播放时浮窗显示插图'}
                   value={showArt}
                   onChange={(v) => {
                     display(v)

@@ -23,7 +23,7 @@ async function run(browser) {
         PYTHONPATH: path.join(root, 'vendor'),
         PYTHONNOUSERSITE: '1',
         VOICE_STUDIO_DATA: data,
-        VOICE_STUDIO_PREVIEW: '070',
+        VOICE_STUDIO_PREVIEW: '071',
       },
     },
   )
@@ -50,6 +50,12 @@ async function run(browser) {
         data: body,
       })
     await p.goto(url.href)
+    if (process.env.VOICE_TEST_GITHUB) {
+      await require('./github.cjs')({ p, button, shot, data, post })
+      assert.deepEqual(errors, [])
+      console.log('PASS GitHub favorites')
+      return
+    }
     if (process.env.VOICE_TEST_ILLUSTRATED) {
       await require('./illustrated.cjs')({p,button,shot,root,data,post})
       assert.deepEqual(errors, [])

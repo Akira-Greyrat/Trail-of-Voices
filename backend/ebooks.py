@@ -26,11 +26,13 @@ LOCK = threading.RLock()
 LIMITS = {'txt': 32 * 1024**2, 'epub': 160 * 1024**2}
 
 
-def chunks(rows):
+def chunks(rows, epub=False):
+    # EPUB sections already have natural boundaries. Retain a safety cap for extreme files.
+    max_rows, max_size, max_pictures = (9000, 320000, 256) if epub else (600, 24000, 16)
     part, size, pictures = [], 0, 0
     for row in rows:
         weight = len(row['text']) + 8 * len(row.get('parts', []))
-        if part and (len(part) >= 600 or size + weight > 24000 or pictures >= 16):
+        if part and (len(part) >= max_rows or size + weight > max_size or pictures >= max_pictures):
             yield part
             part, size, pictures = [], 0, 0
         part.append(row)
@@ -44,18 +46,23 @@ def store(folder, key, title, kind, source):
     index = dict(id=key, title=title[:160], format=kind, author='', cover='', chapters=[])
     (folder/'chapters').mkdir()
     previous, part = None, 0
-    for name, rows in source:
+    toc = []
+    for name, rows, *navigation in source:
         if name != previous:
             previous, part = name, 0
-        for lines in chunks(rows):
+        for segment, lines in enumerate(chunks(rows, kind == 'epub')):
             part += 1
             slot = len(index['chapters'])
             check(slot < 10000, '章节超过一万，请检查分章规则或分卷导入')
             cid = str(slot)
-            label = name[:160] + (f' · 续 {part}' if part > 1 else '')
+            label = name[:160] + (f' · 续 {part}' if kind != 'epub' and part > 1 else '')
+            if navigation and navigation[0] and not segment:
+                toc.append(cid)
             index['chapters'].append(dict(id=cid, title=label, count=len(lines)))
             save(folder/'chapters'/(cid+'.json'), lines)
     check(index['chapters'], '没有找到可阅读的正文')
+    if toc:
+        index['toc'] = toc
     return index
 
 

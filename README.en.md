@@ -11,7 +11,7 @@
 <p align="center">Read EPUB and TXT books in horizontal or vertical layouts. Turn a chapter into a Japanese audiobook, compare takes line by line, and export audio with timed subtitles.</p>
 
 <p align="center">
-  <code>Windows x64</code>　<code>v0.7.0 preview</code>　<a href="LICENSE">AGPL-3.0</a>
+  <code>Windows x64</code>　<code>v0.7.1</code>　<a href="LICENSE">AGPL-3.0</a>
 </p>
 
 <p align="center">
@@ -25,15 +25,19 @@
 <a id="start"></a>
 ## Quick start
 
-**v0.7.0 preview**　Organize your shelf with tags, favorites, and reading status. Search inside books, add bookmarks, and customize shortcuts in the reader or the app settings. When importing WAV or MP3, put a UTF-8 SRT with the same base name alongside it for synchronized captions. Playback resumes by time even without captions.
+**v0.7.1**　Organize your shelf with tags, favorites, and reading status. Search inside books, add bookmarks, and customize shortcuts in the reader or the app settings. When importing WAV or MP3, put a UTF-8 SRT with the same base name alongside it for synchronized captions. Playback resumes by time even without captions.
 
 Add local images in **有声书 → 封面与插图**, or select a line and click **插图**. Right-click the book title to export an editable `.book.zip` project with its cover and illustrations. Voice assets are optional.
 
-**Windows x64 · v0.7.0**　[Installer EXE](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.7.0-preview.1/Trail-of-Voices-0.7.0-preview.1-Windows-x64-Setup.exe) · [Portable ZIP](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.7.0-preview.1/Trail-of-Voices-0.7.0-preview.1-Windows-x64-Portable.zip) · [Release notes](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/tag/v0.7.0-preview.1)
+**Windows x64 · v0.7.1**　[Installer EXE](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.7.1/Trail-of-Voices-0.7.1-Windows-x64-Setup.exe) · [Portable ZIP](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.7.1/Trail-of-Voices-0.7.1-Windows-x64-Portable.zip) · [Release notes](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/tag/v0.7.1)
+
+**Runtime kits**　[V5](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.7.1/Trail-of-Voices-Runtime-v5-Windows-x64.zip) · [V4.1](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.7.1/Trail-of-Voices-Runtime-v4.1-Windows-x64.zip) · [Runtime guide](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.7.1/Runtime-Guide.txt)
+
+Import speech runtimes on demand. GitHub favorites include cached READMEs and language statistics. The reader supports page curl and full-page illustrations.
 
 The installer adds a Start menu shortcut for the current user. Uninstalling keeps projects and downloaded resources.
 
-**With a portable build**, extract the entire folder to a writable location and launch `声の軌跡 0.7.0 预览.exe`. Keep the runtime and resources alongside the executable. If you downloaded the repository as a ZIP, start with [Build from source](#build).
+**With a portable build**, extract the entire folder to a writable location and launch `声の軌跡 0.7.1.exe`. Keep the runtime and resources alongside the executable. If you downloaded the repository as a ZIP, start with [Build from source](#build).
 
 The desktop interface is in Simplified Chinese. The labels below match the app. Open **首页** (Home) to check which resources are already available.
 
@@ -42,10 +46,10 @@ The desktop interface is in Simplified Chinese. The labels below match the app. 
 | Read EPUB or TXT files | 阅读 → 导入书籍 | A local book. Reading requires no GPU acceleration or voice model |
 | Read or listen to your recordings | 有声书 → 阅读 | A saved script. You can import audio per line without a synthesis model |
 | Isolate dialogue from audio or video | 首页 → 分离提取 | CPU or NVIDIA CUDA 12.8 runtime and one separation model |
-| Synthesize Japanese speech | 首页 → 生成与训练 | NVIDIA CUDA, a trusted Irodori TTS Desktop installation, PyTorch, the Japanese codec, and one base model |
+| Synthesize Japanese speech | 首页 → 生成与训练 | NVIDIA CUDA, PyTorch, the Japanese codec, and one base model |
 | Train a character LoRA | 训练 → 训练环境 | Standard V5 Small or V4.1 Small, recordings of one speaker, and verified transcripts |
 
-> If you already have a synthesis environment, select its folder on the home page. The generation page lists ready models only. Choose the training model separately. Both downloads include two LoRA voices. Set up the runtime and matching base model before synthesis.
+> Choose 生成与训练 → 导入运行包 and select a V5 or V4.1 runtime ZIP directly. Each kit includes Python and the inference and training scripts. Download PyTorch, the Japanese codec and a base model on the home page. The app installs them automatically. Existing custom environments are still supported.
 
 <a id="reader"></a>
 ## From ebook to audiobook
@@ -153,14 +157,14 @@ To bundle the voices, copy the entire `builtin-voices/` folder from the matching
 ```
 
 3. For speaker-based clipping, place `silero.onnx`, `eres2net.onnx`, and `campplus.onnx` in `models/`. See [BUNDLED](backend/environment.py) for checksums. Skip these for full-track vocal isolation. Automatic Japanese transcription also needs Whisper small.
-4. Build the frontend and the Tauri preview, which is enabled by default.
+4. Build the frontend and the Tauri desktop application.
 
 ```powershell
 npm.cmd --prefix desktop ci
 npm.cmd --prefix desktop run build
 cargo build --manifest-path shell/Cargo.toml --release --locked
-Copy-Item -LiteralPath .\shell\target\release\voicestudio.exe -Destination '声の軌跡 0.7.0 预览.exe'
-& '.\声の軌跡 0.7.0 预览.exe'
+Copy-Item -LiteralPath .\shell\target\release\voicestudio.exe -Destination '声の軌跡 0.7.1.exe'
+& '.\声の軌跡 0.7.1.exe'
 ```
 
 <details>
@@ -182,7 +186,7 @@ For portable builds targeting machines without WebView2, supply `runtime/Microso
 
 ## Data and licensing
 
-Inference, audio processing, and exports run locally. The preview stores projects and settings in `data-preview/` by default. The stable app uses `data/`. Close the running app and back up projects before upgrading. If you use an external AI tool to prepare scripts, check what you are sharing.
+Inference, audio processing, and exports run locally. Version 0.7.1 keeps the existing `data-preview/` folder or the configured data path. Close the running app and back up projects before upgrading. If you use an external AI tool to prepare scripts, check what you are sharing.
 
 [User guide in Chinese](使用说明.md) · [Desktop notes in Chinese](desktop/README.md) · [Report an issue](https://github.com/Akira-Greyrat/Trail-of-Voices/issues)
 

@@ -37,7 +37,7 @@ const server = spawn(
       PYTHONPATH: path.join(root, 'vendor'),
       PYTHONUTF8: '1',
       VOICE_STUDIO_DATA: data,
-      VOICE_STUDIO_PREVIEW: '070',
+      VOICE_STUDIO_PREVIEW: '071',
     },
     windowsHide: true,
   },
@@ -413,6 +413,17 @@ server.stdout.once('data', async (dataUrl) => {
       await click('generate')
       await p.waitForSelector('#sSteps')
       assert.equal(await p.inputValue('#sSeed'), '1111326342')
+      await p.fill('#takeSearch', '静かな')
+      const remove = action(0, '删除生成结果和文件')
+      await remove.click()
+      await p.locator('dialog.decision').getByText('取消').click()
+      const deleted = path.join(data, 'generations', ids[1])
+      assert(fs.existsSync(path.join(deleted, 'sample.wav')))
+      await remove.click()
+      await p.locator('dialog.decision').getByText('删除文件').click()
+      await rows.first().waitFor({ state: 'detached' })
+      assert(!fs.existsSync(deleted))
+      assert(fs.existsSync(path.join(data, 'generations', ids[0], 'sample.wav')))
       console.log('PASS always-visible sampling and volume popover')
       console.log('PASS history playback, pause, switching, refill, open and selection')
     }

@@ -138,7 +138,7 @@ if __name__ == '__main__':
     except Exception as exc:
         message = (str(exc) or type(exc).__name__)[-500:]
         if isinstance(exc, ImportError):
-            message = '无法加载训练依赖，请选择包含完整训练组件的 对应版本的 Irodori 目录。' + message
+            message = '无法加载训练依赖，请检查对应版本的运行包和 PyTorch。' + message
         emit(error=message)
         raise
     finally:

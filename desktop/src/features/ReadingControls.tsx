@@ -13,6 +13,8 @@ export type Preferences = Record<Metric, number> & {
   ruby: boolean
   vertical: boolean
   paged: boolean
+  curl: boolean
+  picturePage: boolean
   font: keyof typeof fonts
   theme: keyof typeof themes
   chapter: boolean
@@ -161,6 +163,11 @@ export function ReadingControls({
           </button>
         </div>
       </div>
+      {p.paged && (
+        <div className="readSwitches">
+          <Toggle label="仿真翻页" value={p.curl} onChange={(curl) => update({ curl })} />
+        </div>
+      )}
       <div className="readTabs">
         <button aria-pressed={!margins} onClick={() => select(false)}>
           文字排版

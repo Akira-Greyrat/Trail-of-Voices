@@ -10,19 +10,20 @@ from common import ROOT,DATA,JOBS,MODELS,ASR,HT,FF,SR,Path,save,load,classify,as
 
 # The compatibility UI stays the default. Only the preview launcher opts in.
 preview_version = os.getenv('VOICE_STUDIO_PREVIEW')
-shelf_preview = preview_version == '070'
+desktop_071 = preview_version == '071'
+shelf_preview = desktop_071 or preview_version == '070'
 ebook_preview = shelf_preview or preview_version == '069'
-next_preview = preview_version in ('068', '069', '070')
+next_preview = preview_version in ('068', '069', '070', '071')
 if next_preview: preview_version = '067'
 DESKTOP_PREVIEW = preview_version in ('1', '5', '042', '043', '044', '045', '050', '051', '052', '053', '054', '055', '060', '061','062','063','064','065','066','067')
 desktop = ROOT/'desktop'/{'067':'dist-067','066':'dist-066','065':'dist-065','064':'dist-064','063':'dist-063','062':'dist-062','061':'dist-061','060':'dist-060','055':'dist-055','054':'dist-054','053':'dist-053','052':'dist-052','051':'dist-051','050':'dist-050','045':'dist-045','044':'dist-044','043':'dist-043','042':'dist-042', '5':'dist-05'}.get(preview_version, 'dist')
-if next_preview: desktop = ROOT/'desktop'/('dist-070' if shelf_preview else 'dist-069' if ebook_preview else 'dist-068')
+if next_preview: desktop = ROOT/'desktop'/('dist-071' if desktop_071 else 'dist-070' if shelf_preview else 'dist-069' if ebook_preview else 'dist-068')
 app=FastAPI(openapi_url=None)
 if DESKTOP_PREVIEW:
     from fastapi.staticfiles import StaticFiles
     app.mount('/desktop', StaticFiles(directory=desktop), name='desktop')
     if DATA.resolve() == (ROOT/'data').resolve():
-        raise RuntimeError('预览版需要独立的数据目录')
+        raise RuntimeError('请使用独立于旧版的桌面数据目录')
     if not (DATA/'preferences.json').exists():
         # Share model locations only. Never inherit project roots or voice records.
         previous = load(ROOT/'data'/'preferences.json', {})
@@ -289,7 +290,7 @@ def setup(data:dict):
 @app.post('/api/choose')
 def choose(req:dict):
     kind=req.get('kind')
-    require(kind in ['source','sub','refs','out','offline','folder','weights','projects','adapter','recordings','recording','voice','dictionary','book','listen'],'选择类型错误')
+    require(kind in ['source','sub','refs','out','offline','folder','weights','projects','adapter','recordings','recording','voice','dictionary','book','listen','speechPack'],'选择类型错误')
     result=subprocess.run([sys.executable,'-X','utf8',str(ROOT/'backend/picker.py'),kind],
                           capture_output=True,creationflags=flags)
     require(not result.returncode,result.stderr.decode('utf8','replace'))
@@ -340,6 +341,9 @@ if preview_version in ('060','061','062','063','064','065','066','067'):
         dictionary = reading_dictionary.install(app)
         if next_preview:
             import data_management
+            if shelf_preview:
+                import github_favorites
+                app.include_router(github_favorites.router)
             from mcp_service import Service
             @app.post('/api/about/{item}')
             def about_link(item:str):

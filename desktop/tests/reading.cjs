@@ -144,6 +144,47 @@ module.exports = async ({ p, button, post, shot, data }) => {
       chapters: [{ id: chapter, title: '波', lead: 0, lines: narrated }, partial],
     }),
   )
+  if (process.env.VOICE_TEST_READING === 'curl') {
+    // The first recording spans multiple pages. Let playback cross a real
+    // boundary without a seek, then compare it with the keyboard animation.
+    await post('reader/preferences', { paged: true, size: 38, status: true, curl: true })
+    await p.click('#reader')
+    await p.locator('.rShelf b').filter({ hasText: '海の音' }).click()
+    await p.locator('.rChapters button').first().click()
+    const paper = p.locator('.readingPaper')
+    const status = p.locator('.readingStatus')
+    const curl = paper.locator('.pageCurl')
+    const settings = () => paper.click({ position: { x: 12, y: 110 } })
+    const turn = async (automatic, direction) => {
+      await p.keyboard.press('Home')
+      await status.filter({ hasText: '第 1 /' }).waitFor()
+      await curl.waitFor({ state: 'detached' })
+      await p.keyboard.press(automatic ? 'Space' : 'PageDown')
+      await status.filter({ hasText: '第 2 /' }).waitFor()
+      if (automatic) await p.keyboard.press('Space')
+      assert.equal(await curl.count(), direction === null ? 0 : 1)
+      if (direction !== null)
+        assert.equal(await curl.evaluate((el) => el.style.transform), direction)
+      await curl.waitFor({ state: 'detached' })
+    }
+    await paper.waitFor()
+    for (const [mode, direction] of [['横排', ''], ['竖排', 'scaleX(-1)']]) {
+      await settings()
+      await button(mode).click()
+      await button('关闭阅读设置').click()
+      await turn(false, direction)
+      await turn(true, direction)
+    }
+    await p.emulateMedia({ reducedMotion: 'reduce' })
+    await turn(true, null)
+    await p.emulateMedia({ reducedMotion: 'no-preference' })
+    await settings()
+    await p.getByRole('switch', { name: '仿真翻页' }).click()
+    await button('关闭阅读设置').click()
+    await turn(false, null)
+    await turn(true, null)
+    return
+  }
   await button('词典').click()
   await button('下载词库 · 35 MiB').waitFor()
   await p.route('**/api/dictionary/open', async (route) => {

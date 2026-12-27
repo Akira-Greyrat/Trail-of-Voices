@@ -205,10 +205,10 @@ class Inventory:
         self.add(ROOT/'builtin-voices', '音色与生成', '内置音色与 LoRA')
         for name, label in [('runtime/python', 'Python'), ('runtime/ffmpeg', 'FFmpeg'),
                             ('runtime', '其他运行组件'), ('vendor', 'Python 依赖'),
-                            ('backend', '本地服务'), ('web', '共享界面'), ('desktop/dist-070', '预览版界面')]:
+                            ('backend', '本地服务'), ('web', '共享界面'), ('desktop/dist-071', '桌面界面')]:
             self.add(ROOT/name, '程序与运行库', label)
         for item in ROOT.iterdir():
-            if item.name.startswith('声の軌跡') and item.suffix == '.exe' and '0.7.0' not in item.name:
+            if item.name.startswith('声の軌跡') and item.suffix == '.exe' and '0.7.1' not in item.name:
                 self.add(item, '便携包与其他版本', item.name)
             elif item.suffix.lower() in ('.dll', '.exe', '.md', '.txt') or item.name == 'LICENSE':
                 self.add(item, '程序与运行库', item.name)

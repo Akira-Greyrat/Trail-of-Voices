@@ -11,7 +11,7 @@
 <p align="center">EPUB や TXT を縦書き・横書きで読み、好きな章をオーディオブックに。登場人物ごとに声を割り当て、一文ずつ聴き比べて音声と字幕を書き出せます。</p>
 
 <p align="center">
-  <code>Windows x64</code>　<code>v0.7.0 プレビュー版</code>　<a href="LICENSE">AGPL-3.0</a>
+  <code>Windows x64</code>　<code>v0.7.1</code>　<a href="LICENSE">AGPL-3.0</a>
 </p>
 
 <p align="center">
@@ -25,15 +25,19 @@
 <a id="start"></a>
 ## 使い始める
 
-**v0.7.0 プレビュー版**　タグ、お気に入り、読書状況で本棚を整理できます。本文検索やしおりに対応し、読書画面とアプリの設定のどちらからでもショートカットを変更できます。WAV や MP3 と同じフォルダーに同名の UTF-8 形式の SRT を置くと、字幕も読み込まれます。字幕がなくても前回の再生位置から聴けます。
+**v0.7.1**　タグ、お気に入り、読書状況で本棚を整理できます。本文検索やしおりに対応し、読書画面とアプリの設定のどちらからでもショートカットを変更できます。WAV や MP3 と同じフォルダーに同名の UTF-8 形式の SRT を置くと、字幕も読み込まれます。字幕がなくても前回の再生位置から聴けます。
 
 「有声书 → 封面与插图」から画像を追加できます。台詞を選んで「插图」を押すと、その直後に挿絵を入れられます。書名を右クリックすると、表紙と挿絵を含む編集可能な `.book.zip` を書き出せます。音声素材を同梱するかどうかも選べます。
 
-**Windows x64 · v0.7.0**　[インストーラー EXE](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.7.0-preview.1/Trail-of-Voices-0.7.0-preview.1-Windows-x64-Setup.exe) · [ポータブル版 ZIP](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.7.0-preview.1/Trail-of-Voices-0.7.0-preview.1-Windows-x64-Portable.zip) · [リリースノート](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/tag/v0.7.0-preview.1)
+**Windows x64 · v0.7.1**　[インストーラー EXE](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.7.1/Trail-of-Voices-0.7.1-Windows-x64-Setup.exe) · [ポータブル版 ZIP](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.7.1/Trail-of-Voices-0.7.1-Windows-x64-Portable.zip) · [リリースノート](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/tag/v0.7.1)
+
+**実行環境**　[V5](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.7.1/Trail-of-Voices-Runtime-v5-Windows-x64.zip) · [V4.1](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.7.1/Trail-of-Voices-Runtime-v4.1-Windows-x64.zip) · [導入手順](https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.7.1/Runtime-Guide.txt)
+
+必要な音声実行環境だけを導入できます。GitHub のお気に入り、README のキャッシュ、言語別の構成、ページめくりと挿絵の単独表示に対応しました。
 
 インストール後はスタートメニューから起動できます。アンインストールしてもプロジェクトとダウンロード済みのリソースは残ります。
 
-**ポータブル版をお持ちの場合**は、書き込み可能なフォルダーに一式を展開し、`声の軌跡 0.7.0 预览.exe` を起動します。実行ファイルはランタイムやリソースと同じ場所に置いてください。GitHub からソースコードを取得した場合は、[ビルド手順](#build)から始めてください。
+**ポータブル版をお持ちの場合**は、書き込み可能なフォルダーに一式を展開し、`声の軌跡 0.7.1.exe` を起動します。実行ファイルはランタイムやリソースと同じ場所に置いてください。GitHub からソースコードを取得した場合は、[ビルド手順](#build)から始めてください。
 
 デスクトップ版の表示言語は簡体字中国語です。以下では画面と同じボタン名を使います。「首页」で、すでに利用できるモデルや実行環境を確認できます。
 
@@ -42,10 +46,10 @@
 | EPUB や TXT を読む | 阅读 → 导入书籍 | 手元の電子書籍。読書に GPU や音声モデルは不要です |
 | 台本を読む・収録音声を聴く | 有声书 → 阅读 | 保存した台本。各行に録音を取り込めば音声合成モデルは不要です |
 | 動画や音声から台詞を抽出する | 首页 → 分离提取 | CPU または NVIDIA CUDA 12.8 の実行環境と分離モデル 1 種類 |
-| 日本語の音声を合成する | 首页 → 生成与训练 | NVIDIA CUDA、信頼できる Irodori TTS Desktop のインストール先、PyTorch、日本語用コーデック、ベースモデル 1 種類 |
+| 日本語の音声を合成する | 首页 → 生成与训练 | NVIDIA CUDA、PyTorch、日本語用コーデック、ベースモデル 1 種類 |
 | キャラクターの LoRA を学習する | 训练 → 训练环境 | V5 Small または V4.1 Small の標準版、話者 1 人分の録音と校正済みの書き起こし |
 
-> 既存の音声合成環境を使う場合は、ホーム画面でそのフォルダーを指定します。生成画面には使用可能なモデルだけが表示されます。学習用モデルは別に選択できます。どちらの配布版にも LoRA 音声が 2 種類付属します。音声合成には実行環境と対応するベースモデルが別途必要です。
+> 「生成与训练 → 导入运行包」で V5 または V4.1 の実行環境 ZIP をそのまま選択します。各 ZIP に Python と推論・学習スクリプトが含まれます。ホーム画面で PyTorch、日本語用コーデックとベースモデルをダウンロードすると自動で配置されます。既存の環境も引き続き利用できます。
 
 <a id="reader"></a>
 ## 電子書籍からオーディオブックへ
@@ -153,14 +157,14 @@
 ```
 
 3. 話者ごとに音声を切り出す場合は `models/` に `silero.onnx`、`eres2net.onnx`、`campplus.onnx` を置きます。チェックサムは [BUNDLED](backend/environment.py) を参照してください。音声トラック全体から人の声を抽出するだけなら省略できます。日本語の自動書き起こしには Whisper small が別途必要です。
-4. フロントエンドと、既定で有効な Tauri プレビュー版をビルドします。
+4. フロントエンドと、Tauri デスクトップアプリをビルドします。
 
 ```powershell
 npm.cmd --prefix desktop ci
 npm.cmd --prefix desktop run build
 cargo build --manifest-path shell/Cargo.toml --release --locked
-Copy-Item -LiteralPath .\shell\target\release\voicestudio.exe -Destination '声の軌跡 0.7.0 预览.exe'
-& '.\声の軌跡 0.7.0 预览.exe'
+Copy-Item -LiteralPath .\shell\target\release\voicestudio.exe -Destination '声の軌跡 0.7.1.exe'
+& '.\声の軌跡 0.7.1.exe'
 ```
 
 <details>
@@ -182,7 +186,7 @@ WebView2 がない PC 向けのポータブル版には `runtime/MicrosoftEdgeWe
 
 ## データとライセンス
 
-推論、音声処理、書き出しはローカルで実行します。プロジェクトと設定の既定の保存先はプレビュー版が `data-preview/`、安定版が `data/` です。更新前にアプリを終了し、プロジェクトをバックアップしてください。外部 AI に台本の作成を依頼する場合は、送信する内容を事前に確認してください。
+推論、音声処理、書き出しはローカルで実行します。0.7.1 は既存の `data-preview/` または指定済みの保存先を引き続き使用します。更新前にアプリを終了し、プロジェクトをバックアップしてください。外部 AI に台本の作成を依頼する場合は、送信する内容を事前に確認してください。
 
 [操作ガイド（中国語）](使用说明.md) · [デスクトップ版の説明（中国語）](desktop/README.md) · [問題を報告](https://github.com/Akira-Greyrat/Trail-of-Voices/issues)
 

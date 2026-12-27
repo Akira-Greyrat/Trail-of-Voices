@@ -6,7 +6,7 @@ import { Parameters, PerformanceBar, useTags, TagBar, issue } from './SpeechCont
 import { useQuery } from '@tanstack/react-query'
 import { Button, Choice, Icon, Meter, ErrorView } from '../components/ui'
 import { AudioPlayer } from '../components/AudioPlayer'
-import { api, choose, queue, refreshQueue, speech, when } from '../services/api'
+import { api, choose, client, queue, refreshQueue, speech, when } from '../services/api'
 import type { Profile, Speech, Take } from '../services/types'
 import { available, family, options } from '../services/models'
 import { changeModel, current, editor, flush, reuse, selectVoice, update } from '../stores/profiles'
@@ -42,6 +42,29 @@ function History() {
   const { data: v } = useQuery(speech),
     [query, search] = useState(''),
     [speaker, filter] = useState('')
+  const [deleting, setDeleting] = useState('')
+  async function removeTake(x: Take) {
+    if (deleting || !(await ask(
+      '将永久删除这条历史记录、生成音频及日志。已导出的副本不受影响。\n\n' +
+        x.voiceName + ' · ' + when(x.id) + '\n' + x.text.slice(0, 100),
+      { title: '删除生成结果？', accept: '删除文件' },
+    ))) return
+    setDeleting(x.id)
+    try {
+      await api('tts/outputs/' + x.id + '/delete', {})
+      await client.cancelQueries(speech)
+      client.setQueryData(speech.queryKey, (old) =>
+        old ? { ...old, history: old.history.filter((item) => item.id !== x.id) } : old,
+      )
+      if (editor.getState().take === x.id) editor.setState({ take: '' })
+      if (speaker && !client.getQueryData(speech.queryKey)?.history.some((t) => t.voiceName === speaker)) filter('')
+      notify('已删除生成记录和文件')
+    } catch (error) {
+      notify(error instanceof Error ? error.message : '删除生成结果失败')
+    } finally {
+      setDeleting('')
+    }
+  }
   const selected = editor((s) => s.take)
   const take = v?.history.find((x) => x.id === selected)?.id || v?.history[0]?.id
   const rows =
@@ -134,6 +157,14 @@ function History() {
                     aria-label="打开所在文件夹"
                     title="打开所在文件夹"
                     onClick={() => openOutput(x.id)}
+                  />
+                  <Button
+                    icon="trash"
+                    className="deleteTake"
+                    title="删除生成结果和文件"
+                    aria-label="删除生成结果和文件"
+                    disabled={!!deleting}
+                    onClick={() => void removeTake(x)}
                   />
                 </div>
               </div>

@@ -1,4 +1,5 @@
 """Local novel import. Return plain text, ruby annotations and local raster images only."""
+import hashlib
 import html.entities
 import posixpath
 import re
@@ -86,6 +87,20 @@ def raster(data):
     return ''
 
 
+# Some Japanese editions use unlabelled bitmap gaiji, including inside ruby bases.
+# Match verified image bytes only, never a publisher-specific filename or class.
+GLYPHS = {
+    '1e15e3712d74d704318c0fcbb1c800337b32f6e1d51d5681becf063db14e8405': '櫛',
+    '89b649a525ecf4d665b932fb2eb38e4a91073d5569b8ec03c77a173482fd5816': '梗',
+    '4f8a9b03a899a3d863677e6a4266015b3a8d37db8b2044af4f566ec783514e3e': '−',
+}
+
+
+def glyph_style(style):
+    return bool(re.search(r'(?:^|;)\s*(?:width|height)\s*:\s*(?:0?\.[5-9]\d*|1(?:\.\d+)?)(?:r?em)\b',
+                          style, re.I))
+
+
 class Epub:
     def __init__(self, archive, images):
         self.zip, self.images = archive, images
@@ -102,20 +117,35 @@ class Epub:
         cover = next((n.get('content') for n in package.iter() if n.get('name') == 'cover'), '')
         self.cover = ''
         self.toc = {}
-        nav = set()
+        self.glyphs = {}
+        self.glyph_classes = set()
+        nav, ncx = [], []
         for key, item in items.items():
             path = paths[key]
             props = item.get('properties', '').split()
+            if item.get('media-type') == 'text/css' and path in archive.NameToInfo:
+                if archive.getinfo(path).file_size <= 1024**2:
+                    css = self.read(path, 1024**2).decode('utf8', 'ignore')
+                    for rule in css.split('}'):
+                        selectors, _, style = rule.partition('{')
+                        if glyph_style(style):
+                            self.glyph_classes.update(re.findall(r'\.([\w-]+)\s*(?=,|$)', selectors))
             if 'cover-image' in props or key == cover:
                 self.cover = self.picture(path)
-            if 'nav' in props or item.get('media-type') == 'application/x-dtbncx+xml':
-                if 'nav' in props:
-                    nav.add(path)
-                self.navigation(path)
+            if 'nav' in props:
+                nav.append(path)
+            elif item.get('media-type') == 'application/x-dtbncx+xml':
+                ncx.append(path)
         self.order = [paths.get(n.get('idref'), '') for n in package.iter()
                       if tag(n) == 'itemref' and n.get('linear') != 'no']
         self.order = [path for path in self.order if path and path not in nav]
         check(self.order, '没有可阅读的章节')
+        # Prefer the EPUB 3 table of contents. Never merge a second, legacy outline.
+        for path in nav + ncx:
+            self.navigation(path)
+            if self.toc.keys() & set(self.order):
+                break
+            self.toc.clear()
 
     def read(self, name, limit):
         entry = self.zip.getinfo(name)
@@ -139,9 +169,12 @@ class Epub:
             root = self.xml(path)
         except (KeyError, ET.ParseError):
             return
+        navs = [n for n in root.iter() if tag(n) == 'nav']
         for node in root.iter():
             if tag(node) == 'nav':
-                kind = node.get('{http://www.idpf.org/2007/ops}type', 'toc')
+                kind = node.get('{http://www.idpf.org/2007/ops}type', '')
+                if not kind and (node.get('role') == 'doc-toc' or (len(navs) == 1 and not node.get('role'))):
+                    kind = 'toc'
                 if 'toc' in kind.split():
                     for a in node.iter():
                         if tag(a) == 'a':
@@ -161,6 +194,7 @@ class Epub:
             return ''
         if path not in self.pictures:
             data = self.read(path, 24 * 1024**2)
+            self.glyphs[path] = GLYPHS.get(hashlib.sha256(data).hexdigest())
             ext = raster(data)
             if not ext:
                 return ''
@@ -169,26 +203,63 @@ class Epub:
             self.pictures[path] = name
         return self.pictures[path]
 
+    def inline_images(self, body, path):
+        # Turn glyphs into text before collecting paragraphs, including nested <rb>.
+        # Retain an inline image with one placeholder character if no reading is known.
+        glyph_files = {}
+        for node in body.iter():
+            if tag(node) != 'img':
+                continue
+            src = resolve(path, node.get('src', ''))
+            if src not in self.zip.NameToInfo:
+                continue
+            inline = (self.glyph_classes.intersection(node.get('class', '').split())
+                      or glyph_style(node.get('style', ''))
+                      or re.search(r'\b(?:gaiji|glyph)\b', node.get('class', ''), re.I))
+            if not inline:
+                continue
+            name = self.picture(src)
+            if not name:
+                continue
+            alt = node.get('alt', '').strip()
+            text = self.glyphs.get(src) or (alt if len(alt) == 1 else '')
+            node.tag = 'span'
+            node.text = text or '\ufffc'
+            if not text:
+                glyph_files[node] = name
+        return glyph_files
+
     def chapters(self):
         for i, path in enumerate(self.order):
             doc = self.xml(path)
             body = next((n for n in doc.iter() if tag(n) == 'body'), None)
             if body is None:
                 continue
+            glyph_files = self.inline_images(body, path)
             labels = self.toc.get(path, {})
             title = labels.get('', '')
             rows, parts = [], []
             fallback = next((contents(n) for n in doc.iter() if tag(n) == 'title'), '')
 
+            if fallback == posixpath.splitext(posixpath.basename(path))[0] or not fallback or fallback == self.title:
+                fallback = ''
+            def section():
+                first = rows[0]['text'].strip()
+                label = title or fallback or (first if first and len(first) <= 24 else '')
+                if not label:
+                    label = f'插图 {i+1}' if all('image' in r for r in rows) else f'第 {i+1} 节'
+                return label, rows, title in labels.values()
+
             def flush():
-                text = ''.join(s for s, _ in parts)
+                text = ''.join(p[0] for p in parts)
+                rich = any(p[1] or len(p) > 2 for p in parts)
                 if text.strip():
-                    if not any(r for _, r in parts) and len(text) > 1800:
+                    if not rich and len(text) > 1800:
                         rows.extend(dict(text=text[j:j+1800]) for j in range(0, len(text), 1800))
                         parts.clear()
                         return
                     row = dict(text=text)
-                    if any(r for _, r in parts):
+                    if rich:
                         row['parts'] = parts.copy()
                     rows.append(row)
                 parts.clear()
@@ -203,9 +274,12 @@ class Epub:
                 if anchor and anchor in labels:
                     flush()
                     if rows:
-                        yield title or fallback or f'第 {i+1} 章', rows
+                        yield section()
                         rows = []
                     title = labels[anchor]
+                if node in glyph_files:
+                    parts.append((node.text, '', glyph_files[node]))
+                    return
                 if kind in ('img', 'image'):
                     flush()
                     src = node.get('src') or node.get('href') or node.get('{http://www.w3.org/1999/xlink}href', '')
@@ -215,16 +289,19 @@ class Epub:
                     return
                 if kind == 'ruby':
                     base = node.text or ''
+                    glyph = None
                     for child in node:
                         if tag(child) == 'rt':
                             if base:
-                                parts.append((base, contents(child)))
+                                parts.append((base, contents(child), glyph) if glyph else (base, contents(child)))
+                            glyph = None
                             base = ''
                         elif tag(child) != 'rp':
                             base += contents(child)
+                            glyph = next((glyph_files[n] for n in child.iter() if n in glyph_files), glyph)
                         base += child.tail or ''
                     if base:
-                        parts.append((base, ''))
+                        parts.append((base, '', glyph) if glyph else (base, ''))
                     return
                 block = kind in ('section','article','div','p','li','br','h1','h2','h3','h4','hr','blockquote','tr','figure','figcaption')
                 if block:
@@ -245,5 +322,5 @@ class Epub:
             if rows:
                 if not self.cover and i == 0 and rows[0].get('image'):
                     self.cover = rows[0]['image']
-                yield title or fallback or f'第 {i+1} 章', rows
+                yield section()
 

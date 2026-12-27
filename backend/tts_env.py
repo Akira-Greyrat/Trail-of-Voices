@@ -1,4 +1,4 @@
-"""Separate, opt-in Irodori runtimes. Never install into the selected Desktop copy."""
+"""Portable speech runtimes with optional user-selected overrides."""
 import os
 import shutil
 import subprocess
@@ -67,7 +67,7 @@ def runtime(path):
                                 ('v4.1', 'runtime/python', 'app/infer.py')]:
         if (path/python/'python.exe').is_file() and (path/script).is_file():
             return ver, path/python/'python.exe', path/script
-    raise ValueError('请选择含 python 和 backend，或含 runtime 和 app 的 Irodori TTS Desktop 根目录')
+    raise ValueError('未检测到完整的运行环境。V5 请选择包含 python 和 backend 的根目录，V4 请选择包含 runtime 和 app 的根目录。')
 
 
 def candidates():
@@ -93,10 +93,33 @@ def resolve_model(key, folders):
                     return loc/names[0][0]
 
 
+def bundled(version):
+    return ROOT/'runtime/tts'/version
+
+
 def inspect():
     prefs = env.prefs()
     root = Path(prefs['ttsRuntime']) if prefs.get('ttsRuntime') else None
-    return inspect_runtime(root, prefs)
+    if root:
+        selected = inspect_runtime(root, prefs)
+        if selected['python']:
+            return selected
+    # Resolve relative to the current installation, including after a portable move.
+    # Prefer V5 on first launch, but support a V4-only model download.
+    preferred = 'v4.1' if prefs.get('ttsModel') in MODELS['v4.1'] else 'v5'
+    first = None
+    for version in dict.fromkeys((preferred, *MODELS)):
+        for path in (prefs.get('ttsRuntimes', {}).get(version), bundled(version)):
+            if not path:
+                continue
+            state = inspect_runtime(Path(path), prefs, version)
+            if not state['python'] or state['version'] != version:
+                continue
+            if state['ready']:
+                return state
+            first = first or state
+            break
+    return first or inspect_runtime(root, prefs, preferred)
 
 
 def inspect_runtime(root, prefs, version='v5'):
@@ -132,6 +155,7 @@ def inspect_runtime(root, prefs, version='v5'):
     disk = next((p for p in (dest,*dest.parents) if p.is_dir()),None)
     free = shutil.disk_usage(disk).free if disk else 0
     return dict(version=version, root=root, folder=dest, free=free, python=python, script=script,
+                bundled=bool(python and root == bundled(version)),
                 paths=paths, sizes=assets, model=default, ready=ready and bool(paths[default]),
                 training=ready and bool(paths[version]) and (script.parent/'train.py').is_file())
 
@@ -146,8 +170,10 @@ def runtimes(state):
     siblings = root.parent.parent if (root.name == 'Irodori-TTS-Desktop'
                and root.parent.name.startswith('Irodori-TTS-Desktop-')) else root.parent
     roots = [Path(p) for p in prefs.get('ttsRuntimes', {}).values()]
-    roots.extend([siblings/'Irodori TTS Desktop', siblings/'Irodori-TTS-Desktop',
-                  *siblings.glob('Irodori-TTS-Desktop-*/Irodori-TTS-Desktop')])
+    if not state.get('bundled'):
+        roots.extend([siblings/'Irodori TTS Desktop', siblings/'Irodori-TTS-Desktop',
+                      *siblings.glob('Irodori-TTS-Desktop-*/Irodori-TTS-Desktop')])
+    roots.extend(bundled(version) for version in MODELS if version not in found)
     for path in dict.fromkeys(roots):
         if path == root:
             continue

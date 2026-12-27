@@ -1,0 +1,14 @@
+{
+  "v5": {
+    "name": "Trail-of-Voices-Runtime-v5-Windows-x64.zip",
+    "sha256": "3fc15da1420b8d06467fc997b3988a1813a2b174f9993c76f9337732177aed80",
+    "bytes": 420304225,
+    "unpacked": 1246046773
+  },
+  "v4.1": {
+    "name": "Trail-of-Voices-Runtime-v4.1-Windows-x64.zip",
+    "sha256": "23d54109ca8620bcc74761c0f9e28aa5c537bd33415f3d19a2c4cfd0c2aaa77c",
+    "bytes": 404983039,
+    "unpacked": 1198340922
+  }
+}

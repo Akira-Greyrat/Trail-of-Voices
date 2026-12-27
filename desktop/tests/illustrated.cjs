@@ -92,8 +92,24 @@ module.exports = async ({ p, button, shot, data, post }) => {
   const paper = p.locator('.readingPaper')
   const blank = () => paper.click({ position: { x: 12, y: 110 } })
   await blank()
+  const mode = p.getByRole('switch', { name: '插图独立成页' })
+  assert.equal(await mode.getAttribute('aria-checked'), 'true')
+  const flow = p.locator('.readingPaper > .readingFlow')
+  const extent = () => flow.evaluate((el) => {
+    const rect = el.getBoundingClientRect()
+    const pic = el.querySelector('.bookPicture').getBoundingClientRect()
+    return el.dataset.vertical === 'true' ? pic.width / rect.width : pic.height / rect.height
+  })
+  assert(Math.abs((await extent()) - 1) < 0.01)
   await button('分页').click()
-  await button('竖排').click()
+  for (const dir of ['横排', '竖排']) {
+    await button(dir).click()
+    assert(Math.abs((await extent()) - 1) < 0.01)
+    await mode.click()
+    assert((await extent()) < 0.6)
+    await mode.click()
+    assert(Math.abs((await extent()) - 1) < 0.01)
+  }
   await p.getByText('已配音 2 / 2 句').waitFor()
   await p.getByText('自动播放下一章').click()
   await button('关闭阅读设置').click()
@@ -119,10 +135,17 @@ module.exports = async ({ p, button, shot, data, post }) => {
   await p.locator('.readingNow').waitFor()
   await button('关闭阅读设置').click()
   await p.locator('.listeningArt img[src]').waitFor()
+  const full = button('收起插图，继续看正文')
+  assert.equal((await full.boundingBox()).width, p.viewportSize().width)
+  await full.click()
+  await full.waitFor({ state: 'detached' })
   await p.waitForFunction(() =>
     document.querySelector('.readingOptions small')?.textContent.includes('雨天'),
   )
   await p.locator('.readingNow').waitFor()
+  await full.waitFor()
+  await p.keyboard.press('Escape')
+  await full.waitFor({ state: 'detached' })
   await p.keyboard.press('Escape')
   await p.locator('.rContinue').waitFor()
   assert.equal(read().chapter, chapters[1].id)

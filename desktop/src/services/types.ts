@@ -1,6 +1,6 @@
 export type PanelId = Page
 export type Page =
-  'home' | 'extract' | 'generate' | 'books' | 'reader' | 'training' | 'library' | 'about' | 'sys'
+  'home' | 'extract' | 'generate' | 'books' | 'reader' | 'training' | 'library' | 'github' | 'about' | 'sys'
 export type Version = 'v4.1' | 'v5'
 export interface Status {
   taskId?: string
@@ -10,6 +10,8 @@ export interface Status {
 }
 export interface Transfer extends Status {
   scope?: string
+  importing?: boolean
+  installedVersion?: Version
   done: number
   total: number
 }
@@ -142,15 +144,18 @@ export interface Queue extends Status, Partial<Item> {
   completions: { done: number; error: number }
   lastDone: string | null
 }
-export interface Speech extends Paths {
+interface SpeechPaths extends Paths {
+  bundled?: boolean
   version: Version
   model: string
   ready: boolean
+}
+export interface Speech extends SpeechPaths {
   training: boolean
   voices: Voice[]
   voiceGroups?: string[]
   history: Take[]
-  environments?: Partial<Record<Version, Paths & { version: Version; model: string; ready: boolean }>>
+  environments?: Partial<Record<Version, SpeechPaths>>
   linkedModels?: Record<string, string>
   candidates: { path: string; version: Version }[]
   profiles: Partial<Record<Version, Record<string, Partial<Profile>> & { selected?: string }>>

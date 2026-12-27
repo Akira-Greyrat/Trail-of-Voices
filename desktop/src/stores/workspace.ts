@@ -27,6 +27,7 @@ export const workspace = create<State>(() => ({
     training: true,
     books: false,
     reader: false,
+    github: false,
     library: false,
     about: false,
     sys: false,

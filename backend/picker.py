@@ -21,6 +21,7 @@ else:
     if kind=='listen': formats=('音频（自动读取同名 SRT）','*.wav *.mp3')
     if kind=='book': formats=('有声书项目 ZIP','*.zip')
     if kind=='adapter': formats=('LoRA 音色包','*.zip')
+    if kind=='speechPack': formats=('语音运行包 ZIP（V5 或 V4.1）','*.zip')
     if kind=='weights': formats=('模型权重','*.pt *.th *.ckpt')
     path=filedialog.askopenfilename(parent=root,title='选择'+formats[0],filetypes=[formats,('全部文件','*.*')])
 print(path)

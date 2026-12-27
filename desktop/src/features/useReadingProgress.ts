@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { request } from '../services/api'
 import { layout, type Point } from './readingLayout'
 import type { Page } from './Reader'
@@ -38,6 +38,7 @@ export function useReadingProgress(
   paper: RefObject<HTMLDivElement | null>,
   prefs: Page['prefs'],
   open: boolean,
+  crossChapter: (direction: number) => void,
 ) {
   const signature = page.path.split('/').pop() || undefined
   const initial =
@@ -194,8 +195,18 @@ export function useReadingProgress(
     clearTimeout(pending.current)
     pending.current = window.setTimeout(finishScroll, 140)
   }
-  function move(delta: number) {
-    const view = layout(flow.current!)
+  function move(delta: number, allowCrossing = true) {
+    if (!delta || !flow.current) return
+    const view = layout(flow.current, prefs.curl)
+    // Arrive at the edge first. Only a further gesture may turn the chapter.
+    const atStart = view.paged ? view.page === 0 : view.position <= 1
+    const atEnd = view.paged
+      ? view.page + 1 === view.count
+      : view.position + view.extent >= view.length - 1
+    if (allowCrossing && (delta > 0 ? atEnd : atStart)) {
+      crossChapter(Math.sign(delta))
+      return
+    }
     if (view.paged) {
       const target = Math.max(0, Math.min(view.count - 1, view.page + delta))
       if (target === view.page) return
@@ -207,7 +218,7 @@ export function useReadingProgress(
       scrolled()
     }
   }
-  function keypress(key: string) {
+  function keypress(key: string, repeat: boolean) {
     const view = layout(flow.current!)
     const backwards =
       key === 'PageUp' || key === 'ArrowUp' || key === (view.vertical ? 'ArrowRight' : 'ArrowLeft')
@@ -217,7 +228,8 @@ export function useReadingProgress(
         ? view.extent * 0.9
         : prefs.size * prefs.leading * 2
     const full = view.paged ? view.count : view.length
-    move(key === 'Home' ? -full : key === 'End' ? full : backwards ? -step : step)
+    if (key === 'Home' || key === 'End') move(key === 'Home' ? -full : full, false)
+    else move(backwards ? -step : step, !repeat)
   }
   const position = useCallback(
     (time: number) => {
@@ -238,7 +250,7 @@ export function useReadingProgress(
       if (next.index !== point.current.index || next.offset !== point.current.offset) {
         if (next.index !== point.current.index) setCursorLine(next.index)
         point.current = next
-        const view = layout(flow.current)
+        const view = layout(flow.current, prefs.curl)
         view.place(next, true)
         if (view.position !== layout(flow.current).position) measure()
       }
@@ -247,7 +259,7 @@ export function useReadingProgress(
       const progress = ((time - start) / (end - start)) * page.lines[next.index].text.length
       highlight(next.index, next.offset, Math.max(0, progress - next.offset))
     },
-    [page],
+    [page, prefs.curl],
   )
   const listen = useCallback(
     (i: number) => {
@@ -264,6 +276,14 @@ export function useReadingProgress(
     }
     if (page.lines[point.current.index].voiced)
       highlight(page.cueLines[first.active] ?? -1, point.current.offset)
+    // Only the mounted layout knows where the previous chapter's final screen begins.
+    if (page.entry === 'end') {
+      const view = layout(flow.current!)
+      if (view.paged) view.go(view.count - 1)
+      else view.scroll(view.length)
+      select(layout(flow.current!).visible(), false)
+      measure()
+    }
     const observer = new ResizeObserver(restore)
     observer.observe(flow.current!)
     const timer = window.setInterval(persist, 5000)
@@ -288,28 +308,38 @@ export function useReadingProgress(
       saveNow()
     }
   }, [])
-  useLayoutEffect(restore, [prefs, open])
+  useLayoutEffect(() => {
+    paper.current?.querySelector('.pageCurl')?.remove()
+    restore()
+  }, [prefs, open])
+  const wheelMove = useEffectEvent(move)
   useLayoutEffect(() => {
     const el = paper.current!
     let last = -Infinity
+    // Ignore the tail of the same wheel gesture across a chapter remount.
+    let carry = page.entry === 'start' ? 1 : page.entry === 'end' ? -1 : 0
+    const mounted = performance.now()
     function wheel(e: WheelEvent) {
       if (e.ctrlKey) return
       e.preventDefault()
       const horizontal = Math.abs(e.deltaX) > Math.abs(e.deltaY)
       const delta = horizontal ? (prefs.vertical ? -e.deltaX : e.deltaX) : e.deltaY
+      if (!delta) return
+      if (carry === Math.sign(delta) && e.timeStamp - mounted < 180) return
+      carry = 0
       if (prefs.paged) {
         if (Math.abs(delta) < 1 || e.timeStamp - last < 180) return
         last = e.timeStamp
-        move(Math.sign(delta))
+        wheelMove(Math.sign(delta))
       } else {
         const factor =
           e.deltaMode === 1 ? prefs.size : e.deltaMode === 2 ? layout(flow.current!).extent : 1
-        move(delta * factor)
+        wheelMove(delta * factor, Math.abs(delta * factor) >= 1)
       }
     }
     el.addEventListener('wheel', wheel, { passive: false })
     return () => el.removeEventListener('wheel', wheel)
-  }, [prefs])
+  }, [prefs, page.entry])
   function touchStart(t: React.TouchEvent) {
     const { clientX: x, clientY: y } = t.touches[0]
     swipe.current = t.touches.length === 1 ? { x, y } : null

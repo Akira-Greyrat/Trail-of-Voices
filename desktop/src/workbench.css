@@ -126,7 +126,7 @@
 }
 #takes .takeItem {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(200px, 28%);
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 33%);
   align-items: center;
 }
 #takes .takeDetails {
@@ -142,6 +142,10 @@
 }
 #takes .takeActions {
   padding: 8px 10px;
+}
+#takeList .takeActions .deleteTake:is(:hover, :focus-visible) {
+  color: var(--danger, #c03535);
+  background: color-mix(in srgb, currentColor 12%, transparent);
 }
 #takes .takeDetails small {
   justify-content: flex-start;

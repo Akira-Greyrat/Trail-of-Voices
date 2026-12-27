@@ -25,7 +25,7 @@ from common import ROOT, DATA, FF, load, save, safe
 router = APIRouter(prefix='/api/tts')
 VOICES = DATA/'voices'
 BUILTINS = ROOT/'builtin-voices'
-BUILTIN_FILES = load(BUILTINS/'manifest.json', {}) if os.getenv('VOICE_STUDIO_PREVIEW') in ('068','069','070') else {}
+BUILTIN_FILES = load(BUILTINS/'manifest.json', {}) if os.getenv('VOICE_STUDIO_PREVIEW') in ('068','069','070','071') else {}
 OUTPUTS = DATA/'generations'
 task = {'state':'idle'}
 session = expiry = runner = last_done = None
@@ -78,7 +78,7 @@ def directory(base, key):
 def records(base):
     paths = sorted(base.glob('*/info.json'), reverse=True)
     if base != VOICES or not BUILTIN_FILES:
-        return [load(p) for p in paths]
+        return [row for p in paths if (row := load(p))]
     bundled = {key: dict(load(BUILTINS/key/'info.json'), builtin=True)
                for key in BUILTIN_FILES if builtin_voice(key)}
     return [load(p) for p in paths if p.parent.name not in bundled] + list(bundled.values())
@@ -154,8 +154,9 @@ def info():
 
 @router.get('/history')
 def history(after:str=''):
-    return [load(p) for p in sorted(OUTPUTS.glob('*/info.json'),reverse=True)
-            if p.parent.name > after]
+    with lock:
+        return [load(p) for p in sorted(OUTPUTS.glob('*/info.json'),reverse=True)
+                if p.parent.name > after]
 
 
 @router.get('/tags')
@@ -208,7 +209,10 @@ def configure(req):
     check(not running() and env.transfer['state']!='running','请先等待当前生成或下载完成')
     if action in ('runtime','folder','wheels','model','download'):
         unload()
-    if action in ('runtime','link','folder','wheels'):
+    if action == 'importRuntime':
+        import speech_packs
+        speech_packs.start(value)
+    elif action in ('runtime','link','folder','wheels'):
         path = Path(value)
         check(path.is_absolute() and path.is_dir(),'请选择已有目录')
         if action in ('runtime','link'):
@@ -429,6 +433,25 @@ def audio(category:str,key:str):
 
 @router.post('/outputs/{key}/{action}')
 def output_action(key:str,action:str,req:dict):
+    global last_done
+    if action == 'delete':
+        with lock:
+            folder = directory(OUTPUTS, key)
+            check(folder.resolve() == OUTPUTS.resolve()/key and not folder.is_symlink(), '生成目录无效')
+            files = list(folder.iterdir())
+            check(all(p.name in {'sample.wav', 'info.json', 'synthesis.log'} and p.is_file()
+                      and not p.is_symlink() and p.resolve() == folder.resolve()/p.name for p in files),
+                  '目录包含其他文件，请先检查生成目录')
+            check(load(folder/'info.json', {}).get('id') == key, '生成记录编号不匹配')
+            try:
+                for name in ('sample.wav', 'synthesis.log', 'info.json'):
+                    (folder/name).unlink(missing_ok=True)
+                folder.rmdir()
+            except OSError:
+                check(False, '删除未完成，请检查文件是否被占用或只读')
+            if last_done == key:
+                last_done = None
+            return dict(deleted=key)
     folder = directory(OUTPUTS,key)
     if action=='open':
         os.startfile(folder)

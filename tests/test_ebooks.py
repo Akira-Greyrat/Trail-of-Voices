@@ -79,6 +79,32 @@ class Ebooks(unittest.TestCase):
             self.assertTrue(books.read(at['book']))
             self.assertEqual(self.call['shelf'](), [])
 
+    def test_inline_glyphs_and_outline(self):
+        blob = io.BytesIO()
+        with ZipFile(blob, 'w') as z:
+            z.writestr('META-INF/container.xml', '<container><rootfile full-path="book.opf"/></container>')
+            z.writestr('book.opf', """<package><manifest>
+                <item id="nav" href="nav.xhtml" properties="nav"/>
+                <item id="a" href="cA.xhtml"/><item id="b" href="cB.xhtml"/>
+                <item id="css" href="book.css" media-type="text/css"/>
+                </manifest><spine><itemref idref="a"/><itemref idref="b"/></spine></package>""")
+            z.writestr('book.css', '.ga {height: 1em; width: 1em}')
+            z.writestr('nav.xhtml', '<nav><a href="cB.xhtml">本文</a></nav>')
+            z.writestr('g.png', b'\x89PNG\r\n\x1a\n')
+            z.writestr('cA.xhtml', '<html><title>cA</title><body><img src="g.png"/></body></html>')
+            text = '<p>前<ruby><rb><img class="ga" src="g.png" alt="櫛"/></rb><rt>くし</rt></ruby>田</p>'
+            z.writestr('cB.xhtml', '<body>' + text*601 + '<p>桔<img style="width:1em" src="g.png"/></p></body>')
+        ebooks.ingest(blob, 'epub', 'test', '', '', self.key)
+        index = ebooks.index_for(self.key)
+        self.assertEqual(index['toc'], ['1'])
+        self.assertEqual(len(index['chapters']), 2)
+        self.assertNotEqual(index['chapters'][0]['title'], 'cA')
+        rows = ebooks.rows_for(self.key, index['chapters'][1])
+        self.assertEqual(len(rows), 602)
+        self.assertEqual(rows[0]['text'], '前櫛田')
+        self.assertIn(['櫛', 'くし'], rows[0]['parts'])
+        self.assertEqual(rows[-1]['parts'][-1][2], '0.png')
+
     def test_independent_artwork(self):
         blob = io.BytesIO()
         sample(blob)

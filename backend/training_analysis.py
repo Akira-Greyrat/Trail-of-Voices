@@ -31,7 +31,8 @@ PHONES = 'a i u e o k ky g gy s sh z j t ch ts d n ny h hy f b by p py m my y r 
 def local_python():
     import tts_env
     prefs = tts_env.env.prefs()
-    for root in [prefs.get('ttsRuntime'), *prefs.get('ttsRuntimes', {}).values()]:
+    for root in [prefs.get('ttsRuntime'), *prefs.get('ttsRuntimes', {}).values(),
+                 *(tts_env.bundled(v) for v in tts_env.MODELS)]:
         if not root:
             continue
         try:

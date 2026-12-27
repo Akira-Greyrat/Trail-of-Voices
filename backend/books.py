@@ -508,7 +508,8 @@ def mix(base, c, statuses):
 
 
 READER_DEFAULTS = dict(
-    ruby=True, chapter=False, status=False, vertical=False, paged=False, bold=False, highlight=True, progressive=True, speed=1,
+    ruby=True, chapter=False, status=False, vertical=False, paged=False, curl=True, picturePage=True,
+    bold=False, highlight=True, progressive=True, speed=1,
     font='serif', theme='auto', size=21, leading=1.9, tracking=.04, gap=.8, indent=0,
     top=9, bottom=9, left=18, right=18,
 )
@@ -683,7 +684,7 @@ def install(app, mutex, live, enqueue, recent):
                     result.update(position=mark['seconds'])
             except HTTPException as exc:
                 result.update(warning=exc.detail)
-        return illustrations.interleave(result, c) if os.getenv('VOICE_STUDIO_PREVIEW') == '070' else result
+        return illustrations.interleave(result, c) if os.getenv('VOICE_STUDIO_PREVIEW') in ('070','071') else result
 
     @app.get('/api/books/{key}/image/{name}')
     def book_image(key: str, name: str):

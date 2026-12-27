@@ -54,7 +54,7 @@ def describe(info):
                 stat = p.stat()
                 signature.append((str(p), stat.st_size, stat.st_mtime_ns))
 
-    row('Python 3.12 · Irodori v5' if v5 else 'Python 3.10 · Irodori v4', '选择对应版本的 Irodori Desktop 目录。', info['python'])
+    row('Python 3.12 · Irodori v5' if v5 else 'Python 3.10 · Irodori v4', '请在「生成与训练」中导入对应版本的运行包或使用已有环境。', info['python'])
     row('训练入口与 LoRA 配置', '检查对应版本运行目录中的 train.py 和训练配置。', trainer, recipe)
     layer = paths['torch']
     row('PyTorch · CUDA', '选择已有计算环境或从本地导入匹配的 WHL。',

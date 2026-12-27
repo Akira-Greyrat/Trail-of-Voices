@@ -20,6 +20,7 @@ import { Button, Icon, Logo, ErrorView, type Glyph } from './components/ui'
 import { Queue, Downloads } from './features/Queue'
 import { Home } from './features/Home'
 import { About } from './features/About'
+import { GitHub } from './features/GitHub'
 import { Settings, flushSettings } from './features/Settings'
 import { Library } from './features/Library'
 import { Reader } from './features/Reader'
@@ -55,6 +56,7 @@ const nav: [Page, string, Glyph][] = [
   ['library', '音色库', 'library'],
   ['books', '有声书', 'book'],
   ['reader', '阅读', 'guide'],
+  ['github', 'GitHub', 'branch'],
   ['about', '关于', 'about'],
   ['sys', '设置', 'settings'],
 ]
@@ -90,11 +92,11 @@ function TitleBar() {
       >
         <Logo />
         <span>声の軌跡</span>
-        <em>0.7.0 预览</em>
+        <em>0.7.1</em>
       </div>
       <Downloads />
       <Queue />
-      {page !== 'library' && page !== 'reader' && page !== 'about' && (
+      {page !== 'library' && page !== 'reader' && page !== 'github' && page !== 'about' && (
         <Button
           id="toggleTree"
           title="切换右侧栏"
@@ -132,7 +134,7 @@ function StatusBar({ system }: { system: Machine }) {
   const check = useQuery({ ...trainingInfo, enabled: page === 'training' }).data
   const viewed = page === 'home' && setupVersion ? v?.environments?.[setupVersion] : undefined
   const ready =
-    page === 'home' && setupTab === 'dictionary'
+    page === 'github' || (page === 'home' && setupTab === 'dictionary')
       ? true
       : page === 'training'
         ? check?.ready && check.report?.passed
@@ -287,6 +289,8 @@ function App() {
             <Books />
           ) : page === 'reader' ? (
             <Reader />
+          ) : page === 'github' ? (
+            <GitHub />
           ) : page === 'training' ? (
             <Training system={v} />
           ) : page === 'library' ? (

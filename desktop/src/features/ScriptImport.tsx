@@ -516,7 +516,7 @@ export default function ScriptImport({ draft, roles, existing, tags, model, onAp
                 ? '正在读取词典…'
                 : dictionary
                   ? 'V5 完整词典 · ' + dictionary.count + ' 项'
-                  : '请先配置 Irodori V5 运行目录以读取完整词典。')}
+                  : '导入 V5 运行包后即可使用完整词典。')}
           </small>
           <Button
             icon="copy"
