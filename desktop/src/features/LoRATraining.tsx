@@ -4,7 +4,7 @@ import { useEffect, useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Button, Numeric, Choice, Meter, ErrorView } from '../components/ui'
 import { clock } from '../components/AudioPlayer'
-import { api, endpoint, invalidate, queue, refreshQueue } from '../services/api'
+import { api, endpoint, invalidate, queue, refreshQueue, withEmbeddings } from '../services/api'
 import { go, notify, workspace } from '../stores/workspace'
 import { selectVoice } from '../stores/profiles'
 import { adapterModel } from '../services/models'
@@ -14,6 +14,7 @@ import { change, stop } from './Queue'
 import type { Dataset } from './TrainingProjects'
 
 type Params = {
+  method?: 'lora' | 'embedding'
   rank: number
   steps: number
   rate: number
@@ -41,7 +42,8 @@ type Run = {
   resumedFrom?: number
 }
 const defaults: Params = { rank: 16, steps: 500, rate: 0.0001, interval: 100, accumulation: 1, seed: 42 }
-const env = endpoint<{ ready: boolean; free: number; version: Version }>('training/environment')
+const embeddingDefaults: Params = { ...defaults, method: 'embedding', rate: 0.01, accumulation: 4 }
+const env = endpoint<{ ready: boolean; free: number; version: Version; embedding?: boolean }>('training/environment')
 export function LoRATraining({
   project,
   busy,
@@ -70,7 +72,10 @@ export function LoRATraining({
   const [name, rename] = useState(project.role)
   const [params, set] = useState(defaults)
   const patch = (values: Partial<Params>) => set((p) => ({ ...p, ...values }))
-  const analysis = useMemo(() => summarize(project), [project])
+  const analysis = useMemo(() => summarize({
+    ...project,
+    clips: project.clips.filter((c) => !c.language || c.language === 'ja'),
+  }), [project])
   const { ready, blocked, states } = analysis
   const [reportOpen, showReport] = useState(false)
   const checks: [string, typeof ready][] = [
@@ -90,13 +95,16 @@ export function LoRATraining({
   const length = ready.reduce((n, c) => n + c.length, 0)
   const short = ready.find((c) => c.length < 0.5 || c.length > 30)
   const { steps, rank, accumulation, interval, rate, seed } = params
+  const embedding = params.method === 'embedding'
+  const maxRate = embedding ? 0.1 : 0.001
   function disabledReason() {
     if (dirty) return '请先保存素材修改'
     if (busy) return '请等待素材导入完成'
     if (active) return '请等待当前任务完成'
-    if (ready.length < 2) return '至少需要两条可训练录音'
+    if (ready.length < 2) return '至少需要两条可训练的日语录音'
     if (short) return '请裁剪或排除范围外的录音（0.5 至 30 秒） · ' + short.label
     if (!info?.ready) return '请先配置所选版本的标准模型和训练环境'
+    if (embedding && !info.embedding) return '请先在训练环境选择支持说话人嵌入的 V5 Small 运行包'
     if (info.free < 3 * 1024 ** 3) return '请预留至少 3 GiB 磁盘空间'
     if (!name.trim()) return '请填写音色名称'
     if (![steps, interval, accumulation, seed].every(Number.isInteger))
@@ -104,7 +112,7 @@ export function LoRATraining({
     if (steps < 1 || steps > 30000) return '训练步数为 1 至 30000'
     if (interval < 1 || interval > steps) return '保存间隔需在 1 至总步数之间'
     if (accumulation < 1 || accumulation > 16) return '梯度累积为 1 至 16'
-    if (!(rate >= 0.000001 && rate <= 0.001)) return '学习率为 0.000001 至 0.001'
+    if (!(rate >= 0.000001 && rate <= maxRate)) return '学习率为 0.000001 至 ' + maxRate
     if (seed < 0 || seed > 2147483647) return '种子为 0 至 2147483647'
     return ''
   }
@@ -117,7 +125,7 @@ export function LoRATraining({
           name.trim() +
           '」？\n使用 ' +
           info.version +
-          ' Small 标准版和已保存的 ' +
+          ' Small 标准版 · ' + (embedding ? '说话人嵌入' : 'LoRA') + ' · 已保存的 ' +
           ready.length +
           ' 条录音，共 ' +
           clock(length) +
@@ -147,11 +155,11 @@ export function LoRATraining({
   }
   async function useVoice(run: Run) {
     if (dirty) return notify('请先保存素材修改')
-    const speech = await api<Speech>('tts/info')
+    const speech = withEmbeddings(await api<Speech>('tts/info'))
     const voice = speech.voices.find((v) => v.id === run.voiceId)
     if (!voice) return invalidate(base + '/runs')
     const model = adapterModel(speech, voice.base, run.version || 'v5')
-    if (!model) return notify('请先在首页配置 ' + (run.version || 'v5') + ' Small')
+    if (!model) return notify('请先在「环境配置 → 生成与训练」安装 ' + (run.version || 'v5') + ' Small')
     selectVoice(speech, run.voiceId, model)
     go('generate')
   }
@@ -162,11 +170,12 @@ export function LoRATraining({
   useEffect(() => choose(''), [results[0]?.id])
   const reveal = (run: Run) => api(base + '/runs/' + run.id + '/open', {})
   const paused = task?.state === 'paused'
+  const embeddingTask = task?.model?.includes('说话人嵌入')
   return (
     <section className="box loraPanel">
       <div className="line">
         <div className="loraHeading">
-          <b>LoRA 角色训练</b>
+          <b>{(task ? embeddingTask : embedding) ? '说话人嵌入训练' : 'LoRA 角色训练'}</b>
           <small>{task?.model || (info ? info.version + ' Small · 标准版' : '')}</small>
         </div>
         {!task && (
@@ -185,7 +194,7 @@ export function LoRATraining({
               disabled={q?.id === task.id && q?.cancelling}
               onClick={() => change(paused ? 'resume' : 'pause', task.id)}
             >
-              {paused ? '继续训练' : '暂停训练'}
+              {paused ? (embeddingTask ? '重新开始' : '继续训练') : '暂停训练'}
             </Button>
             <Button
               disabled={q?.id === task.id && q?.cancelling}
@@ -262,7 +271,7 @@ export function LoRATraining({
                     : '即将完成'}
               </small>
             )}
-            <small>{q?.held ? '队列已暂停，请在标题栏继续队列' : '暂停后从最近的完整检查点继续'}</small>
+            <small>{embeddingTask ? '仅保存嵌入权重，暂停后会从头训练' : q?.held ? '队列已暂停，请在标题栏继续队列' : '暂停后从最近的完整检查点继续'}</small>
           </div>
           {task.id && (
             <LossChart
@@ -286,7 +295,7 @@ export function LoRATraining({
               </Button>
             )}
             <Button disabled={!!active} onClick={() => change('retry', last.id)}>
-              {recent?.savedStep ? '从断点继续' : '重试训练'}
+              {recent?.params.method === 'embedding' ? '重新训练' : recent?.savedStep ? '从断点继续' : '重试训练'}
             </Button>
           </div>
         </div>
@@ -294,6 +303,15 @@ export function LoRATraining({
       {open && !task && (
         <div className="loraSettings">
           <div className="loraFields">
+            <label>
+              训练方式
+              <Choice
+                label="训练方式"
+                value={params.method || 'lora'}
+                options={[['lora', 'LoRA'], ['embedding', '说话人嵌入 · V5']]}
+                onChange={(method) => set(method === 'embedding' ? embeddingDefaults : defaults)}
+              />
+            </label>
             <label>
               音色名称
               <input
@@ -321,7 +339,7 @@ export function LoRATraining({
               step={1}
               onChange={(interval) => patch({ interval })}
             />
-            <label>
+            {!embedding && <label>
               LoRA Rank
               <Choice
                 label="LoRA Rank"
@@ -333,12 +351,12 @@ export function LoRATraining({
                 ]}
                 onChange={(rank) => patch({ rank })}
               />
-            </label>
+            </label>}
             <Numeric
               label="学习率"
               value={rate}
               min={0.000001}
-              max={0.001}
+              max={maxRate}
               onChange={(rate) => patch({ rate })}
             />
             <Numeric
@@ -361,7 +379,7 @@ export function LoRATraining({
               className="plain"
               icon="refresh"
               onClick={() => {
-                set(defaults)
+                set(embedding ? embeddingDefaults : defaults)
                 rename(project.role)
               }}
             >
@@ -381,7 +399,9 @@ export function LoRATraining({
               </small>
             </div>
             <p>
-              每批 1 条，启用梯度检查点，优先 BF16。长片段会增加显存占用。保留最近的训练断点和最终权重。
+              每批 1 条，启用梯度检查点，优先 BF16。{embedding
+                ? '固定 V5 Small 底模，只训练说话人嵌入。检查点可试听和入库，中断后需从头训练。'
+                : '长片段会增加显存占用。保留最近的训练断点和最终权重。'}
             </p>
             {flagged > 0 && (
               <small>可训练素材中有 {flagged} 条疑似错配，建议先在「训练素材」里复听。</small>
@@ -420,6 +440,7 @@ export function LoRATraining({
                 r.name +
                   ' · ' +
                   (r.version || 'v5') +
+                  (r.params.method === 'embedding' ? ' · 说话人嵌入' : ' · LoRA') +
                   ' · ' +
                   new Date(r.timestamp * 1000).toLocaleString(),
               ])}
@@ -428,7 +449,7 @@ export function LoRATraining({
           </div>
           <div className="line">
             <small>
-              {result.count} 条 · {clock(result.duration)} · Rank {result.params.rank} · {result.step} 步
+              {result.count} 条 · {clock(result.duration)} · {result.params.method === 'embedding' ? '说话人嵌入' : 'Rank ' + result.params.rank} · {result.step} 步
               · 损失 {result.loss}
               {result.seconds ? ' · 本次用时 ' + durationLabel(result.seconds) : ''}
               {result.peak ? ' · 显存峰值 ' + (result.peak / 1024 ** 3).toFixed(2) + ' GiB' : ''}

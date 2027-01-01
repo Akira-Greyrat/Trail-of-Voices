@@ -1,7 +1,8 @@
+import { SectionTitle } from '../components/SectionTitle'
 import { memo, useMemo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Button, Icon, Toggle } from '../components/ui'
+import { Button, Choice, Icon, Toggle } from '../components/ui'
 import { ContextMenu, type Point as MenuPoint } from '../components/ContextMenu'
 import { AudioPlayer, clock } from '../components/AudioPlayer'
 import { api, endpoint, choose as pickFile, token } from '../services/api'
@@ -329,7 +330,7 @@ export function Reader() {
               ‹ 返回书架
             </Button>
           )}
-          <h1>{book?.title || '阅读'}</h1>
+          {book?.title ? <h1>{book.title}</h1> : <SectionTitle english="Reader">阅读</SectionTitle>}
         </div>
         <div className="shelfTools">
           <input
@@ -411,9 +412,9 @@ export function Reader() {
         </div>
       )}
       <div className="shelfBar">
-        <h2>
+        <SectionTitle as="h2" english={book ? 'Chapters' : 'Bookshelf'}>
           {book ? (toc && !showAll ? '原书目录' : '选择章节') : '选择书籍'} <small>{rows.length}</small>
-        </h2>
+        </SectionTitle>
         {toc && (
           <Button className="plain" onClick={() => setShowAll(!showAll)}>
             {showAll ? '返回原书目录' : '全部页面（含封面和插图）'}
@@ -421,46 +422,49 @@ export function Reader() {
         )}
         {!book && (
           <div>
-            <select aria-label="阅读状态" value={status} onChange={(e) => statusBy(e.target.value)}>
-              <option value="">全部状态</option>
-              <option value="favorite">我的收藏</option>
-              <option value="new">未读</option>
-              <option value="reading">在读</option>
-              <option value="finished">已读完</option>
-            </select>
+            <Choice
+              label="阅读状态"
+              value={status}
+              onChange={statusBy}
+              options={[
+                ['', '全部状态'],
+                ['favorite', '我的收藏'],
+                ['new', '未读'],
+                ['reading', '在读'],
+                ['finished', '已读完'],
+              ]}
+            />
             {(tags.length > 0 || group) && (
-              <select aria-label="标签筛选" value={group} onChange={(e) => groupBy(e.target.value)}>
-                <option value="">全部标签</option>
-                {tags.map((x) => (
-                  <option key={x}>{x}</option>
-                ))}
-              </select>
+              <Choice
+                label="标签筛选"
+                value={group}
+                onChange={groupBy}
+                options={[['', '全部标签'], ...tags.map((x): [string, string] => [x, x])]}
+              />
             )}
-            <select
-              aria-label="书架排序"
+            <Choice
+              label="书架排序"
               value={sort}
-              onChange={(e) => {
-                order(e.target.value)
-                localStorage.setItem('shelf.order', e.target.value)
+              onChange={(value) => {
+                order(value)
+                localStorage.setItem('shelf.order', value)
               }}
-            >
-              <option value="recent">最近阅读</option>
-              <option value="added">最近添加</option>
-              <option value="title">按书名</option>
-              <option value="progress">按进度</option>
-            </select>
-            <select
-              aria-label="书架布局"
+              options={[
+                ['recent', '最近阅读'],
+                ['added', '最近添加'],
+                ['title', '按书名'],
+                ['progress', '按进度'],
+              ]}
+            />
+            <Choice
+              label="书架布局"
               value={mode}
-              onChange={(e) => {
-                modeTo(e.target.value)
-                localStorage.setItem('shelf.mode', e.target.value)
+              onChange={(value) => {
+                modeTo(value)
+                localStorage.setItem('shelf.mode', value)
               }}
-            >
-              <option value="cards">卡片</option>
-              <option value="covers">大封面</option>
-              <option value="list">列表</option>
-            </select>
+              options={[['cards', '卡片'], ['covers', '大封面'], ['list', '列表']]}
+            />
           </div>
         )}
       </div>
@@ -893,7 +897,7 @@ function Immersive({
           e.nativeEvent.isComposing ||
           e.defaultPrevented ||
           (e.target instanceof HTMLElement &&
-            e.target.closest('button,input,select,textarea,summary,[contenteditable],[role=slider]'))
+            e.target.closest('button,input,select,textarea,summary,[contenteditable],[role=slider],[role=listbox]'))
         )
           return
         const action = shortcut(e)
@@ -1177,18 +1181,12 @@ function Immersive({
                   >
                     下一句
                   </Button>
-                  <select
-                    aria-label="播放倍速"
-                    title="播放倍速"
+                  <Choice
+                    label="播放倍速"
                     value={prefs.speed}
-                    onChange={(e) => update({ speed: Number(e.target.value) })}
-                  >
-                    {[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((n) => (
-                      <option key={n} value={n}>
-                        {n}×
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(speed) => update({ speed })}
+                    options={[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((n) => [n, n + '×'])}
+                  />
                 </div>
                 <small>
                   {page.captions === false
@@ -1295,25 +1293,16 @@ function Immersive({
               )}
               <label>
                 定时停止
-                <select
-                  value={until ? 'set' : ''}
-                  onChange={(e) => {
-                    const min = Number(e.target.value)
-                    timer(min ? Date.now() + min * 60000 : 0)
-                  }}
-                >
-                  <option value="">关闭</option>
-                  {!!until && (
-                    <option disabled value="set">
-                      {new Date(until).toLocaleTimeString()} 停止
-                    </option>
-                  )}
-                  {[10, 20, 30, 45, 60, 90].map((m) => (
-                    <option key={m} value={m}>
-                      {m} 分钟
-                    </option>
-                  ))}
-                </select>
+                <Choice
+                  label="定时停止"
+                  value={until ? -1 : 0}
+                  onChange={(min) => timer(min ? Date.now() + min * 60000 : 0)}
+                  options={[
+                    [0, '关闭'],
+                    ...(until ? [[-1, new Date(until).toLocaleTimeString() + ' 停止', true] as [number, string, boolean]] : []),
+                    ...[10, 20, 30, 45, 60, 90].map((m): [number, string] => [m, m + ' 分钟']),
+                  ]}
+                />
               </label>
             </div>
           )}

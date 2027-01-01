@@ -1,0 +1,163 @@
+.extractModeRow {
+  margin-bottom: 12px;
+}
+.extractMode {
+  display: grid;
+  width: fit-content;
+  max-width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--soft);
+}
+.extractMode::before {
+  content: '';
+  grid-area: 1 / 1;
+  border-radius: 5px;
+  background: var(--surface);
+  box-shadow: 0 1px 4px #0002;
+  pointer-events: none;
+  transition: transform 220ms cubic-bezier(.22, .75, .25, 1);
+}
+.extractMode[data-mode='song']::before {
+  transform: translateX(100%);
+}
+.ef .extractMode, .ef .extractMode::before {
+  border-radius: 2px;
+}
+#main.extract .extractMode button {
+  position: relative;
+  grid-row: 1;
+  padding: 5px 16px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  transition: color 160ms ease;
+}
+#main.extract .extractMode button:first-child {
+  grid-column: 1;
+}
+#main.extract .extractMode button:enabled:hover {
+  background: transparent !important;
+  color: var(--rx-ink);
+}
+#main.extract .extractMode button[aria-pressed='true'] {
+  color: var(--rx-ink);
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: reduce) {
+  .extractMode::before, #main.extract .extractMode button {
+    transition: none;
+  }
+}
+.songPanel {
+  overflow-wrap: anywhere;
+}
+.songPanel .sectionhead {
+  gap: 10px;
+}
+.songPanel .songArt {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.songPanel .source small {
+  white-space: nowrap;
+}
+.songPanel .source ~ .player {
+  margin: 12px 0 0;
+}
+.songTrack,
+.songStems,
+.songActions {
+  margin-top: 16px;
+}
+.songTrack .choice {
+  flex: 1;
+  min-width: 0;
+}
+.songStems {
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.stemWaves {
+  flex: 1;
+  min-width: 0;
+}
+.stemLane {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 2.5em minmax(0, 1fr);
+  gap: 10px;
+}
+.stemLane b {
+  color: inherit;
+  font-size: 13px;
+  text-align: center;
+}
+.stemLane + .stemLane {
+  border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  margin-top: 6px;
+  padding-top: 6px;
+}
+.player .stemLane .wave {
+  display: grid;
+  align-items: center;
+}
+.player .stemLane .wave small {
+  color: inherit;
+}
+.songStems button[aria-pressed='true'] {
+  background: var(--highlight);
+  color: var(--rx-ink);
+  border-color: var(--rx-ink);
+}
+.songActions {
+  justify-content: flex-end;
+}
+.songOption {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(235px, 100%), 1fr));
+  gap: 18px 28px;
+  margin: 18px 0;
+}
+.songOption .pref.toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0 0 5px;
+}
+#main .songStart {
+  margin: 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+#history .songEntry {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  text-align: left;
+  gap: 12px;
+  width: 100%;
+  background: transparent;
+  border: 0;
+  padding: 12px;
+  color: var(--ink);
+}
+#history .songEntry b,
+#history .songEntry small {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+#history .songEntry small {
+  margin-top: 5px;
+}
+#history .songEntry:hover {
+  background: var(--soft);
+}
+#history .songEntry[aria-current='true'] {
+  color: var(--rx-ink);
+  background: var(--highlight);
+}

@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 176 32" fill="#fff">
+  <title>声之轨迹 · Trail of Voices</title>
+  <!-- 声 -->
+  <path d="M13 0h6v3h13v5H19v2h11v4H2v-4h11V8H0V6l3-3h10Z"/>
+  <path fill-rule="evenodd" d="M3 16h27v11H8l-3 5H0l3-8Zm5 4v3h6v-3Zm11 0v3h6v-3Z"/>
+  <path d="M10 29h4v3h-6Zm6 0h4v3h-4Zm6 0h4v3h-4Z"/>
+  <!-- 之 -->
+  <path d="M41 0h10l6 6H47ZM34 8h29v4L46 24l6 3h12v5H50l-11-6-6 6h-7l12-13 3 2 11-8H34Z"/>
+  <!-- 轨 -->
+  <path d="M70 0h5l-1 4h7v5h-9l-2 5h3v-3h5v3h3v4h-3v3l3-1v5l-3 1v6h-5v-5l-8 2v-5l8-2v-4h-8v-4l3-5h-4V4h5Z"/>
+  <path d="M84 0h5v6h6v21h3v5h-8V11h-1l-1 13-4 8h-5l4-10 1-11h-2V6h2Z"/>
+  <!-- 迹 -->
+  <path d="M97 1h6l4 7h-6Zm0 10h9v13l5 3h19v5h-21l-6-4-5 4v-6l3-3v-7h-4Z"/>
+  <path d="M114 0h6l2 4h7v5h-5v16h-7v-4h2V9h-2v10l-3 6h-5l3-7V9h-5V4h9Z"/>
+  <path d="M108 11h3l-1 10h-3Zm17 0h3l2 11h-4Z"/>
+  <!-- English lettering is outlined so it stays aligned without installed fonts. -->
+  <path d="M130 0h46v32h-46Z"/>
+  <g fill="#111">
+    <g transform="translate(133 14)">
+      <path d="M0 0h5v1.6H3.4V7H1.6V1.6H0Z"/>
+      <path fill-rule="evenodd" d="M6 0h4.4l1 1v2.7l-1 1L12 7H9.8L8.4 4.8h-.6V7H6Zm1.8 1.5v1.8h1.8V1.5Z"/>
+      <path fill-rule="evenodd" d="M12 7l2.2-7h2.5L19 7h-2l-.4-1.4h-2.3L13.9 7Zm2.7-2.9h1.5l-.8-2.6Z"/>
+      <path d="M19.6 0h1.9v7h-1.9Zm3 0h1.9v5.4h3V7h-4.9Z"/>
+      <path fill-rule="evenodd" d="M30 1l1-1h3.8l1 1v5l-1 1H31l-1-1Zm1.8.6v3.8H34V1.6Z"/>
+      <path d="M36.7 0H41v1.6h-2.5V3H41v1.6h-2.5V7h-1.8Z"/>
+    </g>
+    <g transform="translate(133 22)">
+      <path d="M0 0h2.1l1.4 5.4L5 0h2L4.7 8H2.3Z"/>
+      <path fill-rule="evenodd" d="M7.5 1.2 8.7 0h4.2l1.2 1.2v5.6L12.9 8H8.7L7.5 6.8ZM9.6 1.8v4.4H12V1.8Z"/>
+      <path d="M15.2 0h2.1v8h-2.1Zm3.2 1.2L19.6 0h4.3L25 1.2V3h-2.1V1.8h-2.4v4.4h2.4V5H25v1.8L23.9 8h-4.3l-1.2-1.2Z"/>
+      <path d="M26 0h6.3v1.8h-4.2v1.3H32v1.7h-3.9v1.4h4.2V8H26Zm7.4 1.2L34.6 0h5L41 1.2v1.4h-2.1v-.9h-3.4v1.2l4.3.5L41 4.6v2.2L39.8 8h-5.2l-1.2-1.2V5.4h2.1v.9h3.4V5.1l-4.3-.5-1.2-1.2Z"/>
+    </g>
+  </g>
+</svg>

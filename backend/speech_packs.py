@@ -31,10 +31,12 @@ def checked_pack(stream):
     raise ValueError('运行包 SHA-256 校验失败，请重新获取与当前版本匹配的 ZIP。')
 
 
-def install(source):
+def install(source, expected=None):
     # Keep the same file handle from checksum verification through extraction.
     with source.open('rb') as stream:
         version, pack = checked_pack(stream)
+        if expected and version != expected:
+            raise ValueError('所选 ZIP 属于 '+version.upper()+'，请切换到对应的环境后导入。')
         target = tts_env.bundled(version)
         target.parent.mkdir(parents=True, exist_ok=True)
         if target.exists():
@@ -78,22 +80,34 @@ def install(source):
     return version, True
 
 
-def start(value):
-    path = Path(value)
-    if not path.is_absolute() or path.suffix.lower() != '.zip' or not path.is_file():
-        raise ValueError('请选择语音运行包 ZIP 文件。')
+def start(value, download=False, expected=None):
+    if download:
+        pack = json.loads(CATALOG.read_text('utf8'))[value]
+        path = env.base()/'downloads'/pack['name']
+    else:
+        path = Path(value)
+        if not path.is_absolute() or path.suffix.lower() != '.zip' or not path.is_file():
+            raise ValueError('请选择语音运行包 ZIP 文件。')
     env.cancel.clear()
-    env.transfer = dict(state='running', scope='tts', importing=True,
-                        msg='正在校验运行包 SHA-256', done=0, total=0)
+    env.transfer = dict(state='running', scope='tts', importing=not download,
+                        msg='下载 '+value.upper()+' 运行包' if download else '正在校验运行包 SHA-256',
+                        done=0, total=pack['bytes'] if download else 0)
 
     def run():
         try:
-            version, added = install(path)
+            if download:
+                url = 'https://github.com/Akira-Greyrat/Trail-of-Voices/releases/download/v0.7.1/'+pack['name']
+                env.fetch([url], path, pack['sha256'])
+                env.report(msg='正在校验运行包 SHA-256', importing=True, done=0)
+            version, added = install(path, expected)
+            if expected and tts_env.for_version(version)['root'] != tts_env.bundled(version):
+                tts_env.select_runtime(tts_env.bundled(version))
             msg = ' 运行包已导入' if added else ' 运行包已安装，无需重复导入'
             env.report(state='done', msg=version.upper()+msg, installedVersion=version)
         except InterruptedError:
-            env.report(state='error', msg='已取消运行包导入。')
+            env.report(state='error', msg='已停止运行包配置。')
         except Exception as exc:
-            env.report(state='error', msg='导入失败 · '+str(exc)[:400])
+            env.report(state='error', msg='导入失败 · '+str(exc)[:400] if env.transfer.get('importing')
+                       else '运行包下载失败，请检查网络和资源目录或手动导入。')
 
     threading.Thread(target=run, daemon=True).start()

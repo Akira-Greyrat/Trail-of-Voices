@@ -1,8 +1,9 @@
 const assert = require('node:assert/strict')
 module.exports = async ({ p, button, shot }) => {
   p.setDefaultTimeout(5000)
+  await p.click('#setup')
   const tour = p.locator('.tour')
-  const trigger = button('使用引导')
+  const trigger = p.getByRole('button', { name: /^(使用引导|再次引导)$/ })
   const run = async (name, ids) => {
     await trigger.click()
     for (const [i, id] of ids.entries()) {
@@ -85,13 +86,13 @@ module.exports = async ({ p, button, shot }) => {
   await run('Speech', speech)
   await p.click('#sys')
   await run('Settings', settings)
-  await p.click('#home')
+  await p.click('#setup')
   await button('生成与训练').click()
   await p.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
   await run('CompactSpeech', speech)
   await p.click('#sys')
   await run('CompactSettings', settings)
-  await p.click('#home')
+  await p.click('#setup')
   await p.locator('.setupTabs button').first().click()
   await run('CompactExtraction', extraction)
   await trigger.click()

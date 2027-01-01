@@ -39,8 +39,27 @@ class PackTests(unittest.TestCase):
                 archive.writestr(name, b'x')
         data = self.source.read_bytes()
         self.catalog.write_text(json.dumps({'v5': {
-            'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data), 'unpacked': len(names)
+            'name': 'v5.zip', 'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data), 'unpacked': len(names)
         }}))
+
+    def test_download_then_import(self):
+        self.kit()
+        def fetch(urls, target, sha):
+            self.assertTrue(urls[0].endswith('/v0.7.1/v5.zip'))
+            target.parent.mkdir(parents=True)
+            target.write_bytes(self.source.read_bytes())
+        with patch.object(packs.env, 'base', return_value=self.root), patch.object(packs.env, 'fetch', fetch), \
+                patch.object(packs.threading, 'Thread') as factory:
+            factory.return_value.start.side_effect = lambda: factory.call_args.kwargs['target']()
+            packs.start('v5', download=True)
+        self.assertEqual(packs.env.transfer['installedVersion'], 'v5')
+        self.assertTrue(packs.tts_env.inspect()['python'].is_file())
+
+    def test_wrong_runtime_version_rejected_before_install(self):
+        self.kit()
+        with self.assertRaisesRegex(ValueError, '版本|切换'):
+            packs.install(self.source,expected='v4.1')
+        self.assertFalse(packs.tts_env.bundled('v5').exists())
 
     def test_auto_detect_and_reimport(self):
         self.kit()

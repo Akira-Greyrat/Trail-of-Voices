@@ -1,10 +1,10 @@
 import { useEffect, useState, useRef } from 'react'
 import { Sheet } from './VoiceForm'
-import { Button } from '../components/ui'
+import { Button, Choice } from '../components/ui'
 import { request, token, size } from '../services/api'
 import { notify } from '../stores/workspace'
 
-const encodings = [
+const encodings: [string, string][] = [
   ['utf-8-sig', 'UTF-8'],
   ['gb18030', 'GBK / GB18030'],
   ['cp932', '日文 Shift-JIS'],
@@ -178,33 +178,24 @@ export function EbookImport({
         <Button onClick={close}>完成</Button>
       ) : (
         <>
-          <select
-            aria-label="预览文件"
+          <Choice
+            label="预览文件"
             value={current}
             disabled={!!progress}
-            onChange={(e) => select(Number(e.target.value))}
-          >
-            {files.map((f, i) => (
-              <option value={i} key={i}>
-                {f.name}　{size(f.size)}
-              </option>
-            ))}
-          </select>
+            onChange={select}
+            options={files.map((f, i) => [i, f.name + '　' + size(f.size)])}
+          />
           {txt && option ? (
             <>
               <label>
                 文本编码
-                <select
+                <Choice
+                  label="文本编码"
                   value={option.encoding}
                   disabled={!!progress}
-                  onChange={(e) => changeEncoding(e.target.value)}
-                >
-                  {encodings.map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
+                  onChange={changeEncoding}
+                  options={encodings}
+                />
               </label>
               <label>
                 分章规则

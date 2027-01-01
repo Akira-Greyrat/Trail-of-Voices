@@ -1,3 +1,5 @@
+import { transcriptionLanguages } from '../services/dialogue'
+import { SectionTitle } from '../components/SectionTitle'
 import { ask } from '../components/Decision'
 import { useLive } from '../services/events'
 import { useEffect, useState } from 'react'
@@ -21,6 +23,7 @@ import { AudioPlayer, clock } from '../components/AudioPlayer'
 import { separators } from './Home'
 import { change as changeTask } from './Queue'
 import { Review } from './Review'
+import { SongSeparation, SongTree } from './SongSeparation'
 
 import { tracks } from '../services/tracks'
 const labels: Record<string, string> = {
@@ -106,6 +109,10 @@ function Branch({ job, active }: { job: Project; active: boolean }) {
   )
 }
 export function ProjectTree() {
+  const songs = workspace(s => s.page === 'extract' && s.extractMode !== 'dialogue')
+  return songs ? <SongTree /> : <DialogueTree />
+}
+function DialogueTree() {
   const live = useLive()
   const { data: list = [], error } = useQuery({
     ...projects,
@@ -130,13 +137,13 @@ export function ProjectTree() {
           onClick={async () => {
             if (await clean()) {
               drafts.setState({ fresh: undefined })
-              workspace.setState({ page: 'extract', dirty: false, project: '', previewTrack: '' })
+              workspace.setState({ page: 'extract', dirty: false, extractMode: 'dialogue', project: '', previewTrack: '' })
             }
           }}
         />
       </div>
       <div className="searchbox">
-        <input type="search" placeholder="搜索项目" value={q} onChange={(e) => search(e.target.value)} />
+        <input type="search" aria-label="搜索项目" placeholder="搜索项目" value={q} onChange={(e) => search(e.target.value)} />
       </div>
       <nav id="history">
         {filtered.map((j) => (
@@ -157,11 +164,15 @@ export function ProjectTree() {
 function Form({ system: v, job }: { system: Machine; job?: Detail }) {
   const { device, mode, asr, style, clean, shifts, separator, speech, batch } = v.general
   const uid = job?.uid || 'fresh'
-  const cfg = drafts((s) => s[uid]) ||
-    job?.cfg || {
+  const previous = drafts((s) => s[uid]) || job?.cfg
+  const cfg: Config = previous ? {
+    ...previous,
+    asrLanguage: previous.asrLanguage ?? (previous.japanese ? 'ja' : v.general.asrLanguage),
+  } : {
       device,
       mode,
       asr,
+      asrLanguage: v.general.asrLanguage,
       style,
       clean,
       shifts,
@@ -210,8 +221,8 @@ function Form({ system: v, job }: { system: Machine; job?: Detail }) {
     <>
       <header>
         <div>
-          <h1>分离提取</h1>
-          <p>从视频或音频中提取对白，按角色整理训练素材。</p>
+          <SectionTitle english="Separation">分离提取</SectionTitle>
+          <p>提取多语种对白，按角色整理参考录音与训练素材。</p>
         </div>
         <span className="chip">本地处理</span>
       </header>
@@ -283,25 +294,23 @@ function Form({ system: v, job }: { system: Machine; job?: Detail }) {
             </label>
           ))}
         </div>
-        <div className="grid detail">
-          <div>
-            人声分离模型
-            <Choice
-              label="人声分离模型"
-              id="separatorTrigger"
-              value={cfg.separator}
-              disabled={cfg.clean}
-              onChange={(separator) => patch({ separator })}
-              options={separators}
-            />
-          </div>
+        <div className="grid detail separatorControls">
+          <label htmlFor="separatorTrigger">人声分离模型</label>
+          <Choice
+            label="人声分离模型"
+            id="separatorTrigger"
+            value={cfg.separator}
+            disabled={cfg.clean}
+            onChange={(separator) => patch({ separator })}
+            options={separators}
+          />
           <Toggle
             label="已是纯对白，跳过分离"
             value={cfg.clean}
             onChange={(clean) => patch({ clean })}
           />
         </div>
-        {!cfg.clean && !v.paths[cfg.separator] && <p className="warning">请先到首页配置所选模型。</p>}
+        {!cfg.clean && !v.paths[cfg.separator] && <p className="warning">请先在「环境配置 → 分离提取」安装所选模型。</p>}
         {roles && (
           <div className="grid detail">
             {(['sub', 'refs'] as const).map((k, i) => (
@@ -325,16 +334,40 @@ function Form({ system: v, job }: { system: Machine; job?: Detail }) {
               </label>
             ))}
             <Toggle
-              label="Whisper 日语转写"
+              label="Whisper 对白转写"
               disabled={cfg.japanese}
               value={cfg.asr && !cfg.japanese}
               onChange={(asr) => patch({ asr })}
             />
             <Toggle
-              label="使用字幕作为日文原文"
+              label="使用字幕作为原文"
               value={cfg.japanese}
               onChange={(japanese) => patch({ japanese })}
             />
+            {cfg.asr && !cfg.japanese && !v.paths.asr && (
+              <div className="line" style={{ gridColumn: '1 / -1' }}>
+                <small>转写需要 Whisper small，已有原文字幕可跳过。</small>
+                <Button onClick={() => go('setup', { setupTab: 'separation' })}>配置转写模型</Button>
+              </div>
+            )}
+            {(cfg.asr || cfg.japanese) && (
+              <>
+                <label>
+                  {cfg.japanese ? '字幕原文语言' : '转写语言'}
+                  <Choice
+                    label={cfg.japanese ? '字幕原文语言' : '转写语言'}
+                    value={cfg.asrLanguage}
+                    options={cfg.japanese
+                      ? transcriptionLanguages.map(([id, text]) => [id, id === 'auto' ? '未标注' : text])
+                      : transcriptionLanguages}
+                    onChange={(asrLanguage) => patch({ asrLanguage })}
+                  />
+                </label>
+                <small>{cfg.japanese
+                  ? '直接采用字幕，不运行 Whisper。混合语种可在审听时逐句标注。'
+                  : '自动检测按句识别原文，不翻译。短句或单一语种素材可指定语言。'}</small>
+              </>
+            )}
           </div>
         )}
         <details>
@@ -404,6 +437,7 @@ function Form({ system: v, job }: { system: Machine; job?: Detail }) {
 }
 function Result({ job: j }: { job: Detail }) {
   const [name, set] = useState(j.cfg.name)
+  const [focus, setFocus] = useState<number>()
   const path = 'projects/' + j.uid
   const running = ['running', 'queued', 'paused'].includes(j.status.state)
   useEffect(() => {
@@ -433,7 +467,7 @@ function Result({ job: j }: { job: Detail }) {
       report(e)
     }
   }
-  async function action(k: string) {
+  async function action(k: string, body: Record<string, unknown> = {}) {
     if (workspace.getState().dirty) return notify('请先保存修订')
     if (k === 'stop' && !(await ask('确定停止处理？'))) return
     if (
@@ -442,7 +476,8 @@ function Result({ job: j }: { job: Detail }) {
       !(await ask('尚无训练候选，仍要导出待复核音频和空训练清单吗？'))
     )
       return
-    await api(path + '/' + k, {})
+    if (k.startsWith('clips/')) setFocus(Number(k.split('/')[1]))
+    await api(path + '/' + k, body)
     await Promise.all([invalidate(path, 'projects'), refreshQueue()])
   }
   return (
@@ -520,11 +555,23 @@ function Result({ job: j }: { job: Detail }) {
           {j.status.state === 'running' && <Meter label="处理进度" value={j.status.percent} />}
         </section>
       )}
-      {!running && j.media && <Review job={j} action={action} />}
+      {!running && j.media && <Review job={j} action={action} focus={focus} />}
     </>
   )
 }
 export function Separation({ system }: { system: Machine }) {
+  const mode = workspace(s => s.extractMode)
+  return <>
+    <div className="extractModeRow">
+      <div className="extractMode" role="group" aria-label="分离流程" data-mode={mode}>
+        <Button aria-pressed={mode === 'dialogue'} onClick={() => mode !== 'dialogue' && go('extract', { extractMode: 'dialogue' })}>对白提取</Button>
+        <Button aria-pressed={mode === 'song'} onClick={() => mode !== 'song' && go('extract', { extractMode: 'song' })}>歌曲分离</Button>
+      </div>
+    </div>
+    {mode === 'song' ? <SongSeparation /> : <DialogueSeparation system={system} />}
+  </>
+}
+function DialogueSeparation({ system }: { system: Machine }) {
   const live = useLive()
   const uid = workspace((s) => s.project)
   const { data, error } = useQuery({

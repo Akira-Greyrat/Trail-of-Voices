@@ -101,6 +101,13 @@ class TaskQueue:
             raise ValueError(self.fault or '程序正在关闭')
 
     def _check_unique(self, spec):
+        if spec['kind'] in ('cover_run','lyrics') and any(
+                t.get('songKey')==spec.get('songKey') and
+                (t['kind']=='cover_run' or (spec['kind']=='cover_run' and t['kind']=='lyrics'))
+                for t in self.live):
+            raise ValueError('该歌曲已有自动翻唱或识别任务')
+        if spec['kind']=='lyrics' and any(t['kind']=='lyrics' and t['songKey']==spec['songKey'] for t in self.live):
+            raise ValueError('此歌曲已有歌词识别任务')
         if spec.get('trainingId') and any(t.get('trainingId')==spec['trainingId'] for t in self.live):
             raise ValueError('该项目已有训练、试听或转写任务')
         if spec['kind']=='training_check' and any(t['kind']=='training_check' for t in self.live):

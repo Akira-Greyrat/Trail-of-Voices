@@ -1,0 +1,368 @@
+.vocalCheck {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.vocalCheck details > small,
+.vocalCheck details > b {
+  display: block;
+  margin: 8px 0;
+}
+.stabilityMap {
+  height: 54px;
+  position: relative;
+  margin: 8px 0;
+  background: var(--soft);
+}
+.stabilityMap button {
+  position: absolute;
+  inset-block: 0;
+  display: flex;
+  align-items: end;
+  padding: 0;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.stabilityMap span {
+  width: calc(100% - 1px);
+  min-width: 1px;
+  background: var(--brand);
+  opacity: 0.74;
+  border-radius: 2px 2px 0 0;
+}
+.stabilityMap button[data-suspect='true'] span {
+  background: #db7017;
+  opacity: 1;
+}
+.stabilityMap button:is(:hover, :focus-visible) span {
+  opacity: 1;
+  background: var(--ink);
+}
+.vocalCheck summary {
+  cursor: pointer;
+  color: var(--rx-ink);
+  font-weight: 600;
+}
+.vocalCheck .actions {
+  flex-wrap: wrap;
+  margin-top: 8px;
+  max-height: 180px;
+  overflow: auto;
+}
+.coverBatch .mixHint {
+  margin: 6px 0;
+}
+.batchList {
+  max-height: min(60vh, 600px);
+  overflow: auto;
+}
+.batchItem {
+  border-top: 1px solid var(--line);
+}
+.batchRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.batchRow button:first-child {
+  flex: 1;
+  min-width: 0;
+  justify-content: space-between;
+  text-align: left;
+  padding: 10px 6px;
+  flex-wrap: wrap;
+}
+.batchRow b,
+.batchRow small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.batchRow button[aria-expanded='true'] {
+  color: var(--rx-ink);
+}
+.batchEditor {
+  padding: 14px;
+  background: var(--ground);
+  border-radius: 8px;
+}
+.batchEditor details {
+  margin-top: 12px;
+}
+.batchEditor details[open] {
+  display: grid;
+  gap: 12px;
+}
+.batchEditor summary {
+  cursor: pointer;
+  color: var(--rx-ink);
+}
+.batchEditor .pref {
+  margin-block: 10px;
+}
+.autoCover .sectionhead {
+  justify-content: space-between;
+  margin-bottom: 0;
+}
+.autoCover .mixHint > small {
+  flex: 1 1 200px;
+  overflow-wrap: anywhere;
+}
+.autoCover .actions {
+  min-width: 0;
+}
+:is(.coverOriginal, .coverResult) {
+  padding: 12px 14px;
+  margin: 14px 0;
+  background: var(--soft);
+  border-radius: 9px;
+}
+:is(.coverOriginal, .coverResult) .mixHint {
+  margin: 0 0 8px;
+  gap: 6px 14px;
+}
+:is(.coverOriginal, .coverResult) b {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.coverOriginal .mixHint > small {
+  flex: 1 0 auto;
+}
+:is(.coverOriginal, .coverResult) .player {
+  background: var(--surface);
+}
+.coverResult [role='status'] {
+  color: var(--rx-ink);
+  font-weight: 600;
+  font-size: 13px;
+}
+.coverResult b {
+  flex: 1 1 200px;
+}
+.autoCover .mixHint > .choice {
+  flex: 0 1 160px;
+}
+.autoFields .numberRow input {
+  min-height: 34px;
+}
+.autoCover .actions .choice {
+  max-width: min(320px, 100%);
+}
+.autoCover button[aria-pressed='true'] {
+  background: var(--highlight);
+  color: var(--rx-ink);
+  border-color: var(--rx-ink);
+}
+.autoFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 14px 18px;
+  align-items: end;
+  margin: 15px 0;
+}
+.autoFields > div {
+  min-width: 0;
+}
+.autoFields .numberRow {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.autoFields .numberRow input {
+  width: 100%;
+}
+.autoFields .choice,
+.autoFile {
+  display: flex;
+  margin-top: 8px;
+  width: 100%;
+  min-width: 0;
+}
+.autoFile span {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.autoSteps {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 14px 0;
+  padding: 0;
+  list-style: none;
+}
+.autoSteps li {
+  background: var(--soft);
+  color: var(--muted);
+  font-size: 13px;
+  padding: 6px 10px;
+  border-radius: 6px;
+}
+.autoSteps .complete {
+  color: var(--rx-ink);
+  background: var(--highlight);
+}
+.autoSteps .current {
+  color: var(--rx-ink);
+  box-shadow: inset 0 0 0 1px var(--rx-ink);
+}
+.autoSteps + .mixHint + .autoStatus {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+}
+.autoStatus {
+  overflow-wrap: anywhere;
+}
+.autoTrial {
+  margin: 14px 0;
+  padding: 10px 14px;
+  background: var(--soft);
+  border-radius: 8px;
+}
+.autoParams {
+  margin: 12px 0;
+}
+.autoParams summary {
+  color: var(--rx-ink);
+  cursor: pointer;
+  font-size: 14px;
+  width: fit-content;
+}
+.autoTrial .mixHint {
+  margin: 0 0 8px;
+}
+.autoTrial .numberRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+}
+.autoTrial .numberRow input {
+  flex: none;
+  width: 92px;
+}
+.autoTrial .mixListenRow > input {
+  flex: 1 1 100px;
+}
+.trialPicker {
+  margin-top: 10px;
+  display: grid;
+  gap: 8px;
+}
+.trialTools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.trialTools small {
+  flex: 1 1 180px;
+  line-height: 1.5;
+}
+.trialTools button {
+  min-height: 32px;
+  padding: 5px 10px;
+  font-size: 14px;
+}
+.trialPitch {
+  padding: 12px;
+  display: grid;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.trialPitch .pitchDecision {
+  justify-content: space-between;
+  color: var(--rx-ink);
+}
+.trialPitch > small {
+  line-height: 1.55;
+}
+.trialVoices {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin-top: 12px;
+  font-size: 14px;
+}
+.trialVoices > small {
+  flex: 1 1 200px;
+  line-height: 1.6;
+}
+.trialVoices > .choice {
+  flex: 0 1 160px;
+  min-width: 0;
+}
+.trialVoices > button.plain,
+.trialVoices > span:not(.choice) {
+  color: var(--rx-ink);
+  background: var(--highlight);
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 20px;
+  min-height: 32px;
+}
+.trialVoices > button.plain:hover {
+  box-shadow: inset 0 0 0 1px var(--brand);
+}
+.autoStatus .abSides:has(button:nth-child(3)) {
+  flex: 1 0 100%;
+  min-width: 0;
+  gap: 4px;
+}
+.trialVoices > button.plain,
+.trialVoices > span:not(.choice),
+.autoStatus .abSides button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.autoStatus .mixListenRow input[type='range'] {
+  flex: 1 1 110px;
+}
+.autoStatus .trialBacking {
+  margin-top: 8px;
+  font-size: 14px;
+}
+.trialBacking span {
+  min-width: 4ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.autoStatus .trialApply {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.autoStatus .mixComparison {
+  margin-top: 8px;
+}
+.autoStatus .mixComparison b {
+  display: block;
+  margin-top: 12px;
+}
+.autoStatus small {
+  display: block;
+  margin: 5px 0;
+}
+.autoStatus [role='alert'] {
+  color: #c54932;
+}
+.autoStats {
+  margin: 10px 0;
+  background: var(--highlight);
+  border-radius: 8px;
+  padding: 10px;
+  font-size: 14px;
+}

@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse, Response
 
 import environment as env
 import tts_env as engine
+import qwen_tts as qwen
 from tts_session import Session, identity
 from common import ROOT, DATA, FF, load, save, safe
 
@@ -91,7 +92,7 @@ PROFILES = DATA/'speech-profiles.json'
 def save_profile(req:dict):
     version = req.get('version')
     voice = req.get('voice','')
-    check(version in engine.MODELS,'版本无效')
+    check(version in engine.MODELS or version in qwen.MODELS,'版本无效')
     with lock:
         if voice:
             directory(VOICES,voice)
@@ -101,13 +102,20 @@ def save_profile(req:dict):
         refs = req.get('references',[])
         check(isinstance(refs,list) and len(refs)<=20 and all(isinstance(p,str) and Path(p).is_absolute()
               for p in refs),'参考文件列表无效')
-        profile.update(references=refs,style=str(req.get('style',''))[:300],
+        profile.update(references=refs,autoReference=req.get('autoReference') is not False,
+                       style=str(req.get('style',''))[:300],
                        voiceCaption=str(req.get('voiceCaption',''))[:300],
                        describe=version=='v5' and req.get('describe') is True)
-        if req.get('model') in engine.MODELS[version]:
+        if version in qwen.MODELS:
+            check(len(refs) <= 1 and not (refs and voice), '请只选一段参考录音')
+            profile = dict(model=version, references=refs, **qwen.parameters(dict(req, model=version)))
+        elif req.get('model') in engine.MODELS[version]:
             profile['model'] = req['model']
         data = load(PROFILES,{})
         group = data.setdefault(version,{})
+        for key in qwen.MODELS:
+            if key in data:
+                data[key]['active'] = version == key
         group['selected'] = voice
         group[voice or 'base'] = profile
         save(PROFILES,data)
@@ -132,12 +140,27 @@ def save_profile(req:dict):
         ] for zh, en in entries])
 
 
+def primary_reference(source, item):
+    for i in range(min(100, 1+len(item.get('extraSamples') or []))):
+        wav = source/packages.sample_file(i)
+        try:
+            with wave.open(str(wav), 'rb') as stream:
+                if stream.getframerate() > 0 and stream.readframes(1):
+                    return i
+        except (OSError, wave.Error, EOFError):
+            continue
+    return None
+
+
 @router.get('/info')
 def info():
     # Capture the completion cursor before reading history so a concurrent write
     # is either included here or picked up by the next queue poll.
     state = progress()
     voices = records(VOICES)
+    for voice in voices:
+        if voice['kind'] in ('lora', 'audio'):
+            voice['defaultSample'] = primary_reference(directory(VOICES,voice['id']), voice)
     primary = engine.inspect().copy()
     environments = {key: dict(state) for key, state in engine.runtimes(primary).items()}
     routes = {key: state for version, state in environments.items()
@@ -147,9 +170,22 @@ def info():
     for item in engine.candidates():
         candidates.setdefault(item['version'], item['path'])
     primary['paths'] = {**primary['paths'], **{k:v['paths'][k] for k,v in routes.items()}}
-    return dict(primary, linkedModels={k:v['root'] for k,v in routes.items()},
-                environments=environments, candidates=[dict(version=k,path=p) for k,p in candidates.items()], voices=voices, voiceGroups=groups(voices),
-                history=records(OUTPUTS), profiles=load(PROFILES,{}), task=state, transfer=env.transfer)
+    # Show the component rows even before a runtime has been installed.
+    for version in engine.MODELS:
+        if version not in environments:
+            environments[version] = engine.inspect_runtime(None, env.prefs(), version)
+    profiles = load(PROFILES,{})
+    multilingual = qwen.info()
+    multilingual['active'] = next((k for k in qwen.MODELS if profiles.get(k, {}).pop('active', False)), '')
+    if multilingual['active'] == qwen.MODEL:
+        multilingual['active'] = multilingual['default']
+    if qwen.MODEL in profiles:
+        profiles.setdefault(multilingual['default'], profiles[qwen.MODEL])
+    return dict(primary, qwen=multilingual, linkedModels={k:v['root'] for k,v in routes.items()},
+              environments=environments, candidates=[dict(version=k,path=p) for k,p in candidates.items()],
+              voices=[v for v in voices if v['kind']!='embedding'],
+              embeddings=[v for v in voices if v['kind']=='embedding'], voiceGroups=groups(voices),
+                history=records(OUTPUTS), profiles=profiles, task=state, transfer=env.transfer)
 
 
 @router.get('/history')
@@ -196,6 +232,41 @@ def tag_catalog(state):
 
 def configure(req):
     action, value = req.get('action'), req.get('value')
+    if action == 'open' and value in ('qwenModel', 'qwenBinary'):
+        cfg = qwen.info()
+        path = (cfg['models'].get(req.get('target', cfg['default']), {}).get('path')
+                if value == 'qwenModel' else cfg['binary'])
+        check(path, '未找到文件，请重新关联')
+        os.startfile(Path(path).parent)
+        return {}
+    if action == 'audioCppDownload':
+        os.startfile(qwen.runtime_url(value, req.get('part')))
+        return {}
+    if action == 'qwenSource':
+        check(value in qwen.CATALOG, '所选模型不存在')
+        os.startfile('https://huggingface.co/audio-cpp/audio.cpp-gguf/tree/main/' + qwen.CATALOG[value][1])
+        return {}
+    if action == 'qwenInstall':
+        import audio_cpp_install
+
+        def activate(item, path, target, device):
+            with lock:
+                qwen.configure(item, str(path), target, installed_device=device)
+                if not running() and session and session.model in qwen.MODELS:
+                    discard()
+
+        with lock:
+            check(not running() and env.transfer['state'] != 'running', '请等待当前生成或下载完成')
+            return audio_cpp_install.start(req.get('item'), value, activate)
+    if action == 'qwen':
+        with lock:
+            check(not running(), '请等待当前生成完成')
+            check(not (env.transfer['state'] == 'running' and env.transfer.get('multilingual')),
+                  '请等待多语种资源安装完成')
+            result = qwen.configure(req.get('item'), value, req.get('target'))
+            if session and session.model in qwen.MODELS:
+                discard()
+            return result
     state = engine.for_version(req['version']) if req.get('version') else engine.inspect()
     if action == 'open':
         state = engine.for_model(state, value)
@@ -209,36 +280,41 @@ def configure(req):
     check(not running() and env.transfer['state']!='running','请先等待当前生成或下载完成')
     if action in ('runtime','folder','wheels','model','download'):
         unload()
-    if action == 'importRuntime':
+    if action in ('asset','resetAsset'):
+        check(action=='resetAsset' or isinstance(value,str), '请选择本地文件或目录')
+        engine.link_resource(state['version'], req.get('item'), value, reset=action=='resetAsset')
+        unload()
+    elif action == 'downloadFolder':
+        check(isinstance(value,str), '请选择下载目录')
+        path = Path(value)
+        check(path.is_absolute() and path.is_dir(),'请选择下载目录')
+        engine.change_locations(ttsDownloadFolder=str(path))
+        unload()
+    elif action == 'downloadRuntime':
         import speech_packs
-        speech_packs.start(value)
+        check(value in ('v5', 'v4.1'), '请选择支持的运行包版本')
+        speech_packs.start(value, download=True)
+    elif action == 'importRuntime':
+        import speech_packs
+        speech_packs.start(value, expected=req.get('version'))
     elif action in ('runtime','link','folder','wheels'):
         path = Path(value)
         check(path.is_absolute() and path.is_dir(),'请选择已有目录')
         if action in ('runtime','link'):
             version = engine.runtime(path)[0]
+            if req.get('version'):
+                check(version==req['version'], '所选运行目录与当前环境版本不符')
+                state = engine.inspect()
             if action=='link' and version==state['version'] and path!=state['root']:
                 unload()
-            linked = env.prefs().get('ttsRuntimes', {})
-            if state['python']:
-                linked[state['version']] = str(state['root'])
-            linked[version] = str(path)
-            if action == 'link' and state['python'] and version != state['version']:
-                env.change(ttsRuntimes=linked)
-            else:
-                env.change(ttsRuntime=str(path), ttsRuntimes=linked)
+            engine.select_runtime(path, activate=action=='runtime')
         elif action == 'folder':
             env.change(ttsFolder=str(path))
         else:
             engine.install('torch',path,info=state)
     elif action == 'model':
         check(state['ready'] and value in engine.MODELS[state['version']] and state['paths'][value],'模型未就绪')
-        primary = engine.inspect()
-        linked = env.prefs().get('ttsRuntimes', {})
-        if primary['python']:
-            linked[primary['version']] = str(primary['root'])
-        linked[state['version']] = str(state['root'])
-        env.change(ttsModel=value, ttsRuntime=str(state['root']), ttsRuntimes=linked)
+        engine.select_runtime(state['root'], activate=True, model=value)
     elif action == 'download':
         engine.install(value,mirror=req.get('mirror') is True,info=state)
     else:
@@ -289,6 +365,11 @@ def inspect_package(req: dict):
         return bundle.inspect()
 
 
+@router.post('/qwen-reference')
+def qwen_reference(req: dict):
+    return Response(qwen.reference_wav(req.get('path')), media_type='audio/wav')
+
+
 @router.post('/voice-sample')
 def voice_sample(req: dict):
     with tempfile.TemporaryDirectory() as tmp:
@@ -321,7 +402,7 @@ def metadata(req, original):
 def create_voice(req, clip=None, *, trained_base=None):
     name = str(req.get('name','')).strip()[:90]
     kind = req.get('kind','audio')
-    check(kind in ('audio','lora','package'),'音色类型无效')
+    check(kind in ('audio','lora','package','embedding'),'音色类型无效')
     source = Path(req.get('path','')) if not clip else clip[0]
     check(source.is_absolute() and source.exists(),'找不到音色来源')
     key = uid()
@@ -347,6 +428,8 @@ def create_voice(req, clip=None, *, trained_base=None):
                 length = audio_import(preview,folder/'sample.wav')
                 preview.unlink()
         item = dict(id=key,kind=kind,name=name or source.stem[:90],base=base,duration=length,**metadata(req,details))
+        if clip and req.get('referenceLanguage'):
+            item['referenceLanguage'] = req['referenceLanguage']
         for key in ('sampleName','extraSamples'):
             if key in details and key not in item:
                 item[key] = details[key]
@@ -396,10 +479,12 @@ def voice_action(key:str,action:str,req:dict):
             check(key not in queued_voices and not (running() and task.get('voice')==key) and
                   all(j['record']['voice']!=key for j in pending),'生成队列中正在使用此音色')
             if action=='reference':
+                check(item['kind']!='embedding','说话人嵌入不使用参考音频')
                 path = Path(req.get('path',''))
                 check(path.is_absolute() and path.is_file(),'请选择参考音频')
                 temp = folder/'replace.wav'
                 try:
+                    item.pop('referenceLanguage',None)
                     item.update(duration=audio_import(path,temp),referenceText='',sampleName=path.name,sampleRevision=uid())
                     temp.replace(folder/'sample.wav')
                     save(folder/'info.json', item)
@@ -679,11 +764,34 @@ def convert_references(paths, folder):
     return files
 
 
+def prepare_qwen(req):
+    refs, voice = req.get('references', []), req.get('voice', '')
+    check(isinstance(refs, list) and len(refs) <= 1, '多语种生成需要一段参考音频')
+    check(not (refs and voice), '请选择音色库录音或本地参考文件其中之一')
+    if refs:
+        check(isinstance(refs[0], str) and Path(refs[0]).is_absolute() and Path(refs[0]).is_file(),
+              '参考文件不存在，请重新选择')
+        return qwen.prepare(req, Path(refs[0]).stem, refs[0], None)
+    check(voice, '请选择带录音的音色或导入一段参考音频')
+    source = directory(VOICES, voice)
+    item = load(source/'info.json')
+    index = req.get('defaultSample')
+    if index is None:
+        index = primary_reference(source, item)
+    check(item['kind'] in ('audio', 'lora') and type(index) is int and 0 <= index < 100,
+          '此音色缺少可用的参考录音')
+    wav = source/packages.sample_file(index)
+    check(wav.is_file(), '参考录音已移除，请重新选择音色')
+    return qwen.prepare(req, item['name'], wav, index)
+
+
 def prepare_job(req, state):
     model = req.get('model') or state['model']
+    if model in qwen.MODELS:
+        return prepare_qwen(req)
     state = engine.for_model(state, model)
     ver, paths = state['version'], state['paths']
-    check(state['ready'] and model in engine.MODELS[ver] and paths.get(model),'请先到首页配置生成环境和基础模型')
+    check(state['ready'] and model in engine.MODELS[ver] and paths.get(model),'请先到「环境配置」配置生成环境和基础模型')
     text = req.get('text')
     style = str(req.get('style','')).strip()
     check(isinstance(text,str) and 0<len(text.strip())<=500 and len(style)<=300,'每条台词需 1 至 500 字，表演提示最多 300 字')
@@ -700,6 +808,7 @@ def prepare_job(req, state):
         label = '文字描述'
         args['voice_caption'] = caption
     ref = bool(refs)
+    attached = None
     if voice:
         source = directory(VOICES,voice)
         item = load(source/'info.json')
@@ -708,6 +817,16 @@ def prepare_job(req, state):
             check(not item['base'] or item['base']==engine.base_id(model),'此 LoRA 与基础模型版本不匹配')
             check(model!='v5-int8','v5 LoRA 请使用标准版基础模型')
             args['lora_adapter'] = str(source/'adapter')
+            if not refs and req.get('autoReference') is True:
+                attached = primary_reference(source,item)
+                if attached is not None:
+                    ref = True
+                    args['ref_wav'] = str(source/packages.sample_file(attached))
+        elif item['kind']=='embedding':
+            check(model=='v5' and not refs,'说话人嵌入仅支持 V5 Small 标准版，不能叠加参考录音')
+            path = source/packages.EMBEDDING
+            check(path.is_file(),'说话人嵌入权重缺失')
+            args['ref_embed'] = str(path)
         elif not refs:
             ref = True
             args['ref_wav'] = str(source/'sample.wav')
@@ -722,6 +841,8 @@ def prepare_job(req, state):
         check(isinstance(path,str) and Path(path).is_absolute() and Path(path).is_file(),'参考文件不存在，请重新选择')
     record = dict(voice=voice,voiceName=label,text=text,style=style,model=model,
                   voiceCaption=caption,references=list(refs),**params)
+    if voice and item['kind']=='lora' and 'autoReference' in req:
+        record.update(autoReference=req['autoReference'] is True, defaultSample=attached)
     if caption and req.get('profileVoice'):
         directory(VOICES,req['profileVoice'])
         record['profileVoice'] = req['profileVoice']
@@ -742,9 +863,9 @@ def generate(req):
         lines = req.get('lines',[req.get('text')])
         check(isinstance(lines,list) and 1<=len(lines)<=200,'每批可提交 1 至 200 条台词')
         check(len(pending)+len(lines)+int(running())<=500,'队列最多容纳 500 条，请稍后再试')
-        state = engine.inspect()
+        state = {} if req.get('model') in qwen.MODELS else engine.inspect()
         # Validate the whole batch before publishing any jobs. Each line gets its own seed.
-        jobs = [prepare_job(dict(req,text=line),state) for line in lines]
+        jobs = [prepare_job({'autoReference':True, **req, 'text':line},state) for line in lines]
         for job in jobs:
             job['record']['id'] = uid()
         if running():
@@ -772,23 +893,26 @@ class InsufficientVRAM(Exception):
 
 def acquire_worker(state, model):
     global session
+    multilingual = model in qwen.MODELS
     with lock:
         if task.get('cancelling'):
             return None
-        if session and (session.proc.poll() is not None or session.key!=identity(state,model)):
+        if session and (session.proc.poll() is not None or session.key != (
+                qwen.identity(state) if multilingual else identity(state,model))):
             discard()
         if session:
             return session
-    if GUARD:
+    if GUARD and state.get('device') != 'cpu':
         stats = env.gpu_stats()
         # Conservative estimate for a cold start, not a hardware requirement.
-        estimate = sum(state['paths'][key].stat().st_size for key in (model, 'codec')) // (1024**2) + 512
+        keys = (model,) if multilingual else (model, 'codec')
+        estimate = sum(state['paths'][key].stat().st_size for key in keys) // (1024**2) + 512
         if stats and stats['free'] < estimate:
             raise InsufficientVRAM(f"可用显存 {stats['free']/1024:.1f} GB，冷启动预估需 {estimate/1024:.1f} GB。请释放显存后继续队列。")
     with lock:
         if task.get('cancelling'):
             return None
-        session = Session(state, model)
+        session = qwen.Session(state) if multilingual else Session(state, model)
         return session
 
 
@@ -859,7 +983,7 @@ def synthesize(job,folder):
     worker = acquire_worker(state, model)
     if not worker:
         return
-    if record['references']:
+    if record['references'] and model not in qwen.MODELS:
         request['ref_wavs'] = worker.references(record['references'],convert_references)
     with lock:
         if task.get('cancelling'):
@@ -874,3 +998,11 @@ def synthesize(job,folder):
     result = subprocess.run(['ffprobe','-v','error','-show_entries','format=duration','-of','csv=p=0',str(wav)],
                             capture_output=True,timeout=12,creationflags=flags,check=True)
     record.update(duration=round(float(result.stdout),2),reused=reused,synthesisSeconds=elapsed)
+    if 'destination' not in job:
+        try:
+            from generation_quality import analyze
+            record['quality'] = analyze(wav)
+        except Exception:
+            import logging
+            logging.exception('生成音频质检未完成')
+            record['quality'] = {'unavailable': True, 'issues': []}

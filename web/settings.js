@@ -57,7 +57,8 @@ function renderSettings(v){
  '<div class="models">'+[selected,...models].map(modelLine).join('')+'</div>'+pathSetting('resources','资源目录',true)+
  '<div class="actions">'+actionButton('verify','check','校验模型')+actionButton('import','folder','从本地导入')+actionButton('exportModels','export','导出权重')+'</div>'+
  '<details><summary>依赖路径与文件夹</summary><div class="locations">'+['python','ffmpeg','ffprobe','cpu','cu128',...models].map(k=>pathSetting(k,locationNames[k],false)).join('')+'</div></details></section>'
- const transcribe='<section class="box">'+header('自动转写')+switchSetting('asr','默认启用 Whisper 日语转写')+
+ const transcribe='<section class="box">'+header('自动转写')+switchSetting('asr','默认启用 Whisper 对白转写')+
+ chooseSetting('asrLanguage','默认转写语言',Object.entries(v.dialogueLanguages))+
  chooseSetting('batch','转写批量',[[1,'1 句'],[2,'2 句'],[4,'4 句'],[6,'6 句（默认）'],[8,'8 句']])+
  chooseSetting('speech','最短有效语音',[[.2,'0.20 秒'],[.35,'0.35 秒（默认）'],[.6,'0.60 秒'],[1,'1.00 秒']])+
  '<label class="pref"><span>ASS 字幕样式</span><input data-pref="style" maxlength="80" value="'+esc(v.general.style)+'" placeholder="留空读取全部样式"></label><small>显存不足时可调低批量。使用 CPU 时每批最多 2 句。</small></section>'

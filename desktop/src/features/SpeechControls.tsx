@@ -1,8 +1,8 @@
 import { useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Button, Choice, Icon, Numeric } from '../components/ui'
+import { Button, Choice, Icon, Numeric, Toggle } from '../components/ui'
 import { choose, endpoint } from '../services/api'
-import type { Profile, Sample, Speech } from '../services/types'
+import type { GenerationProfile as Profile, Sample, Speech } from '../services/types'
 import { family, options, matches } from '../services/models'
 import { defaults, editor } from '../stores/profiles'
 import { go, notify } from '../stores/workspace'
@@ -35,6 +35,8 @@ export function Parameters({
     />
   )
   const v5 = family(p.model) === 'v5'
+  const currentVoice = book ? undefined : v.voices.find((x) => x.id === voice)
+  const embedded = currentVoice?.kind === 'embedding'
   return (
     <section className="box" id="speechParameters">
       <div className="speechPanel">
@@ -59,7 +61,7 @@ export function Parameters({
             }}
           />
         )}
-        {v5 && (
+        {v5 && !embedded && (
           <div className="sourceTabs">
             <button id="useRef" aria-pressed={!p.describe} onClick={() => update({ describe: false })}>
               参考音频
@@ -83,7 +85,9 @@ export function Parameters({
           />
           {!book && <small>按音色自动保存设置</small>}
         </div>
-        {p.describe ? (
+        {embedded ? (
+          <small>使用固定说话人嵌入，可单独调整表演提示。</small>
+        ) : p.describe ? (
           <>
             <textarea
               id="sCaption"
@@ -97,6 +101,15 @@ export function Parameters({
           </>
         ) : (
           <>
+            {currentVoice?.kind === 'lora' && !p.references.length && (
+              currentVoice.defaultSample != null ? (
+                <Toggle
+                  label={'使用自带参考音频 ' + (currentVoice.defaultSample + 1)}
+                  value={p.autoReference !== false}
+                  onChange={(autoReference) => update({ autoReference })}
+                />
+              ) : <small>未附带参考录音，将仅使用 LoRA。</small>
+            )}
             <div id="refFiles">
               {p.references.map((file, i) => (
                 <div key={file} className="line">
@@ -111,7 +124,13 @@ export function Parameters({
               ))}
             </div>
             {voice && voice !== 'base' && !!p.references.length && (
-              <small>外部参考将替代原录音，移除后恢复。LoRA 仍会生效。</small>
+              <small>
+                {book
+                  ? '外部参考将替代原录音，移除后恢复。LoRA 仍会生效。'
+                  : currentVoice?.kind === 'lora'
+                    ? '手动参考优先，LoRA 仍会生效。'
+                    : '外部参考将替代原录音，移除后恢复。'}
+              </small>
             )}
             <Button
               icon="plus"

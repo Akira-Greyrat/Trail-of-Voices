@@ -1,10 +1,13 @@
+import { SectionTitle } from '../components/SectionTitle'
 import { ask } from '../components/Decision'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Button, Choice, ErrorView, Line, Meter, Panel } from '../components/ui'
 import { api, endpoint, invalidate, queue, refreshQueue, size } from '../services/api'
 import type { Machine, Version } from '../services/types'
 import { TrainingProjects, newTraining } from './TrainingProjects'
-import { go, notify, workspace } from '../stores/workspace'
+import { go, notify, workspace, useRvcTraining } from '../stores/workspace'
+import { RvcEnvironment } from './RvcTraining'
+import { returnToCover } from './CoverTraining'
 import { stop } from './Queue'
 
 type Report = {
@@ -28,6 +31,7 @@ type Report = {
   loss?: number
 }
 type Environment = {
+  embedding?: boolean
   version: Version
   checks: { label: string; path: string; ok: boolean; hint: string }[]
   ready: boolean
@@ -35,7 +39,7 @@ type Environment = {
   report?: Report
 }
 export const trainingInfo = endpoint<Environment>('training/environment')
-const configure = (version?: Version) => go('home', { setupTab: 'speech', setupVersion: version })
+const configure = (version?: Version) => go('setup', { setupTab: 'speech', setupVersion: version })
 const gib = (n: number) => (n / 1024 ** 3).toFixed(2) + ' GiB'
 function summary(info: Environment) {
   if (!info.ready) return '还需配置 ' + info.checks.filter((x) => !x.ok).length + ' 项'
@@ -45,14 +49,36 @@ function summary(info: Environment) {
 }
 export function TrainingLink() {
   const { data } = useQuery(trainingInfo)
+  const trainer = data?.checks.findIndex((item) => item.ok && item.label.includes('训练入口')) ?? -1
   return (
     <div className="trainingLink" data-guide="training">
       <Line
-        title={'LoRA 训练环境' + (data ? ' · ' + data.version + ' Small' : '')}
+        title={'音色训练环境' + (data ? ' · ' + data.version + ' Small' : '')}
         ok={data?.report?.passed}
-        info={data ? summary(data) : '检查训练依赖及显存'}
+        info={
+          data
+            ? summary(data) +
+              (data.version === 'v5'
+                ? data.embedding
+                  ? ' · 支持说话人嵌入'
+                  : ' · 未找到嵌入训练配置'
+                : '')
+            : '检查训练依赖及显存'
+        }
       >
-        <Button icon="training" onClick={() => go('training', { trainingTab: 'environment' })}>
+        {data && trainer >= 0 && (
+          <Button
+            className="reveal"
+            icon="folder"
+            title="打开训练脚本所在文件夹"
+            aria-label="打开训练脚本所在文件夹"
+            onClick={() => api('training/open', { index: trainer, version: data.version })}
+          />
+        )}
+        <Button
+          icon="training"
+          onClick={() => go('training', { trainingTab: 'environment', trainingEngine: 'irodori' })}
+        >
           查看训练环境
         </Button>
       </Line>
@@ -113,7 +139,9 @@ function Results({ result }: { result: Report }) {
 }
 
 export function Training({ system }: { system: Machine }) {
-  const { data: info } = useQuery(trainingInfo)
+  const rvc = useRvcTraining()
+  const back = workspace((s) => s.trainingReturn)
+  const { data: info } = useQuery({ ...trainingInfo, enabled: !rvc })
   const change = useMutation({
     mutationFn: (version: Version) => api('training/version', { version }),
     onSuccess: async () => {
@@ -126,22 +154,50 @@ export function Training({ system }: { system: Machine }) {
   return (
     <>
       <header>
-        <h1>训练</h1>
-        <div className="trainingVersion">
-          <span>训练版本</span>
-          <Choice<Version>
-            label="训练版本"
-            value={info?.version || 'v5'}
-            disabled={!info || change.isPending}
-            options={[
-              ['v5', 'V5 Small'],
-              ['v4.1', 'V4.1 Small'],
-            ]}
-            onChange={(version) => change.mutate(version)}
-          />
-        </div>
+        <SectionTitle english="Training">训练</SectionTitle>
+        {system.capabilities.irodori && system.capabilities.rvc && (
+          <div className="trainEngine" role="group" aria-label="训练引擎">
+            {(['irodori', 'rvc'] as const).map((engine) => (
+              <button
+                key={engine}
+                aria-pressed={rvc === (engine === 'rvc')}
+                onClick={() => {
+                  if (rvc !== (engine === 'rvc')) void go('training', { trainingEngine: engine })
+                }}
+              >
+                {engine === 'rvc' ? 'RVC' : 'Irodori-TTS'}
+              </button>
+            ))}
+          </div>
+        )}
+        {rvc ? (
+          <small className="rvcVersion">RVC v2 · 40 kHz</small>
+        ) : (
+          <div className="trainingVersion">
+            <span>训练版本</span>
+            <Choice<Version>
+              label="训练版本"
+              value={info?.version || 'v5'}
+              disabled={!info || change.isPending}
+              options={[
+                ['v5', 'V5 Small'],
+                ['v4.1', 'V4.1 Small'],
+              ]}
+              onChange={(version) => change.mutate(version)}
+            />
+          </div>
+        )}
         <div className="actions">
-          {environment ? (
+          {back && (
+            <Button className="plain" onClick={() => returnToCover()}>
+              返回翻唱
+            </Button>
+          )}
+          {environment && rvc ? (
+            <Button icon="settings" onClick={() => go('setup', { setupTab: 'cover' })}>
+              配置环境
+            </Button>
+          ) : environment ? (
             <>
               <Button
                 className="plain"
@@ -183,7 +239,15 @@ export function Training({ system }: { system: Machine }) {
           训练环境
         </button>
       </div>
-      {environment ? <EnvironmentCheck system={system} /> : <TrainingProjects />}
+      {environment ? (
+        rvc ? (
+          <RvcEnvironment />
+        ) : (
+          <EnvironmentCheck system={system} />
+        )
+      ) : (
+        <TrainingProjects rvc={rvc} />
+      )}
     </>
   )
 }

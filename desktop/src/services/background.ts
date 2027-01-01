@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { client, queue } from './api'
 import type { General } from './types'
 import { notify, report } from '../stores/workspace'
+import { activeIcon, appIcons } from './appIcons'
 
 const invoke = (
   window as Window & {
@@ -12,9 +13,12 @@ const invoke = (
 
 export function useBackground(g: General | undefined) {
   const q = useQuery({ ...queue, enabled: false }).data
+  const icon = activeIcon(g)
   useLayoutEffect(() => {
-    if (g && invoke) void invoke('tray_mode', { enabled: g.tray }).catch(report)
-  }, [g?.tray])
+    const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
+    if (favicon) favicon.href = appIcons[icon]
+    if (g && invoke) void invoke('tray_mode', { enabled: g.tray, icon }).catch(report)
+  }, [g?.tray, icon])
   useLayoutEffect(() => {
     if (!g?.taskNotify || !q) return
     let previous = q.completions

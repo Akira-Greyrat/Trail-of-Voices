@@ -1,21 +1,56 @@
+import { SectionTitle } from '../components/SectionTitle'
 import { ask } from '../components/Decision'
-import { useState, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Button, Choice, ErrorView, Icon } from '../components/ui'
 import { AudioPlayer } from '../components/AudioPlayer'
 import { DirectoryPane } from '../components/DirectoryPane'
 import { ContextMenu, type Point } from '../components/ContextMenu'
-import { go, notify } from '../stores/workspace'
-import { selectVoice } from '../stores/profiles'
-import { api, choose, invalidate, speech, client, modelName } from '../services/api'
-import type { Voice, Speech } from '../services/types'
-import { adapterModel } from '../services/models'
+import { languageLabel } from '../services/dialogue'
+import { go, notify, workspace } from '../stores/workspace'
+import { editor, selectVoice } from '../stores/profiles'
+import { api, choose, invalidate, generationSpeech, client, modelName, rvcInfo } from '../services/api'
+import type { Voice, Speech, RvcModel, RvcData } from '../services/types'
+import { fileName, RvcProfile, RvcEditor } from './RvcProfile'
+import { coverInfo } from './CoverHome'
+import { adapterModel, isMultilingual, preferredModel, available } from '../services/models'
 import { Sheet, VoiceForm } from './VoiceForm'
+import { RvcPackages } from './RvcPackages'
 
 export const voiceType = (x: Voice) =>
-  x.kind === 'audio' ? '参考音频' : 'LoRA ' + (x.base || '版本未知')
+  x.kind === 'audio'
+    ? '参考音频'
+    : (x.kind === 'embedding' ? '说话人嵌入 ' : 'LoRA ') + (x.base || '版本未知')
+const baseNames: Record<string, string> = {
+  'v5-small': 'V5 Small',
+  'v4.1-small': 'V4.1 Small',
+  'v4-large': 'V4 Large',
+}
+const baseTag = (x: Voice) => (x.kind !== 'audio' && x.base ? baseNames[x.base] || x.base : '')
+const customTags = (x: Voice) =>
+  (x.tags || []).filter((t) => !baseTag(x) || t.toLowerCase().replace(' ', '-') !== x.base.toLowerCase())
+type RvcEntry = RvcModel & { kind: 'rvc'; id: string; builtin?: false }
+type Entry = Voice | RvcEntry
+const rvcId = (model: string) => 'rvc:' + model.toLowerCase()
+const tagsOf = (x: Entry) =>
+  x.kind === 'rvc' ? ['RVC'] : [baseTag(x), ...customTags(x)].filter(Boolean)
+function subtitle(x: Entry) {
+  if (x.kind === 'rvc') {
+    const status = !x.exists ? '模型失效' : !x.indexOk ? '索引失效' : x.index ? '已关联索引' : '无索引'
+    return status + (x.reference ? ' · 有录音' : '') + (x.preset ? ' · 有预设' : '')
+  }
+  const type = x.kind === 'audio' ? '参考音频' : x.kind === 'embedding' ? '说话人嵌入' : 'LoRA'
+  return (
+    type +
+    (x.extraSamples?.length
+      ? ' · ' + (1 + x.extraSamples.length) + ' 段'
+      : x.duration
+        ? ' · ' + x.duration + ' 秒'
+        : '')
+  )
+}
 const palettes = ['#157e72', '#536da9', '#93649d', '#bb6450', '#8d742e', '#526e86']
-function Avatar({ voice }: { voice: Voice }) {
+function Avatar({ voice }: { voice: Entry }) {
   const first = Array.from(voice.name)[0] || '音'
   return (
     <span
@@ -29,36 +64,76 @@ function Avatar({ voice }: { voice: Voice }) {
 function toggle(list: string[] = [], key: string) {
   return list.includes(key) ? list.filter((t) => t !== key) : [...list, key]
 }
-async function generate(v: Speech, x: Voice) {
-  const model = x.kind === 'lora' ? adapterModel(v, x.base, v.model) : undefined
-  if (x.kind === 'lora' && !model) return notify('请先在生成环境配置 ' + (x.base || '匹配的基础模型'))
+function prefersMultilingual(v: Speech, x: Voice) {
+  const selected = editor.getState().version
+  return v.qwen?.ready && x.defaultSample != null && (
+    isMultilingual(selected) || (!selected && v.qwen.active) ||
+    (x.kind === 'audio' ? !v.ready : !adapterModel(v, x.base, v.model))
+  )
+}
+async function generate(v: Speech, x: Voice, multilingual = false) {
+  if (multilingual || prefersMultilingual(v, x)) {
+    const selected = editor.getState().version
+    selectVoice(v, x.id, isMultilingual(selected) && available(v, selected) ? selected : preferredModel(v))
+    return go('generate')
+  }
+  const model = x.kind !== 'audio' ? adapterModel(v, x.base, v.model) : undefined
+  if (x.kind !== 'audio' && !model) return notify('请先在生成环境配置 ' + (x.base || '匹配的基础模型'))
   selectVoice(v, x.id, model)
   await go('generate')
 }
 
-type Menu = Point & { voice?: Voice; sub?: boolean }
+type Menu = Point & { voice?: Entry; sub?: boolean }
 export function Library() {
-  const { data: v, error } = useQuery(speech)
+  const picker = workspace((s) => s.coverPicker)
+  const forSeed = picker?.engine === 'seed'
+  const { data: cover } = useQuery({ ...coverInfo, enabled: forSeed, staleTime: 0 })
+  const { data: v, error } = useQuery(generationSpeech)
+  const { data: rvc, error: rvcError, refetch } = useQuery({ ...rvcInfo, staleTime: 0 })
+  const [rvcEdit, editRvc] = useState<RvcModel>()
+  const [packs, showPacks] = useState<string>()
+  const rvcTags = useRef<HTMLDivElement>(null)
+  const [source, setSource] = useState(() => workspace.getState().rvcSource)
   const [edit, setEdit] = useState<{ voice?: Voice; path?: string }>()
-  const [picked, pick] = useState(''),
+  const [picked, pick] = useState(() =>
+      picker?.engine === 'rvc' ? rvcId(picker.value) : picker?.value || '',
+    ),
     [query, search] = useState(''),
-    [kind, filter] = useState('')
+    [kind, filter] = useState<string>(() => picker?.engine || (workspace.getState().rvc ? 'rvc' : ''))
   const [menu, setMenu] = useState<Menu>(),
-    [group, setGroup] = useState<{ voice?: Voice }>(),
+    [group, setGroup] = useState<{ voice?: Entry }>(),
     [name, rename] = useState(''),
     [failure, fail] = useState('')
   const [tag, setTag] = useState('')
   const [sample, setSample] = useState({ id: '', index: 0 })
-  if (!v) return error ? <ErrorView error={error} /> : <p>正在加载音色…</p>
-  const list = v.voices.filter(
+  const models: RvcEntry[] = (rvc?.voices || []).map((x) => ({ ...x, kind: 'rvc', id: rvcId(x.model) }))
+  const entries: Entry[] = [...(v?.voices || []), ...models]
+  const list = entries.filter(
     (x) =>
-      (!kind || kind === x.kind) &&
-      [x.name, x.note, ...(x.tags || []), ...(x.groups || [])]
+      (!kind || kind === x.kind || (kind === 'seed' && !!cover?.voices[x.kind==='rvc' ? x.reference?.id || '' : x.id])) &&
+      [
+        x.name,
+        ...(x.kind === 'rvc' ? [fileName(x.model), fileName(x.index), x.reference?.name, x.reference && '有录音'] : [x.note, x.base]),
+        ...tagsOf(x),
+        ...(x.groups || []),
+      ]
         .join(' ')
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
   )
-  const groups = v.voiceGroups || []
+  const selected =
+    list.find((x) => x.id === picked || (forSeed && x.kind==='rvc' && x.reference?.id === picked)) ||
+    list[0]
+  const showRvc = selected?.kind === 'rvc' || (!selected && kind === 'rvc' && !query)
+  useEffect(() => {
+    if (!picker || !picked || (picked !== selected?.id && !(forSeed && selected?.kind==='rvc' && selected.reference?.id===picked))) return
+    document.querySelector('#voiceGrid [aria-current="true"]')?.scrollIntoView({ block: 'nearest' })
+  }, [picker, picked, selected?.id])
+  useEffect(() => {
+    workspace.setState({ rvc: showRvc })
+  }, [showRvc])
+  if (!v) return error ? <ErrorView error={error} /> : <p>正在加载音色…</p>
+  const groups = [...new Set([...(v.voiceGroups || []), ...models.flatMap((x) => x.groups || [])])]
   const personal = list.filter((x) => !x.builtin)
   const sections = [...groups, ''].map((g) => ({
     g,
@@ -67,8 +142,9 @@ export function Library() {
   }))
   const builtins = list.filter((x) => x.builtin)
   if (builtins.length) sections.push({ g: '内置', builtin: true, voices: builtins })
-  const active = list.find((x) => x.id === picked) || list[0]
-  const matched = active?.kind === 'lora' ? adapterModel(v, active.base, v.model) : undefined
+  const active = selected?.kind === 'rvc' ? undefined : selected
+  const model = selected?.kind === 'rvc' ? selected : undefined
+  const matched = active && active.kind !== 'audio' ? adapterModel(v, active.base, v.model) : undefined
   const samples = active?.duration
     ? [
         { name: active.sampleName || '参考音频', text: active.referenceText, duration: active.duration },
@@ -77,7 +153,7 @@ export function Library() {
     : []
   const index = active?.id === sample.id && samples[sample.index] ? sample.index : 0
   const current = menu?.voice
-  function openMenu(e: MouseEvent, voice?: Voice) {
+  function openMenu(e: MouseEvent, voice?: Entry) {
     if ((e.target as HTMLElement).closest('input,textarea')) return
     e.preventDefault()
     e.stopPropagation()
@@ -87,7 +163,7 @@ export function Library() {
     }
     setMenu({ x: e.clientX, y: e.clientY, voice })
   }
-  function addGroup(voice?: Voice) {
+  function addGroup(voice?: Entry) {
     setMenu(undefined)
     setGroup({ voice })
     rename('')
@@ -95,6 +171,7 @@ export function Library() {
   }
   function select(id: string) {
     pick(id)
+    if (forSeed) void invalidate('cover/info')
     filter('')
     search('')
     setTag('')
@@ -125,7 +202,7 @@ export function Library() {
     if (op === 'open') return
     if (op === 'backup') return notify('已备份到 ' + result.path)
     if (op === 'reference') client.removeQueries({ queryKey: ['audio', 'tts/audio/voices/' + x.id] })
-    await invalidate('tts/info')
+    await invalidate('tts/info', 'cover/info')
     if (op === 'duplicate') {
       select(result.id)
       notify('已复制音色')
@@ -140,7 +217,39 @@ export function Library() {
     const path = await choose('voice')
     if (path) setEdit({ path })
   }
-  const changeGroup = (x: Voice, g: string) => action(x, 'edit', { groups: toggle(x.groups, g) })
+  async function saveRvc(body: { model: string; remove?: boolean }) {
+    const next = await api<RvcData>('rvc/voice', body)
+    client.setQueryData(rvcInfo.queryKey, next)
+    await invalidate('cover/info')
+    editRvc(undefined)
+    if (!body.remove) select(rvcId(body.model))
+  }
+  async function linkRvc() {
+    setMenu(undefined)
+    const path = await choose('rvcWeight')
+    if (!path) return
+    if (!/\.pth$/i.test(path)) return notify('请使用 RVC 推理模型（.pth）')
+    const known = models.find((x) => x.id === rvcId(path))
+    if (!known) return saveRvc({ model: path })
+    select(known.id)
+    editRvc(known)
+  }
+  async function removeRvc(x: RvcModel) {
+    setMenu(undefined)
+    if (await ask('从音色库移除「' + x.name + '」及其换声预设' + (x.reference?'和参考录音副本':'') + '？保留原始文件和换声历史。'))
+      await saveRvc({ model: x.model, remove: true })
+  }
+  function openRvc(x: RvcModel) {
+    setMenu(undefined)
+    return api('rvc/open', { model: x.model })
+  }
+  async function changeGroup(x: Entry, g: string) {
+    const groups = toggle(x.groups, g)
+    if (x.kind !== 'rvc') return action(x, 'edit', { groups })
+    setMenu(undefined)
+    const next = await api<RvcData>('rvc/groups', { model: x.model, groups })
+    client.setQueryData(rvcInfo.queryKey, next)
+  }
   const addTag = async (x: Voice) => {
     const values = tag
       .split(/[,，、]/)
@@ -161,6 +270,13 @@ export function Library() {
         <div className="line">
           <h2>音色目录</h2>
           <small>{list.length} 个音色</small>
+          <Button
+            icon="refresh"
+            className="plain"
+            aria-label="刷新音色目录"
+            title="刷新音色目录"
+            onClick={() => Promise.all([invalidate('tts/info'), refetch()])}
+          />
           <Button
             icon="plus"
             className="plain"
@@ -186,6 +302,9 @@ export function Library() {
               ['', '全部'],
               ['audio', '录音'],
               ['lora', 'LoRA'],
+              ['embedding', '说话人嵌入'],
+              ['rvc', 'RVC'],
+              ...(forSeed ? [['seed', '可参考'] as [string, string]] : []),
             ]}
             value={kind}
             onChange={filter}
@@ -195,7 +314,7 @@ export function Library() {
           {sections.map(({ g, voices, builtin }) =>
             ((query || kind) && !voices.length) ||
             (!g && !voices.length && (groups.length || builtins.length)) ? null : (
-              <details key={builtin ? 'builtin' : 'group:' + g} open>
+              <details key={(builtin ? 'builtin' : 'group:' + g) + ':' + kind + ':' + !!query} open>
                 <summary>
                   {g || '未分组'} <small>{voices.length}</small>
                 </summary>
@@ -203,11 +322,12 @@ export function Library() {
                   <div
                     className="voiceCard"
                     key={x.id}
-                    aria-current={active?.id === x.id}
+                    aria-current={selected?.id === x.id}
                     onContextMenu={(e) => openMenu(e, x)}
                   >
                     <button
                       className="voicePick"
+                      aria-label={x.kind === 'rvc' ? x.name + ' · RVC · ' + subtitle(x) : undefined}
                       onClick={() => {
                         pick(x.id)
                         setTag('')
@@ -216,14 +336,7 @@ export function Library() {
                       <Avatar voice={x} />
                       <span>
                         <b title={x.name}>{x.name}</b>
-                        <small>
-                          {x.kind === 'audio' ? '参考音频' : 'LoRA'}
-                          {x.extraSamples?.length
-                            ? ' · ' + (1 + x.extraSamples.length) + ' 段'
-                            : x.duration
-                              ? ' · ' + x.duration + ' 秒'
-                              : ''}
-                        </small>
+                        <small title={x.kind === 'rvc' ? x.model : undefined}>{subtitle(x)}</small>
                       </span>
                     </button>
                     <button
@@ -234,7 +347,7 @@ export function Library() {
                     >
                       •••
                     </button>
-                    {!!x.tags?.length && (
+                    {!!tagsOf(x).length && (
                       <div
                         className="voiceBadges"
                         onClick={() => {
@@ -242,25 +355,40 @@ export function Library() {
                           setTag('')
                         }}
                       >
-                        {x.tags.slice(0, 3).map((t) => (
-                          <span key={t}>{t}</span>
-                        ))}
-                        {x.tags.length > 3 && <small>+{x.tags.length - 3}</small>}
+                        {tagsOf(x)
+                          .slice(0, 3)
+                          .map((t) => (
+                            <span key={t}>{t}</span>
+                          ))}
+                        {tagsOf(x).length > 3 && <small>+{tagsOf(x).length - 3}</small>}
                       </div>
                     )}
                   </div>
                 ))}
-                {!voices.length && <small>{v.voices.length ? '暂无音色' : '尚未导入音色'}</small>}
+                {!voices.length && <small>{entries.length ? '暂无音色' : '尚未导入音色'}</small>}
               </details>
             ),
           )}
-          {!list.length && (query || kind) && <p>没有匹配的音色</p>}
+          {rvcError && <small role="alert">RVC 音色加载失败，请刷新目录</small>}
+          {!list.length && (query || kind) && (
+            <p>{showRvc ? (rvc ? '请关联本地 RVC 模型' : '正在读取 RVC 音色…') : '没有匹配的音色'}</p>
+          )}
         </nav>
       </DirectoryPane>
       <div className="voiceDetail">
         <header>
-          <h1>音色库</h1>
+          {picker ? (
+            <Button icon="back" className="plain" onClick={() => go('cover')}>
+              返回翻唱
+            </Button>
+          ) : (
+            <SectionTitle english="Voices">音色库</SectionTitle>
+          )}
           <div className="actions">
+            <Button onClick={() => showPacks(model?.exists && model.indexOk ? model.model : '')}>RVC 音色包</Button>
+            <Button icon="sound" onClick={linkRvc}>
+              关联 RVC 模型
+            </Button>
             <Button icon="folder" onClick={fromFile}>
               从文件导入
             </Button>
@@ -269,7 +397,80 @@ export function Library() {
             </Button>
           </div>
         </header>
-        {!active ? (
+        {showRvc ? (
+          rvc ? (
+            <>
+              {model && (
+                <div className="voiceProfile">
+                  <div className="profileHead">
+                    <Avatar voice={model} />
+                    <div>
+                      <h2>{model.name}</h2>
+                      <small title={model.model}>{fileName(model.model)}</small>
+                      <small title={model.index}> · {fileName(model.index) || '未使用索引'}</small>
+                      {model.training && <small> · {model.training.version} · {model.training.rate / 1000} kHz · 第 {model.training.epoch} 轮</small>}
+                    </div>
+                    <div className="actions">
+                      <Button
+                        icon="folder"
+                        title={model.exists ? model.model : '模型文件已移走'}
+                        disabled={!model.exists}
+                        onClick={() => openRvc(model)}
+                      >
+                        打开所在位置
+                      </Button>
+                      <Button onClick={() => editRvc(model)}>编辑音色</Button>
+                      <Button className="plain destructive" onClick={() => removeRvc(model)}>
+                        移除
+                      </Button>
+                      {forSeed && picker ? (
+                        <Button icon="mic" className="primary" disabled={!model.reference}
+                          onClick={() => {
+                            if (!model.reference) return
+                            picker.apply(model.reference.id)
+                            return go('cover')
+                          }}>
+                          用于翻唱
+                        </Button>
+                      ) : (
+                        <Button
+                          icon="mic"
+                          className="primary"
+                          disabled={!model.exists}
+                          onClick={() => {
+                            if (!picker) return go('cover', { startCoverModel: model.model })
+                            picker.apply(model.model)
+                            return go('cover')
+                          }}
+                        >
+                          用于翻唱
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="voiceTags" ref={rvcTags}>
+                    <b>标签</b>
+                    <span className="plain">RVC</span>
+                    <Button
+                      icon="project"
+                      onClick={() => {
+                        const rect = rvcTags.current!.getBoundingClientRect()
+                        setMenu({ x: rect.left, y: rect.bottom, voice: model, sub: true })
+                      }}
+                    >
+                      分组{model.groups?.length ? ' · ' + model.groups.length : ''}
+                    </Button>
+                  </div>
+                </div>
+              )}
+              <RvcProfile data={rvc} active={model} source={source} select={setSource} />
+            </>
+          ) : rvcError ? (
+            <ErrorView error={rvcError} />
+          ) : (
+            <p>正在读取 RVC 音色…</p>
+          )
+        ) : !active ? (
           <div className="voiceWelcome">
             <span>
               <Icon name="mic" />
@@ -309,6 +510,7 @@ export function Library() {
                       '-' +
                       active.id.slice(6, 8) +
                       ' 创建'}
+                  {active.referenceLanguage && ' · ' + languageLabel(active.referenceLanguage)}
                 </small>
               </div>
               <div className="actions">
@@ -319,13 +521,38 @@ export function Library() {
                   onClick={() => action(active, 'open')}
                 />
                 {!active.builtin && <Button onClick={() => setEdit({ voice: active })}>编辑</Button>}
-                <Button icon="speak" className="primary" onClick={() => generate(v, active)}>
-                  用于生成
-                </Button>
+                {!forSeed && active.referenceLanguage && v.qwen?.ready && !prefersMultilingual(v, active) && (
+                  <Button onClick={() => generate(v, active, true)}>用于多语种生成</Button>
+                )}
+                {picker?.engine === 'seed' ? (
+                  <Button
+                    icon="mic"
+                    className="primary"
+                    disabled={!cover?.voices[active.id]}
+                    title={cover?.voices[active.id] ? '选择主参考录音' : '此音色缺少主参考录音'}
+                    onClick={() => {
+                      picker.apply(active.id)
+                      return go('cover')
+                    }}
+                  >
+                    用于翻唱
+                  </Button>
+                ) : (
+                  <Button icon="speak" className="primary" onClick={() => generate(v, active)}>
+                    {active.referenceLanguage && prefersMultilingual(v, active) ? '用于多语种生成' : '用于生成'}
+                  </Button>
+                )}
               </div>
             </div>
             {active.note && <p>{active.note}</p>}
-            {active.base && active.kind === 'lora' && (
+            {forSeed && (
+              <div className="voiceNotice">
+                {cover?.voices[active.id]
+                  ? 'Seed-VC 使用主参考录音（参考 1）的前 12 秒。试听其他片段不会更换主参考录音。'
+                  : '此音色缺少主参考录音，请添加录音或选择其他音色。'}
+              </div>
+            )}
+            {!forSeed && active.base && active.kind !== 'audio' && (
               <div className="voiceNotice">
                 {matched
                   ? '生成时使用 ' + modelName(matched)
@@ -334,15 +561,20 @@ export function Library() {
             )}
             <div className="voiceTags">
               <b>标签</b>
+              {baseTag(active) && (
+                <span className="plain" title="根据底模自动添加">
+                  {baseTag(active)}
+                </span>
+              )}
               {active.builtin ? (
-                active.tags?.map((t) => (
+                customTags(active).map((t) => (
                   <span className="plain" key={t}>
                     {t}
                   </span>
                 ))
               ) : (
                 <>
-                  {active.tags?.map((t) => (
+                  {customTags(active).map((t) => (
                     <Button
                       className="plain"
                       title={'移除标签 ' + t}
@@ -377,42 +609,50 @@ export function Library() {
                 </>
               )}
             </div>
-            <div className="line refHead">
-              <h3>参考音频{samples.length > 1 && ' · ' + samples.length + ' 段'}</h3>
-              {!active.builtin && (!active.duration || active.kind === 'audio') && (
-                <Button className="plain" icon="folder" onClick={() => action(active, 'reference')}>
-                  {active.duration ? '替换音频' : '添加音频'}
-                </Button>
-              )}
-            </div>
-            {samples.length > 1 && (
-              <div className="referenceList">
-                {samples.map((r, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    title={r.name + ' · ' + (r.text || '')}
-                    aria-pressed={index === i}
-                    onClick={() => setSample({ id: active.id, index: i })}
-                  >
-                    {'参考 ' + (i + 1)}
-                    <small>{r.duration.toFixed(1)} 秒</small>
-                  </button>
-                ))}
-              </div>
-            )}
-            {active.duration ? (
-              <AudioPlayer
-                key={active.id + ':' + (active.sampleRevision || '') + ':' + index}
-                path={'tts/audio/voices/' + active.id + (index ? '/' + index : '')}
-              />
+            {active.kind === 'embedding' ? (
+              <small>固定说话人嵌入 · 生成时无需参考录音</small>
             ) : (
-              <p>未附带试听录音，可单独添加。</p>
+              <>
+                <div className="line refHead">
+                  <h3>参考音频{samples.length > 1 && ' · ' + samples.length + ' 段'}</h3>
+                  {!active.builtin && (!active.duration || active.kind === 'audio') && (
+                    <Button className="plain" icon="folder" onClick={() => action(active, 'reference')}>
+                      {active.duration ? '替换音频' : '添加音频'}
+                    </Button>
+                  )}
+                </div>
+                {samples.length > 1 && (
+                  <div className="referenceList">
+                    {samples.map((r, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        title={r.name + ' · ' + (r.text || '')}
+                        aria-pressed={index === i}
+                        onClick={() => setSample({ id: active.id, index: i })}
+                      >
+                        {'参考 ' + (i + 1)}
+                        <small>{r.duration.toFixed(1)} 秒</small>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {active.duration ? (
+                  <AudioPlayer
+                    key={active.id + ':' + (active.sampleRevision || '') + ':' + index}
+                    path={'tts/audio/voices/' + active.id + (index ? '/' + index : '')}
+                  />
+                ) : (
+                  <p>未附带试听录音，可单独添加。</p>
+                )}
+                <h3>参考文本{samples.length > 1 && <small>　{samples[index].name}</small>}</h3>
+                <div className="voiceTranscript">
+                  {samples[index]?.text || (!index && active.referenceText) || (
+                    <small>暂无参考文本</small>
+                  )}
+                </div>
+              </>
             )}
-            <h3>参考文本{samples.length > 1 && <small>　{samples[index].name}</small>}</h3>
-            <div className="voiceTranscript">
-              {samples[index]?.text || (!index && active.referenceText) || <small>暂无参考文本</small>}
-            </div>
             <div className="voiceOps">
               {!active.builtin && (
                 <Button
@@ -455,6 +695,10 @@ export function Library() {
               <Button icon="file" onClick={fromFile}>
                 从文件导入
               </Button>
+              <Button icon="sound" onClick={linkRvc}>
+                关联 RVC 模型
+              </Button>
+              <Button onClick={() => {setMenu(undefined); showPacks('')}}>RVC 音色包</Button>
               <Button icon="mic" onClick={newVoice}>
                 新建音色
               </Button>
@@ -484,21 +728,49 @@ export function Library() {
                   <Icon name="next" />
                 </Button>
               )}
-              <Button icon="copy" onClick={() => action(current, 'duplicate')}>
-                复制一份
-              </Button>
-              <Button icon="download" onClick={() => action(current, 'backup')}>
-                备份
-              </Button>
-              {!current.builtin && (
-                <Button className="destructive" icon="trash" onClick={() => action(current, 'archive')}>
-                  删除
-                </Button>
+              {current.kind === 'rvc' ? (
+                <>
+                  <Button disabled={!current.exists || !current.indexOk} onClick={() => {setMenu(undefined); showPacks(current.model)}}>导出音色包</Button>
+                  <Button icon="folder" disabled={!current.exists} onClick={() => openRvc(current)}>
+                    打开所在位置
+                  </Button>
+                  <Button
+                    onClick={() => {
+                      setMenu(undefined)
+                      editRvc(current)
+                    }}
+                  >
+                    编辑音色
+                  </Button>
+                  <Button className="destructive" icon="trash" onClick={() => removeRvc(current)}>
+                    移除
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button icon="copy" onClick={() => action(current, 'duplicate')}>
+                    复制一份
+                  </Button>
+                  <Button icon="download" onClick={() => action(current, 'backup')}>
+                    备份
+                  </Button>
+                  {!current.builtin && (
+                    <Button
+                      className="destructive"
+                      icon="trash"
+                      onClick={() => action(current, 'archive')}
+                    >
+                      删除
+                    </Button>
+                  )}
+                </>
               )}
             </>
           )}
         </ContextMenu>
       )}
+      {rvcEdit && <RvcEditor voice={rvcEdit} save={saveRvc} close={() => editRvc(undefined)} />}
+      {packs !== undefined && <RvcPackages models={models} initial={packs} close={() => showPacks(undefined)} select={value=>{filter('rvc');select(rvcId(value))}}/>}
       {edit && (
         <VoiceForm
           speech={v}
@@ -523,7 +795,7 @@ export function Library() {
               try {
                 await api('tts/voice-groups', { name })
                 if (group.voice) await changeGroup(group.voice, name.trim())
-                else await invalidate('tts/info')
+                if (group.voice?.kind === 'rvc' || !group.voice) await invalidate('tts/info')
                 setGroup(undefined)
               } catch (e) {
                 fail((e as Error).message)

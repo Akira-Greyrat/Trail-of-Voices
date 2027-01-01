@@ -28,7 +28,7 @@ function apply(message: Update) {
   if (message.mcp?.revision) {
     void client.invalidateQueries({
       predicate: ({ queryKey }) =>
-        /^(books|projects|tts\/info|training\/projects|dictionary|pronunciation)(\/|$)/.test(
+        /^(books|projects|tts\/info|training\/projects|dictionary|pronunciation|cover\/projects|lyrics|github|songs\/info|rvc\/info)(\/|$)/.test(
           String(queryKey[0]),
         ),
     })

@@ -1,0 +1,537 @@
+.singerTurns {
+  margin-top: 12px;
+}
+.singerGroup,
+.singerRow {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  grid-template-columns: 110px minmax(0, 1fr) 155px;
+  padding: 6px 0;
+}
+.singerGroup .choice {
+  min-width: 0;
+}
+.singerList {
+  max-height: 312px;
+  overflow: auto;
+  border-block: 1px solid var(--line);
+}
+.singerRow {
+  grid-template-columns: minmax(150px, 200px) minmax(110px, 1fr) 155px;
+  padding-right: 8px;
+}
+.singerActions,
+.chorusEditor .actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.singerActions {
+  justify-content: flex-end;
+}
+.singerActions button,
+.chorusEditor button {
+  padding: 5px 8px;
+  font-size: 13px;
+}
+.chorusEditor {
+  grid-column: 1/-1;
+  padding: 10px;
+  display: grid;
+  gap: 10px;
+  border-inline-start: 3px solid var(--rx-ink);
+  background: var(--soft);
+}
+.chorusEditor button[aria-pressed='true'] {
+  color: var(--rx-ink);
+  background: color-mix(in srgb, var(--rx-ink) 10%, transparent);
+  border-color: var(--rx-ink);
+}
+.chorusRange {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 10px;
+}
+.chorusRange .numberRow {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.chorusRange input {
+  width: 100%;
+  min-width: 0;
+}
+.singerRow:nth-child(even) {
+  background: var(--soft);
+}
+@container (max-width: 520px) {
+  .singerActions {
+    grid-column: 1/-1;
+  }
+  .singerRow,
+  .singerGroup {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .singerGroup .choice {
+    grid-row: 2;
+    grid-column: span 2;
+  }
+}
+.songMixer {
+  container-type: inline-size;
+  max-width: 1120px;
+}
+.coverViews {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--soft);
+  gap: 3px;
+}
+.coverViews button {
+  border-color: transparent;
+  background: transparent;
+}
+.coverViews button[aria-pressed='true'] {
+  background: var(--highlight);
+  border-color: var(--rx-ink);
+  color: var(--rx-ink);
+  font-weight: 600;
+}
+.songMixer header,
+.songMixer .sectionhead,
+.songMixer .actions {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.projectBar {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+}
+.projectBar > .mixHint {
+  margin-top: 0;
+}
+.projectTitle {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 240px;
+  gap: 8px 14px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.projectTitle b,
+.projectTitle #projectTitle {
+  font-size: 16px;
+  font-weight: 650;
+}
+.projectTitle #projectTitle {
+  min-width: 0;
+  flex: 1 1 180px;
+}
+.newCover label {
+  font-weight: 600;
+}
+.newCover input {
+  display: block;
+  width: 100%;
+  margin-top: 9px;
+  font-weight: 400;
+}
+.newCover .sectionhead {
+  justify-content: space-between;
+}
+.projectRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32px;
+  align-items: center;
+  border-radius: 8px;
+}
+.projectEntry {
+  min-width: 0;
+}
+.projectRow:hover {
+  background: var(--soft);
+}
+.projectRow[data-active='true'] {
+  background: var(--highlight);
+  color: var(--rx-ink);
+}
+#history .projectRow .songEntry {
+  gap: 9px;
+  padding: 10px 0 10px 10px;
+  background: none;
+  min-width: 0;
+}
+#history .projectRow .projectMore {
+  width: 30px;
+  padding: 0;
+  justify-content: center;
+  letter-spacing: 1px;
+  font-size: 13px;
+  color: inherit;
+}
+.projectRow input {
+  width: 100%;
+  min-width: 0;
+}
+.projectCaret {
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 1.6px 1.6px 0;
+  transform: rotate(-45deg);
+}
+[aria-expanded='true'] > .projectCaret {
+  transform: rotate(45deg);
+}
+.coverManage {
+  border-left: 1px solid var(--line);
+  margin: 4px 4px 10px 13px;
+  padding: 4px 0 4px 12px;
+  font-size: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+.coverManage .line,
+.coverManage .actions {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.coverManage .line b {
+  font-size: 15px;
+}
+.coverManage button {
+  font-size: 13px;
+  padding: 5px 8px;
+}
+.coverManage small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.coverCleanup {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  border-block: 1px solid var(--line);
+  margin-block: 6px 2px;
+  padding-block: 12px;
+}
+.coverManage .choice {
+  min-width: 0;
+  width: 100%;
+}
+.versionHeading,
+.versionDetail {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.versionHeading {
+  border-bottom: none;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+#history .versionHeading button,
+#history .versionMore,
+#history .versionDetail button {
+  width: auto;
+  flex: none;
+}
+.versionItem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  border-radius: 6px;
+}
+.versionItem:hover,
+.versionItem:focus-within {
+  background: var(--soft);
+}
+#history .versionName {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
+  gap: 6px;
+  min-width: 0;
+  padding-left: 2px;
+}
+.versionName span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#history .versionName small {
+  flex: none;
+  color: var(--muted);
+  font-size: 11px;
+}
+.versionDetail {
+  grid-column: 1/-1;
+  padding: 0 4px 6px;
+}
+.projectFiles summary {
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 28px;
+}
+.projectFiles small {
+  display: block;
+  margin: 4px 0;
+}
+.mixTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.mixTabs button {
+  padding: 5px 10px;
+  font-size: 14px;
+}
+.mixTabs [aria-pressed='true'] {
+  color: var(--rx-ink);
+  background: color-mix(in srgb, var(--rx-ink) 10%, transparent);
+}
+
+.versionPanel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  padding-block: 0 4px;
+  border-bottom: 1px solid var(--line);
+}
+.versionPanel input {
+  width: 100%;
+  min-width: 0;
+  font-size: 13px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: inherit;
+}
+
+.songMixer .mixSources,
+.mixEffects {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 28px;
+}
+.mixSources .choice {
+  display: block;
+  margin-top: 9px;
+  min-width: 0;
+}
+.mixSources > div {
+  min-width: 0;
+}
+.mixConversion .sectionhead {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 0;
+}
+.mixConversion .mixSources {
+  margin-top: 14px;
+}
+.mixConversion .mixHint small {
+  flex: 1 1 200px;
+}
+.mixConversion [role='alert'] {
+  color: #c54932;
+}
+.mixConversion .rvcControls {
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+}
+.mixHint,
+.mixDivider,
+.mixListenRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.mixHint {
+  margin-top: 12px;
+}
+.mixDivider {
+  border-top: 1px solid var(--line);
+  padding-top: 15px;
+  margin: 16px 0 12px;
+}
+.mixDivider > div:first-child small {
+  display: block;
+  margin-top: 4px;
+}
+.mixFader {
+  display: grid;
+  grid-template-columns: 4.6em minmax(55px, 1fr) 5em;
+  column-gap: 12px;
+  align-items: center;
+  min-height: 37px;
+}
+.mixFader output {
+  text-align: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.mixFader:has(input:disabled) span {
+  color: var(--muted);
+}
+.mixTune label {
+  display: grid;
+  grid-template-columns: 5em minmax(80px, 1fr) 4em;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.mixTune output {
+  text-align: right;
+}
+.mixTone small {
+  display: block;
+  margin-left: calc(4.6em + 12px);
+}
+.mixHarmony .choice {
+  width: min(100%, 275px);
+}
+.mixControls .mixDivider button[aria-pressed='true'] {
+  color: var(--rx-ink);
+  background: var(--highlight);
+}
+#main .songMixer :is(.mixFader, .mixListenRow, .mixTune) input[type='range'] {
+  accent-color: var(--brand);
+  background: transparent;
+  box-shadow: none;
+  border: none;
+  cursor: pointer;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+}
+#main .songMixer input[type='range']:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.mixListenRow input {
+  flex: 1;
+}
+.mixListen .player {
+  margin-top: 12px;
+}
+.mixListen .mixDivider {
+  margin-bottom: 0;
+}
+.mixListen .choice {
+  width: 165px;
+}
+.mixListen .mixTarget {
+  margin: 0 0 14px;
+}
+.mixTarget small {
+  display: block;
+  margin-top: 4px;
+}
+.mixControls .sectionhead .actions {
+  flex-wrap: wrap;
+}
+.mixControls .sectionhead,
+.masterReport .sectionhead,
+.abVersions,
+.abSides {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.mixControls > small,
+.mixComparison > small {
+  display: block;
+  margin-top: 8px;
+  line-height: 1.6;
+}
+.abVersions,
+.mixComparison .mixListenRow {
+  margin-top: 12px;
+}
+.abVersions b {
+  flex: 1 1 125px;
+  overflow-wrap: anywhere;
+}
+.abVersions .choice {
+  flex: 1.6 1 200px;
+  min-width: 0;
+}
+.abSides {
+  padding: 3px;
+  background: var(--highlight);
+  border-radius: 8px;
+  gap: 2px;
+}
+.abSides button {
+  min-width: 44px;
+  background: transparent;
+  border-color: transparent;
+}
+.abSides button[aria-pressed='true'] {
+  background: var(--surface);
+  box-shadow: var(--rx-shadow);
+  color: var(--rx-ink);
+  font-weight: 650;
+}
+.masterReport {
+  margin-top: 14px;
+  padding: 14px;
+  background: var(--highlight);
+  border-radius: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.masterReport .sectionhead {
+  justify-content: space-between;
+}
+.masterReport p {
+  margin-bottom: 0;
+  font-weight: 600;
+}
+.masterReadings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(126px, 1fr));
+  gap: 10px;
+}
+.masterReadings span {
+  color: var(--muted);
+}
+.masterReadings b {
+  display: block;
+  margin-top: 5px;
+  font-size: 16px;
+  color: var(--rx-ink);
+}
+.mixSaved {
+  display: block;
+  overflow-wrap: anywhere;
+  margin-top: 8px;
+}
+@container (max-width:610px) {
+  .songMixer .mixSources,
+  .mixEffects {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .mixFader {
+    column-gap: 6px;
+  }
+}

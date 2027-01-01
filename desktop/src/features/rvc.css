@@ -1,0 +1,21 @@
+.rvcReference > small {display:block; margin-top:8px; color:var(--muted); line-height:1.65}
+.rvcReference .actions {flex-wrap:wrap}
+.rvcFlow {display:grid; gap:18px; margin-top:16px; grid-template-columns:minmax(0,1fr)}
+.rvcFlow .line {display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px}
+.rvcFlow .box {margin:0; padding:18px; overflow-wrap:anywhere}
+.rvcFlow .box p {margin:10px 0 14px; font-size:13px}
+.rvcStatus {font-size:13px; color:var(--muted)}
+.rvcStatus span {display:inline-block; width:9px;height:9px;border-radius:50%;background:#df9225;margin-right:8px}
+.rvcStatus span.ready {background:#23ab84}
+.rvcControls {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(218px,100%),1fr)); align-items:center; gap:12px 24px; border-block:1px solid var(--line); margin:14px 0; padding:16px 0}
+.rvcControls .numberRow {display:grid;grid-template-columns:1fr 92px;align-items:center;gap:8px;font-size:13px}
+.rvcControls .numberRow input {margin:0}
+.rvcPreset {display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; justify-content:space-between; margin:10px 0 16px}
+.rvcPreset small {color:var(--muted); flex:1 1 150px}
+.rvcPreset .actions {flex-wrap:wrap; gap:6px}
+.rvcPreset button {font-size:13px; min-height:32px; padding:4px 10px}
+.rvcFlow details {margin-top:16px}
+.rvcFlow summary {cursor:pointer}
+.rvcFlow details button {display:block;margin-top:6px;width:100%;text-align:left;white-space:normal}
+.rvcFlow details button[aria-pressed=true] {background:var(--highlight)}
+.rvcFlow .box [role=alert] {color:#c54932}

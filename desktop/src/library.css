@@ -71,6 +71,17 @@
   display: grid;
   place-items: center;
 }
+.rvcPacks {
+  max-height: 66vh;
+  overflow: auto;
+  padding-right: 6px;
+  overflow-wrap: anywhere;
+}
+.rvcPacks .sectionhead:not(:first-child) { margin-top: 18px; }
+.rvcPacks small { display: block; margin: 5px 0; }
+.rvcPackList { max-height: 28vh; overflow: auto; margin-bottom: 12px; }
+.rvcPackList span { flex: 1; }
+.rvcPackList .adapterOption:has(:disabled) { opacity: .65; cursor: default; }
 .voiceShade .voiceForm {
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
@@ -225,19 +236,27 @@
   padding: 0 6px;
   overflow: auto;
 }
-.voiceDirectory summary {
+.voiceDirectory #voiceGrid summary {
   cursor: pointer;
   color: var(--muted);
   font-size: 13px;
-  padding: 9px 5px;
+  line-height: 20px;
+  padding: 6px 5px;
   font-weight: 600;
 }
 .voiceDirectory summary small {
   float: right;
+  margin: 0;
+  line-height: inherit;
   font-weight: 400;
 }
-.voiceDirectory details {
-  padding-bottom: 9px;
+.voiceDirectory #voiceGrid details {
+  margin: 0;
+  padding: 0;
+  border-color: var(--line);
+}
+.voiceDirectory #voiceGrid details[open] {
+  padding-bottom: 4px;
 }
 .voiceDirectory details > small {
   padding: 8px;

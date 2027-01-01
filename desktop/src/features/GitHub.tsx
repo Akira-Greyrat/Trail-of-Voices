@@ -1,7 +1,8 @@
+import { SectionTitle } from '../components/SectionTitle'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api, choose, client, endpoint, invalidate } from '../services/api'
-import { Button, Icon, ErrorView } from '../components/ui'
+import { Button, Icon, ErrorView, Choice } from '../components/ui'
 import { ask } from '../components/Decision'
 import { notify, report } from '../stores/workspace'
 import { LanguageBar, languageHint, type Composition } from './LanguageBar'
@@ -10,6 +11,8 @@ import './github.css'
 const Markdown = lazy(() => import('./RepositoryDocument'))
 
 type Project = {
+  tags: string[]
+  added: number
   id: string
   builtin: boolean
   repo: string
@@ -91,13 +94,43 @@ function Version({ x }: { x: Project }) {
   )
 }
 
+const collator = new Intl.Collator('zh-CN-u-co-pinyin', { numeric: true, sensitivity: 'base' })
+// Chromium's ICU exposes pinyin index boundaries. Without them keep the locale's
+// ordering, so unsupported runtimes never assign an arbitrary letter to Han text.
+const initials = [...'ABCDEFGHJKLMNOPQRSTWXYZ'].reverse()
+const pinyinIndex = collator.compare('\uFDD0S', '声') < 0 && collator.compare('声', '\uFDD0T') < 0
+function initial(name: string) {
+  const first = Array.from(name.trimStart())[0] ?? ''
+  if (pinyinIndex && /\p{Script=Han}/u.test(first))
+    return initials.find((letter) => collator.compare(first, '\uFDD0' + letter) >= 0) ?? first
+  return /\d/.test(first) ? '0' : first
+}
+const sorting: [string, string][] = [
+  ['latest', '最近添加'],
+  ['oldest', '最早添加'],
+  ['az', '首字母 A–Z'],
+  ['za', '首字母 Z–A'],
+]
+function tagsFrom(text: string) {
+  const unique = new Map<string, string>()
+  for (const raw of text.split(/[,，、;；\n]/)) {
+    const value = raw.trim()
+    if (value && !unique.has(value.toLowerCase())) unique.set(value.toLowerCase(), value)
+  }
+  return [...unique.values()]
+}
+
 function ProjectForm({
   item,
   initial,
+  tagsOnly,
+  known,
   close,
   saved,
 }: {
   item?: Project
+  tagsOnly?: boolean
+  known: string[]
   initial: string
   close: () => void
   saved: (data: Detail) => void
@@ -105,6 +138,9 @@ function ProjectForm({
   const ref = useRef<HTMLDialogElement>(null)
   const [path, setPath] = useState(item?.path || initial)
   const [url, setUrl] = useState(item?.repo ? 'https://github.com/' + item.repo : '')
+  const [text, setText] = useState((item?.tags ?? []).join('，'))
+  const tags = tagsFrom(text)
+  const options = known.filter((t) => !tags.some((tag) => tag.toLowerCase() === t.toLowerCase()))
   const [error, fail] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => {
@@ -120,7 +156,14 @@ function ProjectForm({
           if (busy) return
           setBusy(true)
           try {
-            const data = await api<Detail>('github/save', { id: item?.id, url, path })
+            if (tagsOnly && item) {
+              const updated = await api<{ tags: string[] }>(route(item.id) + '/tags', { tags })
+              client.setQueryData<Detail>([route(item.id)], (old) => old && { ...old, ...updated })
+              await invalidate('github')
+              close()
+              return
+            }
+            const data = await api<Detail>('github/save', { id: item?.id, url, path, tags })
             saved(data)
           } catch (e) {
             fail((e as Error).message)
@@ -129,40 +172,77 @@ function ProjectForm({
         }}
       >
         <div className="ghRow">
-          <h2 id="ghTitle">{item ? '编辑项目关联' : '收藏 GitHub 项目'}</h2>
+          <h2 id="ghTitle">
+            {tagsOnly ? '编辑标签 · ' + item?.name : item ? '编辑项目关联' : '收藏 GitHub 项目'}
+          </h2>
           <Button className="plain" icon="close" aria-label="关闭" onClick={close} />
         </div>
-        <label>
-          GitHub 网址
-          <input
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            placeholder="https://github.com/owner/repo"
-          />
-        </label>
-        <label htmlFor="ghPath">本地项目目录</label>
-        <div className="ghRow">
-          <input
-            id="ghPath"
-            value={path}
-            onChange={(e) => setPath(e.target.value)}
-            placeholder="选择或粘贴文件夹路径"
-          />
-          <Button
-            icon="folder"
-            onClick={async () => {
-              const folder = await choose('folder')
-              if (folder) setPath(folder)
-            }}
-          >
-            浏览
-          </Button>
-        </div>
-        <p>至少填写一项。导入 Git 仓库时会识别远程地址，只向 GitHub 查询仓库公开信息。</p>
+        {!tagsOnly && (
+          <>
+            <label>
+              GitHub 网址
+              <input
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                placeholder="https://github.com/owner/repo"
+              />
+            </label>
+            <label htmlFor="ghPath">本地项目目录</label>
+            <div className="ghRow">
+              <input
+                id="ghPath"
+                value={path}
+                onChange={(e) => setPath(e.target.value)}
+                placeholder="选择或粘贴文件夹路径"
+              />
+              <Button
+                icon="folder"
+                onClick={async () => {
+                  const folder = await choose('folder')
+                  if (folder) setPath(folder)
+                }}
+              >
+                浏览
+              </Button>
+            </div>
+            <p>至少填写一项。导入 Git 仓库时会识别远程地址，只向 GitHub 查询仓库公开信息。</p>
+          </>
+        )}
+        <label htmlFor="ghTags">项目标签</label>
+        <input
+          id="ghTags"
+          autoFocus={tagsOnly}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="用逗号分隔，例如 音频，开发工具"
+        />
+        {!!tags.length && (
+          <div className="ghTags">
+            {tags.map((tag) => (
+              <button
+                type="button"
+                key={tag}
+                aria-label={'移除标签 ' + tag}
+                onClick={() => setText(tags.filter((t) => t !== tag).join('，'))}
+              >
+                {tag} ×
+              </button>
+            ))}
+          </div>
+        )}
+        {!!options.length && (
+          <div className="ghTags ghSuggestions" aria-label="已有标签">
+            {options.map((t) => (
+              <button type="button" key={t} onClick={() => setText([...tags, t].join('，'))}>
+                ＋ {t}
+              </button>
+            ))}
+          </div>
+        )}
         {error && <p role="alert">{error}</p>}
         <div className="ghRow ghEnd">
           <Button onClick={close}>取消</Button>
-          <button className="primary" disabled={busy || !(path.trim() || url.trim())}>
+          <button className="primary" disabled={busy || (!tagsOnly && !(path.trim() || url.trim()))}>
             {item ? '保存' : '添加收藏'}
           </button>
         </div>
@@ -265,6 +345,13 @@ function ProjectView({
           <div className="ghRow ghTitle">
             <ProjectLink x={x} show={show} />
             {x.builtin && <small className="ghBuiltin">内置</small>}
+            {!!x.tags.length && (
+              <div className="ghTags">
+                {x.tags.map((t) => (
+                  <span key={t}>{t}</span>
+                ))}
+              </div>
+            )}
             <Version x={x} />
             {!x.composition && x.language && <small>{x.language}</small>}
             {x.checked > 0 && <small>上次检查 {new Date(x.checked * 1000).toLocaleString()}</small>}
@@ -335,28 +422,54 @@ export function GitHub() {
   const [filter, setFilter] = useState('')
   const [local, onlyLocal] = useState(false)
   const [cards, setCards] = useState(() => localStorage.getItem('github.mode') !== 'list')
-  const [form, openForm] = useState<{ item?: Project; initial: string }>()
-  const [selected, select] = useState<{ id: string; tab: Tab; revision?: number }>()
-  const visible = items.filter(
-    (x) =>
-      (!local || x.available) &&
-      [
-        x.name,
-        x.builtin ? '声之轨迹 内置' : '',
-        x.repo,
-        x.path,
-        x.description,
-        x.language,
-        x.license,
-        ...(x.composition?.languages.map((l) => l.name) ?? []),
-      ].some((s) => s.toLowerCase().includes(filter.trim().toLowerCase())),
+  const [form, openForm] = useState<{ item?: Project; initial: string; tagsOnly?: boolean }>()
+  const [sort, setSort] = useState(
+    () => sorting.find(([id]) => id === localStorage.getItem('github.sort'))?.[0] ?? 'latest',
   )
+  const [tag, setTag] = useState('')
+  const labels = new Map<string, string>()
+  for (const item of items) for (const value of item.tags) labels.set(value.toLowerCase(), value)
+  const known = [...labels.values()].sort(collator.compare)
+  useEffect(() => {
+    if (!isPending && tag.startsWith('t:') && !labels.has(tag.slice(2))) setTag('')
+  }, [items, tag, isPending])
+  const [selected, select] = useState<{ id: string; tab: Tab; revision?: number }>()
+  const byLetter = sort === 'az' || sort === 'za'
+  const letters = new Map(byLetter ? items.map((x) => [x.id, initial(x.name)] as const) : [])
+  const visible = items
+    .filter(
+      (x) =>
+        (!local || x.available) &&
+        (!tag ||
+          (tag === 'none' ? !x.tags.length : x.tags.some((t) => 't:' + t.toLowerCase() === tag))) &&
+        [
+          x.name,
+          ...x.tags,
+          x.builtin ? '声之轨迹 内置' : '',
+          x.repo,
+          x.path,
+          x.description,
+          x.language,
+          x.license,
+          ...(x.composition?.languages.map((l) => l.name) ?? []),
+        ].some((s) => s.toLowerCase().includes(filter.trim().toLowerCase())),
+    )
+    .sort((a, b) => {
+      if (!byLetter && a.added !== b.added)
+        return sort === 'latest' ? b.added - a.added : a.added - b.added
+      const alpha =
+        (byLetter && collator.compare(letters.get(a.id)!, letters.get(b.id)!)) ||
+        collator.compare(a.name, b.name) ||
+        collator.compare(a.repo || a.path, b.repo || b.path)
+      return sort === 'za' ? -alpha : alpha
+    })
   function saved(data: Detail) {
     openForm(undefined)
     client.setQueryData([route(data.id)], data)
     void invalidate('github')
     setFilter('')
     onlyLocal(false)
+    setTag('')
     select({ id: data.id, tab: 'README', revision: Date.now() })
   }
   async function remove(x: Project) {
@@ -374,7 +487,7 @@ export function GitHub() {
   }
   return (
     <div className="ghDesk">
-      {form && <ProjectForm {...form} close={() => openForm(undefined)} saved={saved} />}
+      {form && <ProjectForm {...form} known={known} close={() => openForm(undefined)} saved={saved} />}
       {selected ? (
         <ProjectView
           key={selected.id + selected.revision}
@@ -386,8 +499,11 @@ export function GitHub() {
       ) : (
         <>
           <div className="ghRow ghToolbar">
-            <h1>GitHub 收藏</h1>
-            <small>{items.length} 个项目</small>
+            <SectionTitle english="Repositories">GitHub 收藏</SectionTitle>
+            <small>
+              {visible.length === items.length ? '' : visible.length + ' / '}
+              {items.length} 个项目
+            </small>
             <div className="ghFlex" />
             <Button
               icon="folder"
@@ -408,15 +524,35 @@ export function GitHub() {
               <input
                 type="search"
                 aria-label="搜索收藏"
-                placeholder="搜索项目、作者、语言或许可"
+                placeholder="搜索项目或标签"
+                title="搜索项目、作者、标签、语言或许可"
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
               />
             </label>
+            <Choice
+              label="按标签筛选"
+              value={tag}
+              onChange={setTag}
+              options={[
+                ['', '全部标签'],
+                ['none', '未标记'],
+                ...known.map((t) => ['t:' + t.toLowerCase(), t] as [string, string]),
+              ]}
+            />
             <Button aria-pressed={local} onClick={() => onlyLocal(!local)}>
               仅看本地
             </Button>
             <div className="ghFlex" />
+            <Choice
+              label="收藏排序"
+              value={sort}
+              options={sorting}
+              onChange={(v) => {
+                setSort(v)
+                localStorage.setItem('github.sort', v)
+              }}
+            />
             <div className="ghMode" role="group" aria-label="显示方式">
               {[true, false].map((card) => (
                 <Button
@@ -444,6 +580,7 @@ export function GitHub() {
                   onClick={() => {
                     setFilter('')
                     onlyLocal(false)
+                    setTag('')
                   }}
                 >
                   清除筛选
@@ -469,6 +606,34 @@ export function GitHub() {
                       <div className="ghOwner" title={x.repo || x.path}>
                         {x.repo || x.path}
                       </div>
+                      {!!x.tags.length && (
+                        <div className="ghTags">
+                          {x.tags.slice(0, 3).map((t) => {
+                            const id = 't:' + t.toLowerCase()
+                            return (
+                              <button
+                                type="button"
+                                key={t}
+                                title={t}
+                                aria-pressed={tag === id}
+                                aria-label={'筛选标签 ' + t}
+                                onClick={() => setTag(tag === id ? '' : id)}
+                              >
+                                {t}
+                              </button>
+                            )
+                          })}
+                          {x.tags.length > 3 && (
+                            <button
+                              type="button"
+                              title={x.tags.slice(3).join('、')}
+                              onClick={() => openForm({ item: x, initial: '', tagsOnly: true })}
+                            >
+                              +{x.tags.length - 3}
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                     <p>{x.description || (x.repo && x.path) || '查看 README'}</p>
                     {x.composition ? (
@@ -481,6 +646,13 @@ export function GitHub() {
                       <div className="ghFlex" />
                       <Folder x={x} />
                       {x.builtin && <small className="ghBuiltin">内置</small>}
+                      <Button
+                        icon="tag"
+                        className="plain"
+                        title="编辑标签"
+                        aria-label={'编辑标签 · ' + x.name}
+                        onClick={() => openForm({ item: x, initial: '', tagsOnly: true })}
+                      />
                       <Button
                         className="plain"
                         title="移除收藏"

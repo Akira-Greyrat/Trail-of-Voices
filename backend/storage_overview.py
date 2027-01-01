@@ -139,7 +139,7 @@ class Inventory:
     def resources(self):
         cfg = env.prefs()
         assets = env.base()
-        speech = Path(cfg.get('ttsFolder', ROOT/'resources/tts'))
+        speech = Path(cfg.get('ttsDownloadFolder', cfg.get('ttsFolder', ROOT/'resources/tts')))
         models = '模型与环境'
         for key, (cache, *_) in env.MODEL.items():
             label = env.SEPARATORS.get(key, 'Whisper small')
@@ -172,10 +172,9 @@ class Inventory:
                         self.add(asset/package, models, name + ' · ' + package,
                                  asset.is_relative_to(root) and not asset.is_relative_to(ROOT))
                     continue
-                base = asset.parent.parent if key.endswith('-int8') else asset.parent
-                for file, *_ in tts_env.files(key):
-                    location = (base/file).resolve()
-                    self.add(location, models, tts_env.repository(key) + ' · ' + Path(file).name,
+                for file, *_ in tts_env.model_files(key, asset):
+                    location = file.resolve()
+                    self.add(location, models, tts_env.repository(key) + ' · ' + file.name,
                              shared=not location.is_relative_to(ROOT) and not location.is_relative_to(speech))
             self.add(state['python'].parent, models, name + ' · Python', True)
             self.add(state['script'].parent, models, name + ' · 推理和训练程序', True)

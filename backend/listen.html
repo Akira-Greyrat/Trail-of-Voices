@@ -16,7 +16,7 @@ const el=r.el=document.createElement('article')
 el.innerHTML='<input type="checkbox"><button>▶</button><span></span><input type="text"><small></small>'
 const [c,b,s,t,h]=el.children
 c.checked=r.sel=r.分组==='训练候选';c.disabled=!r.sel;c.onchange=()=>{r.sel=c.checked;count()}
-s.textContent=r.角色+' · '+r.原片开始+'s';t.value=r.日文;t.oninput=()=>r.日文=t.value;h.textContent=r.分组;el.title=r.提示+' '+r.字幕;b.onclick=()=>play(r)
+s.textContent=r.角色+' · '+r.语言+' · '+r.原片开始+'s';t.value=r.原文;t.oninput=()=>r.原文=t.value;h.textContent=r.分组;el.title=r.提示+' '+r.字幕;b.onclick=()=>play(r)
 document.querySelector('main').append(el)}
 function filter(){shown=data.filter(r=>(!$('role').value||r.角色===$('role').value)&&(!$('group').value||r.分组===$('group').value));for(const r of data)r.el.style.display=shown.includes(r)?'':'none';count()}
 $('role').onchange=$('group').onchange=filter;filter()
@@ -25,7 +25,7 @@ $('download').onclick=()=>{
 const base=decodeURIComponent(location.pathname).replace(/^\/([A-Za-z]:)/,'$1').replace(/[^/]+$/,'')
 let list=''
 for(let r of data.filter(r=>r.sel)){
-if(!r.日文.trim()||r.日文.includes('|'))return alert('请补齐日文并去掉竖线')
-list+=[(base+r.路径).replaceAll('/','\\'),r.角色,'JA',r.日文].join('|')+'\n'}
+if(!r.原文.trim()||r.原文.includes('|'))return alert('请补齐原文并去掉竖线')
+list+=[(base+r.路径).replaceAll('/','\\'),r.角色,r.语言.toUpperCase(),r.原文].join('|')+'\n'}
 let link=document.createElement('a');link.href=URL.createObjectURL(new Blob([list],{type:'text/plain'}));link.download='已选.list';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000)}
 </script></html>

@@ -105,14 +105,20 @@ class Checkpoints:
                 or any(not isinstance(v,list) or len(v)!=3 or not isinstance(v[0],str)
                        or not all(type(n) in (int,float) for n in v[1:]) for v in values)):
             return 0
-        for row, result in zip(targets, values):
+        languages = self.data.get('languages', [])
+        if languages and len(languages) != len(values):
+            return 0
+        for i, (row, result) in enumerate(zip(targets, values)):
             row.update(asr=result, text=result[0])
+            if languages:
+                row['language'], row['languageConfidence'] = languages[i]
         return len(values)
 
     def save_batch(self, targets, done):
         if self.enabled:
             self.commit('asr', [], done=done, total=len(targets),
-                        values=[r['asr'] for r in targets[:done]])
+                        values=[r['asr'] for r in targets[:done]],
+                        languages=[[r.get('language'),r.get('languageConfidence')] for r in targets[:done]])
 
     def clear(self):
         if self.enabled:

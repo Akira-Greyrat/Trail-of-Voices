@@ -4,6 +4,62 @@ import { Button, Icon } from './ui'
 import './guide.css'
 
 const steps = {
+  qwen: [
+    ['qwenBinary', '下载或关联 audio.cpp', '所有多语种模型共用 audio.cpp。按设备选择运行包，点「自动下载安装」即可配齐程序和配套运行库。已有程序可直接导入 audiocpp_server.exe。'],
+    ['qwenModel', '选择多语种模型', '查看语言、表演控制和文件大小，可自动下载安装所选模型，也可手动导入单文件 GGUF。可先用 Qwen 0.6B，需要情绪提示时选 IndexTTS 或 CosyVoice3。'],
+    ['qwenDevice', '选择计算设备', '按运行程序支持的后端选择 Vulkan 或 NVIDIA CUDA。没有可用显卡时可选 CPU。'],
+    ['qwenStart', '用参考录音试读', '点击「去生成」，选择语言和带录音的音色，或导入 3–15 秒单人干声。跨语言时建议留空参考文本，直接输入目标语言原文。当前支持合成，暂不支持训练。'],
+  ],
+  rvc: [
+    [
+      'pymss',
+      '安装或关联整合包',
+      '首次使用可下载 NVIDIA 整合包，包含 Python 和歌曲分离工具。已有整合包可直接关联，下方已就绪的文件无需重复下载。',
+    ],
+    [
+      'vocals',
+      '准备歌曲分离模型',
+      '整首翻唱需要人声与伴奏分离模型。开启和声分离时，还需要主唱与和声模型。仅转换干声可跳过这一步。',
+    ],
+    [
+      'rvc',
+      '确认 RVC 目录',
+      '已有环境时，选择解压后的项目根目录。检查换声依赖、HuBERT 和 RMVPE，按需补齐缺少的组件。',
+    ],
+    [
+      'coverStart',
+      '开始换声或翻唱',
+      '进入翻唱后从音色库选择 RVC 音色。新音色可在音色库关联 .pth 和可选的 .index 文件。转换干声可直接打开离线换声。',
+    ],
+  ],
+  seed: [
+    [
+      'pymss',
+      '准备共享环境',
+      '已有兼容的 Python 和歌曲分离工具时可以复用。缺少时可下载包含两者的整合包，无需训练或选择 RVC 角色模型。',
+    ],
+    ['seed', '配置 Seed-VC', '下载项目或选择包含 inference.py 的目录，检查翻唱 Python 及换声依赖。'],
+    [
+      'seedModel',
+      '准备歌声模型',
+      '选择配有 YAML 的 44.1 kHz 权重，或直接下载。继续补齐歌声辅助模型、扩展依赖和 RMVPE。',
+    ],
+    [
+      'coverStart',
+      '选择参考录音',
+      '在音色库添加清晰的单人录音。进入翻唱，选择 Seed-VC 和参考音色即可试唱。',
+    ],
+  ],
+  books: [
+    [
+      'runtime',
+      '共用 Irodori 配音环境',
+      '导入和编辑书籍可直接使用。需要合成日语配音时，复用已有 Irodori 环境，或下载一个 V5 或 V4.1 运行包。',
+    ],
+    ['required', '补齐合成组件', '检查 PyTorch 和 DACVAE，已有的组件无需再次安装。'],
+    ['models', '选择配音模型', '按显存选择一个基础模型。使用角色 LoRA 时，底模版本应与音色匹配。'],
+    ['start', '制作第一章', '打开有声书，导入书籍或剧本，为旁白和角色分配音色，试听确认后再批量合成。'],
+  ],
   separation: [
     ['hardware', '检查电脑配置', '先看显卡和可用空间。如果刚换过设备，点击右上方的「重新检测」。'],
     ['resources', '选择资源目录', '把分离模型放在空间充足的磁盘上。已有资源时，直接选择原来的目录。'],
@@ -11,8 +67,8 @@ const steps = {
     ['separator', '选择分离模型', '初次使用可选 HTDemucs。先安装一个模型，之后可以按素材需要再换。'],
     [
       'asr',
-      '按需安装日语转写',
-      '需要自动转写日语台词时再安装 Whisper。已有日文字幕或只提取人声，可以跳过。',
+      '按需安装多语种转写',
+      'Whisper 可逐句识别语言。已有原文字幕或只提取人声时可跳过。',
     ],
     [
       'start',
@@ -24,19 +80,19 @@ const steps = {
     [
       'runtime',
       '确认语音引擎',
-      '点击「导入运行包」，直接选择 V5 或 V4.1 的 ZIP。每个运行包都包含对应的 Python、推理和训练脚本。也可复用已有环境。',
+      '左侧切换 V5 或 V4。在右侧运行包一行点击「导入」，选择对应版本的 ZIP 或已解压目录，也可直接下载。',
     ],
-    [
-      'resources',
-      '检查生成资源目录',
-      '下载后会自动安装到这里，无需整理文件夹。可以更换保存位置，已就绪的组件无需重复下载。',
-    ],
+    ['resources', '查看下载位置', '在这里更改模型和计算组件的下载位置。单独关联的本地资源会留在原处。'],
     ['source', '选择下载源', '缺少组件时可以选择官方源或镜像。切换来源不会自动下载。'],
-    ['required', '确认必需组件', 'PyTorch 负责运行模型，DACVAE 把输出转换为声音。两项都要就绪。'],
+    [
+      'required',
+      '确认必需组件',
+      'PyTorch 和 DACVAE 可分别导入或下载。点击已就绪项目的「•••」可更改位置。',
+    ],
     [
       'models',
       '选择一个基础模型',
-      '根据显存建议选一个模型即可。低显存版用于生成，训练角色需要对应的 Small 标准版。',
+      '点击模型旁的「导入」，选择模型文件或包含分词器的目录。只需配置一个模型，训练角色需要 Small 标准版。',
     ],
     ['verify', '验证运行环境', '配置完成后，可以点击这里检查本地文件和 CUDA。验证需要一点时间。'],
     [
@@ -47,27 +103,49 @@ const steps = {
     ['start', '开始生成语音', '这里会显示缺少的组件。就绪后点击「去生成」，输入台词并选择音色。'],
   ],
   settings: [
-    ['appearance', '调整外观', '选择浅色、深色或跟随系统，再挑选主题色。更改会自动保存。'],
+    ['appearance', '调整外观', '选择默认或蔚蓝档案风格，再选择浅色、深色或跟随系统。更改会自动保存。'],
     ['processing', '设置分离偏好', '这里选择新项目使用的计算设备和分离模型。已创建的项目保留原有设置。'],
     ['projects', '查看项目位置', '点击文件夹查看项目目录，或用「更改」指定保存位置。'],
     [
       'resources',
       '管理模型资源',
-      '这里是分离模型的资源目录。生成和训练资源可在首页「生成与训练」中配置。',
+      '这里是分离模型的资源目录。生成和训练资源可在环境配置「生成与训练」中配置。',
     ],
-    ['transcribe', '设置自动转写', '按需开启日语转写。已有字幕时，可以直接使用字幕中的台词。'],
+    ['transcribe', '设置自动转写', '默认逐句检测，也可指定原文语言。审听时可单句重转写，或把单人片段存入音色库用于多语种生成。'],
     ['policy', '管理显存', '调整模型空闲多久后释放。启用显存保护可以在显存紧张时暂停加载。'],
-    ['backup', '保存数据副本', '备份会保留项目、音色、录音和设置。迁移或恢复后重启应用，原目录不会被覆盖。'],
-    ['mcp', '连接本机客户端', '按需启用本机工具，复制配置到可信客户端。自动制作有声书时，请同时允许生成配音、制作与导入导出。'],
+    [
+      'backup',
+      '保存数据副本',
+      '备份会保留项目、音色、录音和设置。迁移或恢复后重启应用，原目录不会被覆盖。',
+    ],
+    [
+      'mcp',
+      '连接本机客户端',
+      '按需启用本机工具，复制配置到可信客户端。自动制作有声书时，请同时允许生成配音、制作与导入导出。',
+    ],
     ['logs', '排查任务问题', '任务失败时可以查看日志。需要导出诊断包时，先确认是否包含原始日志。'],
-    ['storage', '查看存储占用', '进入「空间管理」自动统计用量，展开分类可查看路径并打开目录。点击「重新扫描」刷新统计。'],
+    [
+      'storage',
+      '查看存储占用',
+      '进入「空间管理」自动统计用量，展开分类可查看路径并打开目录。点击「重新扫描」刷新统计。',
+    ],
   ],
 } as const
 type Page = keyof typeof steps
 const clamp = (n: number, min: number, max: number) => Math.min(Math.max(min, n), max)
 
-export function Guide({ page, disabled }: { page: Page; disabled?: boolean }) {
-  const [index, setIndex] = useState(-1)
+export function Guide({
+  page,
+  disabled,
+  auto,
+  replay,
+}: {
+  page: Page
+  disabled?: boolean
+  auto?: boolean
+  replay?: boolean
+}) {
+  const [index, setIndex] = useState(auto ? 0 : -1)
   const trigger = useRef<HTMLButtonElement | null>(null)
   const list = steps[page]
   const [id, title, text] = list[index] || []
@@ -75,7 +153,9 @@ export function Guide({ page, disabled }: { page: Page; disabled?: boolean }) {
   const card = useRef<HTMLDivElement>(null)
   const close = () => {
     setIndex(-1)
-    trigger.current?.focus()
+    const button =
+      trigger.current ?? document.querySelector<HTMLButtonElement>('[data-tour-trigger="' + page + '"]')
+    button?.focus({ preventScroll: true })
   }
   const next = () => (index === list.length - 1 ? close() : setIndex(index + 1))
 
@@ -208,12 +288,13 @@ export function Guide({ page, disabled }: { page: Page; disabled?: boolean }) {
         icon="guide"
         disabled={disabled}
         aria-expanded={index >= 0}
+        data-tour-trigger={page}
         onClick={() => {
           trigger.current = document.activeElement as HTMLButtonElement
           setIndex(0)
         }}
       >
-        使用引导
+        {replay ? '再次引导' : '使用引导'}
       </Button>
       {id &&
         createPortal(

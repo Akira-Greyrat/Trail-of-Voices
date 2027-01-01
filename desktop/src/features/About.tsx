@@ -1,7 +1,9 @@
+import { SectionTitle } from '../components/SectionTitle'
 import * as Pop from '@radix-ui/react-popover'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Button, Icon, Logo } from '../components/ui'
 import { api } from '../services/api'
+import type { General } from '../services/types'
 import { notify } from '../stores/workspace'
 import group from '../assets/about/group.png'
 import wechat from '../assets/about/wechat.png'
@@ -30,6 +32,7 @@ const credits = [
   ['query', 'TanStack Query', 'MIT'],
   ['zustand', 'Zustand', 'MIT'],
   ['bandit', 'Bandit v2 适配代码', 'Apache-2.0'],
+  ['ba-style', 'BA Frontend Style', 'MIT'],
 ] as const
 
 type Project = (typeof credits)[number][0]
@@ -186,7 +189,7 @@ function Terms() {
   )
 }
 
-export function About() {
+export function About({ icon }: { icon: General['skin'] }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [panel, show] = useState<Panel>()
   useLayoutEffect(() => {
@@ -195,8 +198,8 @@ export function About() {
   return (
     <article className="aboutDesk">
       <header className="aboutBrand">
-        <Logo />
-        <h1>声の軌跡</h1>
+        <Logo icon={icon} />
+        <SectionTitle english="About" chinese="声之轨迹">声の軌跡</SectionTitle>
         <span>0.7.1</span>
         <Button className="aboutLicense" onClick={() => openLink('license')}>
           AGPL-3.0

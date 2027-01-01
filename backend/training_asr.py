@@ -24,6 +24,7 @@ def prepare(key, only=None, *, compare=False):
     states = ('ready','review') if compare else ('missing',)
     targets = [dict(id=c['id'], revision=c['revision'], start=c['trimStart'], end=c['trimEnd'])
                for c in record['clips'] if c['state'] in states and c['length'] <= 30
+               and (c.get('language') or 'ja') == 'ja'
                and (only is None or only == c['id'])]
     if not targets:
         if compare:

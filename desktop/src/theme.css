@@ -1,7 +1,50 @@
 /* Design tokens, icons and desktop chrome are shared with the stable renderer. */
+#rail { overflow-y: auto; scrollbar-width: thin }
 #root {
   display: contents;
 }
+/* Reveal the new palette from the left. The gap between the two clips
+   exposes a single accent line, independent of viewport width and zoom. */
+.themeSweep::view-transition {
+  pointer-events: none;
+}
+.themeSweep :is(button, .rxSpeaker) {
+  /* Capture the final control colors together with the page background. */
+  transition: none !important;
+}
+.themeSweep::view-transition-group(root) {
+  animation: none;
+}
+.themeSweep::view-transition-image-pair(root) {
+  background: var(--ef-key, var(--rx-ink));
+}
+.themeSweep::view-transition-old(root),
+.themeSweep::view-transition-new(root) {
+  mix-blend-mode: normal;
+  animation: sweepOut 440ms cubic-bezier(.4, 0, .2, 1) both;
+}
+.themeSweep::view-transition-new(root) {
+  animation-name: sweepIn;
+}
+@keyframes sweepOut {
+  from { clip-path: inset(0 0 0 0); }
+  to { clip-path: inset(0 0 0 calc(100% + 2px)); }
+}
+@keyframes sweepIn {
+  from { clip-path: inset(0 calc(100% + 2px) 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+.readingHub,
+.ghDesk {
+  max-width: 1370px;
+  margin: auto;
+}
+.rShelf[data-mode='cards'],
+.ghCards {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 12px;
+}
+#drag .appIcon { pointer-events: none; }
 #drag em {
   color: var(--rx-ink);
   font: 500 11px 'Microsoft YaHei UI';
@@ -95,6 +138,64 @@
 #tagPicker .tagGroups,
 #tagPicker > small {
   flex-shrink: 0;
+}
+.generationQuality {
+  display: block;
+  margin: 6px 0;
+  color: var(--muted);
+}
+.generationQuality strong {
+  color: var(--rx-ink);
+}
+.environmentTabs {
+  flex-wrap: wrap;
+}
+.setupIndicator {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  color: white;
+  background: #728093;
+  flex: none;
+}
+.setupIndicator::before {
+  content: '';
+  width: 6px;
+  height: 2px;
+  background: currentColor;
+}
+.setupIndicator[data-state='ready'] {
+  background: #15835d;
+}
+.setupIndicator[data-state='ready']::before {
+  width: 7px;
+  height: 4px;
+  border: solid currentColor;
+  border-width: 0 0 2px 2px;
+  transform: translateY(-1px) rotate(-45deg);
+  background: none;
+  box-sizing: content-box;
+}
+.setupIndicator[data-state='partial'] {
+  border: 2px solid #bc770e;
+  background: linear-gradient(to right, #bc770e 50%, transparent 50%);
+}
+.setupIndicator[data-state='checking'] {
+  background: transparent;
+  border: 2px dotted var(--muted);
+}
+.setupIndicator:is([data-state='partial'], [data-state='checking'])::before {
+  display: none;
+}
+.setupIndicator[data-state='error'] {
+  background: #bb3946;
+}
+.setupIndicator[data-state='error']::before {
+  width: 2px;
+  height: 8px;
+  background: linear-gradient(currentColor 60%, transparent 60% 75%, currentColor 75%);
 }
 #main header .actions,
 .actions,
@@ -219,7 +320,30 @@
   border-radius: 8px;
 }
 .meter[data-state='indeterminate'] > div {
-  animation: queueLoad 1s ease-in-out alternate infinite;
+  width: 25%;
+  transition: none;
+  animation: meterSweep 1.4s ease-in-out alternate infinite;
+}
+/* The remaining 75% of the track is three indicator widths. */
+@keyframes meterSweep {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+.reduced .meter[data-state='indeterminate'] > div {
+  margin-inline: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .meter > div {
+    transition: none;
+  }
+  .meter[data-state='indeterminate'] > div {
+    animation: none;
+    margin-inline: auto;
+  }
 }
 .overlay {
   position: fixed;
@@ -334,6 +458,23 @@
 .extract .grid .choice {
   margin-top: 6px;
 }
+.extract .grid.separatorControls {
+  align-items: center;
+  row-gap: 6px;
+}
+.separatorControls label[for='separatorTrigger'] {
+  grid-column: 1 / -1;
+  width: fit-content;
+}
+.extract .separatorControls .choice {
+  margin-top: 0;
+}
+.review .clipSuggestion {
+  padding: 12px;
+  border-inline-start: 3px solid var(--accent, currentColor);
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  overflow-wrap: anywhere;
+}
 .review #editor .checks {
   margin-top: 0;
 }
@@ -352,6 +493,14 @@
 }
 #main .box .actions {
   margin-top: 6px;
+}
+#main .banner .assetActions > .actions {
+  margin-top: 0;
+}
+#main .banner .assetActions button {
+  padding: 6px 12px;
+  font-size: 14px;
+  min-height: 34px;
 }
 #main .voiceCard .actions {
   margin-top: auto;
@@ -1576,6 +1725,30 @@ dialog.decision::backdrop {
   background: var(--highlight);
 }
 
+#main .ttsColumns {
+  grid-template-columns: minmax(235px, 1fr) minmax(0, 1.85fr);
+}
+#main .ttsVersions {
+  display: flex;
+  width: 100%;
+  margin: 10px 0 16px;
+}
+#main .ttsVersions button { flex: 1; padding: 7px; }
+#main .ttsAsset .checkrow { flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+#main .ttsAsset .description { flex: 1 1 180px; }
+#main .ttsAsset .assetActions { margin-left: auto; max-width: 100%; }
+#main .ttsAsset .ttsManage { padding: 5px 8px; letter-spacing: 1px; }
+#main .ttsColumns .ttsSource { flex-wrap: wrap; gap: 8px; }
+#main .ttsColumns .ttsSource .choice { flex: 1 1 180px; }
+.appMenu.ttsImportMenu { overflow-wrap: anywhere; z-index: 100; }
+.appMenu.ttsImportMenu b { padding: 8px 10px 5px; font-size: 13px; }
+.appMenu.ttsImportMenu small { line-height: 1.5; white-space: normal; }
+@container (max-width: 790px) {
+  #main .ttsColumns { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 940px) {
+  #main .ttsColumns { grid-template-columns: minmax(0, 1fr); }
+}
 #main .ttsSource {
   display: flex;
   align-items: center;
@@ -1613,6 +1786,13 @@ dialog.decision::backdrop {
   border: 0;
   padding-top: 0;
   scroll-margin: 12px;
+}
+.ttsTrainingSupport {
+  white-space: nowrap;
+}
+.ttsTrainingSupport[data-trainable='true'] {
+  color: var(--rx-ink);
+  font-weight: 600;
 }
 .ttsPick {
   display: inline-block;
@@ -1662,6 +1842,50 @@ dialog.decision::backdrop {
   gap: 8px;
 }
 
+.trainEngine {
+  display: inline-flex;
+  flex: none;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.trainEngine button {
+  padding: 5px 12px;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.trainEngine button[aria-pressed='true'],
+.rvcPlaying, .trainTag {
+  color: var(--rx-ink);
+  background: var(--highlight);
+}
+.trainEngine button[aria-pressed='true'] { font-weight: 600; }
+.rvcVersion { color: var(--muted); margin-right: auto; }
+.trainTag {
+  font-size: 11px;
+  border-radius: 4px;
+  margin-inline-start: 6px;
+  padding: 1px 5px;
+}
+.rvcFilter input[type='search'] { min-width: 120px; flex: 1; }
+.rvcFilter .choice { flex: 0 1 140px; }
+.rvcReview .trainFacts strong { margin-left: 0; margin-right: auto; }
+.rvcReview .trainFacts { padding: 12px 0; }
+.rvcReview .rvcFilter { margin-top: 10px; }
+.rvcTrain .mixHint > small { flex: 1 1 240px; }
+.rvcTrain .mixHint > button { margin-left: auto; }
+#main.training header { flex-wrap: wrap; }
+.rvcSettings { display: grid; gap: 10px; margin-bottom: 16px; }
+.rvcSettings label input { width: 100%; margin-top: 8px; }
+.trainingProjects .rvcReview { margin: 0; }
+.trainingProjects .rvcRecordings { max-height: min(48vh, 560px); }
+.trainingProjects .rvcRecordings label { min-width: 0; }
+.trainingProjects .rvcRecordings > div { padding: 6px 8px; }
+.rvcTrain .mixDivider .choice { flex: 1; min-width: 0; }
 .trainingVersion {
   margin-right: auto;
   margin-left: 12px;
@@ -1674,3 +1898,40 @@ dialog.decision::backdrop {
 .trainingVersion .choice {
   width: 165px;
 }
+
+.multilingualSetup .modelFacts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 9px 16px;
+  margin: 15px 0;
+  padding-bottom: 15px;
+  border-bottom: 1px solid var(--line);
+  line-height: 1.6;
+}
+.multilingualSetup .modelFacts dt,
+.multilingualSetup small { color: var(--muted); }
+.multilingualSetup .modelFacts dd { margin: 0; }
+.multilingualSetup .checkrow { flex-wrap: wrap; gap: 8px; }
+.multilingualSetup .description { flex: 1 1 140px; }
+.multilingualSetup .choice { max-width: 100%; }
+
+.audioCppDownload {
+  border-top: 1px solid var(--line);
+  padding-block: 12px;
+}
+.audioCppDownload > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  margin-top: 12px;
+}
+.audioCppDownload .runtimeInstall,
+.audioCppDownload .actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 0;
+  gap: 8px;
+}
+.runtimeInstall .choice { flex: 1 1 180px; min-width: 0; }
+.audioCppDownload .actions button { font-size: 13px; padding-inline: 10px; }

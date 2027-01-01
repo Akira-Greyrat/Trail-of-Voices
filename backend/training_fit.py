@@ -66,6 +66,10 @@ def fit(spec, work, recipe, precision, emit, validate_adapter):
     import train
     import yaml
     cfg = spec['params']
+    embedding = cfg.get('method') == 'embedding'
+    label = '说话人嵌入' if embedding else 'LoRA'
+    if embedding and (spec['version'] != 'v5' or not recipe['train'].get('speaker_inversion_enabled')):
+        raise ValueError('请检查 V5 说话人嵌入配置')
     total = cfg['steps']
     if not encode(spec['clips'], spec, work, emit) or (work/'stop').exists():
         emit(stopped=True, msg='已暂停编码')
@@ -77,8 +81,9 @@ def fit(spec, work, recipe, precision, emit, validate_adapter):
         lr_scheduler='cosine', learning_rate=cfg['rate'], seed=cfg['seed'],
         log_every=10, save_every=cfg['interval'] if cfg['interval']<total else 0,
         checkpoint_best_n=1, valid_ratio=0.0, valid_every=0, wandb_enabled=False,
-        progress=False, lora_enabled=True, lora_r=cfg['rank'], lora_alpha=2*cfg['rank'],
-        lora_target_modules='diffusion_attn')
+        progress=False, lora_enabled=not embedding)
+    if not embedding:
+        recipe['train'].update(lora_r=cfg['rank'], lora_alpha=2*cfg['rank'], lora_target_modules='diffusion_attn')
     config = work/'train.yaml'
     config.write_text(yaml.safe_dump(recipe, allow_unicode=True), 'utf8')
     out = work/'checkpoints'
@@ -88,7 +93,7 @@ def fit(spec, work, recipe, precision, emit, validate_adapter):
     resume = spec.get('resume', 0)
     if resume:
         sys.argv += ['--resume', str(out/f'checkpoint_{resume:07d}')]
-    emit(percent=50, msg='加载标准模型与 LoRA 参数', step=resume)
+    emit(percent=50, msg='加载标准模型与'+label+'参数', step=resume)
     metrics = {}
     stopped = False
 
@@ -103,24 +108,27 @@ def fit(spec, work, recipe, precision, emit, validate_adapter):
             metrics.update(step=step, loss=round(data['loss'],6))
             if 'lr' in data:
                 metrics['lr'] = data['lr']
-            emit(percent=50+48*step/total, msg=f'LoRA 训练 · {step} / {total} 步', **metrics)
+            emit(percent=50+48*step/total, msg=f'{label}训练 · {step} / {total} 步', **metrics)
         if name=='saving':
             emit(msg=f'正在保存第 {step} 步检查点')
         if name=='saved' and step<total:
             path = Path(data['checkpoint'])
-            if path.resolve()!=(out/f'checkpoint_{step:07d}').resolve():
+            key = f'checkpoint_{step:07d}'
+            if path.resolve()!=(out/(key+('.speaker.safetensors' if embedding else ''))).resolve():
                 raise ValueError('训练器返回的检查点路径异常')
-            files = ['adapter_model.safetensors','adapter_config.json','trainer_state.pt']
-            hashes = {f:checksum(path/f) for f in files}
+            if not embedding:
+                files = ['adapter_model.safetensors','adapter_config.json','trainer_state.pt']
+                hashes = {f:checksum(path/f) for f in files}
             manifest = work/'hashes.json'
             saved = json.loads(manifest.read_text('utf8')) if manifest.exists() else {}
-            saved[path.name] = hashes['adapter_model.safetensors']
+            saved[key] = checksum(path) if embedding else hashes['adapter_model.safetensors']
             temp = manifest.with_suffix('.tmp')
             temp.write_text(json.dumps(saved), 'utf8')
             temp.replace(manifest)
-            marker = work/'resume.tmp'
-            marker.write_text(json.dumps(dict(step=step, files=hashes)), 'utf8')
-            marker.replace(work/'resume.json')
+            if not embedding:
+                marker = work/'resume.tmp'
+                marker.write_text(json.dumps(dict(step=step, files=hashes)), 'utf8')
+                marker.replace(work/'resume.json')
             emit(savedStep=step, msg=f'已保存第 {step} 步')
         if name=='stopped':
             stopped = True
@@ -143,10 +151,19 @@ def fit(spec, work, recipe, precision, emit, validate_adapter):
     else:
         train.main(event_callback=event)
     if stopped:
-        emit(stopped=True, msg='已保存训练断点')
+        emit(stopped=True, msg='嵌入训练已停止' if embedding else '已保存训练断点')
         return
     if metrics.get('step')!=total:
         raise ValueError('训练未达到目标步数')
+    if embedding:
+        from irodori_tts.speaker_inversion import load_speaker_inversion_payload
+        path = out/'checkpoint_final.speaker.safetensors'
+        tensor = load_speaker_inversion_payload(path)['speaker_embedding']
+        if not torch.isfinite(tensor).all() or not torch.count_nonzero(tensor) or tensor.shape[1]!=768:
+            raise ValueError('说话人嵌入权重无效')
+        emit(percent=100, passed=True, msg='说话人嵌入训练完成，可加入音色库', **metrics,
+             peak=torch.cuda.max_memory_allocated(), sha=checksum(path))
+        return
     adapter = out/'checkpoint_final'/'adapter_model.safetensors'
     emit(percent=99, msg='验证训练结果与权重')
     validate_adapter(adapter)

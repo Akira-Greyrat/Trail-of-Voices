@@ -117,7 +117,7 @@ export function McpSettings() {
       production &&
       (!data?.production || folder !== data.folder) &&
       !(await ask(
-        '客户端可读取所选目录内的文本和素材，管理任务，编辑本机项目、书籍与词典，导出音色和作品。请仅授权可信客户端，并单独存放待处理文件。',
+        '客户端可读取交换目录中的素材，管理任务，编辑本机项目、书籍、词典、翻唱混音和歌词，导出音色与成品，查看 GitHub 收藏并编辑标签。请仅授权可信客户端。',
         { title: '允许制作与导入导出', accept: '允许' },
       ))
     )
@@ -126,7 +126,7 @@ export function McpSettings() {
       speech &&
       !data?.speech &&
       !(await ask(
-        '本机客户端可提交配音任务并使用本机计算资源。开启制作权限后还可批量生成及为章节配音。',
+        '本机客户端可提交配音任务并使用本机计算资源。开启制作权限后还可批量配音、换声、试唱和自动翻唱。',
         { title: '允许配音调用', accept: '允许' },
       ))
     )
@@ -182,7 +182,8 @@ export function McpSettings() {
               onChange={(v) => change(true, data.speech, v)}
             />
             <small>
-              可分离音轨、校对片段、管理音色与训练素材、编辑书籍和导出作品。批量配音和章节配音需同时开启「允许生成配音」。
+              允许生成配音后可使用 Irodori 和多语种模型单句生成。制作权限可分离音轨、管理素材、编辑书籍、校对歌词、调整混音、导出作品和管理 GitHub
+              收藏标签。批量与章节配音、换声和翻唱需同时开启「允许生成配音」。
             </small>
             {data.production && (
               <>

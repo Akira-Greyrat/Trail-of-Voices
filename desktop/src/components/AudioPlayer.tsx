@@ -1,18 +1,28 @@
 import * as Pop from '@radix-ui/react-popover'
-import { useState, useRef, useEffect, useMemo } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useState, useRef, useEffect, useMemo, useId } from 'react'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { NativeTrack, nativeAvailable, overview } from '../services/nativeAudio'
-import { request } from '../services/api'
+import { api, request } from '../services/api'
 import { report } from '../stores/workspace'
 import { Button } from './ui'
+
+// A source and its finished mix can be visible together. Space follows the last one played.
+let activeStream: HTMLAudioElement | null = null
+
+// Pausing or replacing a clip can cancel a pending browser play() promise.
+function playbackError(error: unknown) {
+  if (error instanceof DOMException && error.name === 'AbortError') return
+  report(error)
+}
 
 export function clock(t: number) {
   const ticks = Math.round(Math.max(0, t) * 100)
   return Math.floor(ticks / 6000) + ':' + ((ticks % 6000) / 100).toFixed(2).padStart(5, '0')
 }
 
-function Bars({ values, fraction }: { values: number[]; fraction: number }) {
+export function Bars({ values, fraction }: { values: number[]; fraction: number }) {
   const container = useRef<HTMLDivElement>(null)
+  const gradient = useId()
   const [width, resize] = useState(400)
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) =>
@@ -53,7 +63,17 @@ function Bars({ values, fraction }: { values: number[]; fraction: number }) {
         strokeLinecap="round"
       >
         <path d={path} stroke="currentColor" opacity="0.27" />
-        <path d={path} stroke="currentColor" style={{ clipPath: 'inset(0 ' + dim + ' 0 0)' }} />
+        <path
+          d={path}
+          stroke={`url(#${gradient}) currentColor`}
+          style={{ clipPath: 'inset(0 ' + dim + ' 0 0)' }}
+        />
+        <defs>
+          <linearGradient id={gradient} gradientUnits="userSpaceOnUse" x2={width * fraction}>
+            <stop stopColor="var(--wave-start, currentColor)" />
+            <stop offset="1" stopColor="var(--wave-end, currentColor)" />
+          </linearGradient>
+        </defs>
       </svg>
       <i style={{ left: fraction * 100 + '%' }} />
     </div>
@@ -77,6 +97,7 @@ type Props = {
   body?: unknown
   stream?: string
   peaks?: string
+  lanes?: { label: string; peaks: string }[]
   start?: number
   end?: number
   onEnd?: () => void
@@ -95,6 +116,7 @@ export function AudioPlayer({
   body,
   stream,
   peaks,
+  lanes,
   start = 0,
   end,
   onEnd,
@@ -114,6 +136,14 @@ export function AudioPlayer({
     [playing, set] = useState(false),
     [volume, setVolume] = useState(1)
   const previousVolume = useRef(1)
+  const envelopes = useQueries({
+    queries: (lanes ?? []).map((lane) => ({
+      queryKey: ['stem-peaks', lane.peaks],
+      queryFn: ({ signal }: { signal: AbortSignal }) => api<number[]>(lane.peaks, undefined, signal),
+      staleTime: Infinity,
+      gcTime: 15000,
+    })),
+  })
   function adjust(v: number) {
     if (v > 0) previousVolume.current = v
     native.current?.volume(v)
@@ -148,9 +178,11 @@ export function AudioPlayer({
     staleTime: Infinity,
     gcTime: 15000,
   })
-  const blob = audio.data?.blob
+  // Loading waveform metadata must not reload a stream or reset a pending seek.
+  const blob = audio.data?.blob ?? null
   const nativeDuration = audio.data?.length
-  const stop = end ?? nativeDuration ?? duration
+  const total = nativeDuration ?? duration
+  const stop = !stream && end != null && total > 0 ? Math.min(end, total) : (end ?? total)
   const ended = useRef(false)
   const native = useRef<NativeTrack | null>(null)
   useEffect(() => {
@@ -169,9 +201,12 @@ export function AudioPlayer({
   const wantsPlay = useRef(false)
   useEffect(() => {
     if (!stream) return
+    const node = ref.current
     function shortcut(e: KeyboardEvent) {
       if (
         e.code !== 'Space' ||
+        e.repeat ||
+        (activeStream && activeStream !== node) ||
         e.defaultPrevented ||
         (e.target as Element).closest('input,select,button,textarea,dialog,[role=dialog],[role=listbox]')
       )
@@ -180,7 +215,10 @@ export function AudioPlayer({
       Promise.resolve(playButton.current()).catch(report)
     }
     window.addEventListener('keydown', shortcut)
-    return () => window.removeEventListener('keydown', shortcut)
+    return () => {
+      window.removeEventListener('keydown', shortcut)
+      if (activeStream === node) activeStream = null
+    }
   }, [stream, start, end])
   useEffect(() => {
     const node = ref.current!
@@ -236,11 +274,11 @@ export function AudioPlayer({
       const clip = new NativeTrack(
         path,
         start,
-        end,
+        end == null ? undefined : stop,
         seek,
         () => {
           set(false)
-          seek(end ?? nativeDuration!)
+          seek(stop)
           wantsPlay.current = false
           finish.current?.()
         },
@@ -284,7 +322,6 @@ export function AudioPlayer({
     return () => cancelAnimationFrame(frame)
   }, [animate, onPosition])
   const allPeaks = audio.data?.values ?? []
-  const total = nativeDuration ?? duration
   const peaksData = useMemo(
     () =>
       !peaks && end != null && total > 0
@@ -308,7 +345,7 @@ export function AudioPlayer({
     }
     if (playing) return node.pause()
     if (node.currentTime < start || node.currentTime >= stop - 0.02) node.currentTime = start
-    return node.play()
+    return node.play().catch(playbackError)
   }
   function jump(t: number) {
     if (native.current) {
@@ -326,13 +363,14 @@ export function AudioPlayer({
     handled.current = jumpTo
     const t = Math.max(start, Math.min(stop || jumpTo.time, jumpTo.time))
     jump(t)
-    if (!jumpTo.play || playing) return
+    // Replacing the stream pauses the element before React receives the pause event.
+    if (!jumpTo.play || (playing && (native.current || !ref.current?.paused))) return
     wantsPlay.current = true
     ended.current = false
     if (native.current) {
       set(true)
       void native.current.play(t)
-    } else void ref.current?.play().catch(report)
+    } else void ref.current?.play().catch(playbackError)
   }, [jumpTo, ready])
   useEffect(() => {
     onPlayingChange?.(playing)
@@ -343,12 +381,44 @@ export function AudioPlayer({
     if (!ready) return report(audio.error)
     Promise.resolve(playButton.current()).catch(report)
   }, [toggleRequested, ready, audio.error, onToggleHandled])
+  function waveform(values: number[] | undefined, pending: boolean, label = '') {
+    return (
+      <div className="wave">
+        {pending ? (
+          <small>正在读取波形…</small>
+        ) : !values || (label && !values.length) ? (
+          <small>无法载入波形</small>
+        ) : (
+          <Bars values={values} fraction={frac} />
+        )}
+        <input
+          type="range"
+          aria-label={label + '播放位置'}
+          min="0"
+          max="1"
+          step="any"
+          aria-valuetext={clock(position) + ' / ' + clock(stop)}
+          onKeyDown={(event) => {
+            if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return
+            event.preventDefault()
+            const delta = event.shiftKey ? 5 : span > 60 ? 1 : 0.1
+            jump(
+              Math.max(start, Math.min(stop, position + (event.key === 'ArrowLeft' ? -delta : delta))),
+            )
+          }}
+          value={frac}
+          onChange={(e) => jump(start + Number(e.target.value) * span)}
+        />
+      </div>
+    )
+  }
   return (
     <div className="player" data-engine={engine ? 'native' : 'web'}>
       <audio
         ref={ref}
         onPlay={(e) => {
           ended.current = false
+          if (stream) activeStream = e.currentTarget
           document.querySelectorAll('audio').forEach((n) => {
             if (n !== e.currentTarget) n.pause()
           })
@@ -367,7 +437,7 @@ export function AudioPlayer({
       />
       <Button
         aria-label={playing ? '暂停' : '播放'}
-        className="plain"
+        className="plain playbackToggle"
         disabled={!ready}
         title={engine ? '原生音频' : '浏览器音频'}
         onClick={play}
@@ -378,27 +448,16 @@ export function AudioPlayer({
         {showPlayLabel && (playing ? '暂停' : '播放')}
       </Button>
       <small>{clock(Math.max(start, position))}</small>
-      <div className="wave">
-        {audio.error ? <small>无法载入波形</small> : <Bars values={peaksData} fraction={frac} />}
-        <input
-          type="range"
-          aria-label="播放位置"
-          min="0"
-          max="1"
-          step="any"
-          aria-valuetext={clock(position) + ' / ' + clock(stop)}
-          onKeyDown={(event) => {
-            if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return
-            event.preventDefault()
-            const delta = event.shiftKey ? 5 : span > 60 ? 1 : 0.1
-            jump(
-              Math.max(start, Math.min(stop, position + (event.key === 'ArrowLeft' ? -delta : delta))),
-            )
-          }}
-          value={frac}
-          onChange={(e) => jump(start + Number(e.target.value) * span)}
-        />
-      </div>
+      {lanes ? (
+        <div className="stemWaves">
+          {lanes.map(({ label, peaks: key }, i) => (
+            <div className="stemLane" key={key}>
+              <b>{label}</b>
+              {waveform(envelopes[i].data, envelopes[i].isPending, label)}
+            </div>
+          ))}
+        </div>
+      ) : waveform(audio.error ? undefined : peaksData, !!peaks && audio.isPending)}
       <small>{clock(stop)}</small>
       <Pop.Root>
         <Pop.Trigger

@@ -22,9 +22,10 @@ BUNDLED={'silero.onnx':'4cbf549b8326f60f80f2536d9eefeb450a9abe83365a098031c89719
 transfer={'state':'idle'}
 cancel=threading.Event()
 verified={}
+# On Windows a concurrent reader can prevent os.replace from saving the theme.
+_config_lock=threading.RLock()
 def prefs():
-    return load(CONFIG,{})
-_config_lock=threading.Lock()
+    with _config_lock:return load(CONFIG,{})
 def change(**updates):
     with _config_lock:save(CONFIG,{**prefs(),**updates})
 def base():
@@ -77,14 +78,14 @@ def worker_env(cfg,action):
     if cfg['device']=='cuda': tag='cu128'
     if cfg['device']=='cpu' and engine('cpu'): tag='cpu'
     package=engine(tag)
-    if required and not package: raise ValueError('请到首页选择并配置计算环境')
+    if required and not package: raise ValueError('请到「环境配置」选择并配置计算环境')
     if package:env['PYTHONPATH']=str(package)+os.pathsep+str(ROOT/'vendor')
     separator=cfg.get('separator','ht')
     if separator not in SEPARATORS:raise ValueError('请选择可用的分离模型')
     for key,required in [(separator,action=='process' and not cfg['clean']),('asr',cfg['mode']=='roles' and cfg['asr'] and not cfg['japanese'])]:
         if not required:continue
         path=resolve_model(key)
-        if not path: raise ValueError('请到首页下载或导入 '+SEPARATORS.get(key,'Whisper small')+'（'+MODEL[key][0].name+'）')
+        if not path: raise ValueError('请到「环境配置」下载或导入 '+SEPARATORS.get(key,'Whisper small')+'（'+MODEL[key][0].name+'）')
         if path:env['VOICE_'+key.upper()]=str(path)
     return env
 def local_paths():
@@ -97,6 +98,21 @@ def local_paths():
     entries.update({key:resolve_model(key) for key in MODEL})
     entries.update({key:MODELS/key for key,sha in BUNDLED.items() if valid(MODELS/key,sha)})
     return {key:p for key,p in entries.items() if p and p.exists()}
+
+WORKFLOWS = ('irodori', 'qwen', 'rvc', 'seed', 'books')
+ENGINES = ('irodori', 'rvc')
+
+
+def enabled(name, cfg=None):
+    flags = (prefs() if cfg is None else cfg).get('capabilities', {})
+    return not isinstance(flags, dict) or flags.get(name) is not False
+
+
+def workflow_state(cfg):
+    seen = cfg.get('guidedWorkflows', [])
+    return dict(capabilities={k: enabled(k, cfg) for k in ENGINES},
+                guidedWorkflows=[k for k in WORKFLOWS if isinstance(seen, list) and k in seen])
+
 
 def info():
     cfg=prefs()
@@ -113,7 +129,7 @@ def info():
                 bundled={k:valid(MODELS/k,v) for k,v in BUNDLED.items()},
                 collapsed=cfg.get('collapsed',True),panels=cfg.get('panels',{}),sidebarWidth=cfg.get('sidebarWidth',340),
                 bookWidth=cfg.get('bookWidth',220),voiceWidth=cfg.get('voiceWidth',314),
-                locations={key:str(p) for key,p in paths.items()},transfer=transfer)
+                locations={key:str(p) for key,p in paths.items()},transfer=transfer,**workflow_state(cfg))
 def report(**kw):
     global transfer
     transfer={**transfer,**kw}

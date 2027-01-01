@@ -1,0 +1,745 @@
+/* Palette and slanted surfaces adapted from BA Frontend Style.
+   See public/licenses/ba-frontend-style.txt for the distributed notice. */
+
+/* The miniature layouts also appear in the default skin. */
+.skinPreview {
+  display: grid;
+  gap: 5px;
+  height: clamp(68px, 9cqw, 105px);
+  grid-template-columns: 24% 1fr 1fr;
+  padding: 10px;
+  background: #e7ebf0;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.skinPreview i {
+  background: white;
+  border-radius: 3px;
+}
+.skinPreview i:first-child {
+  grid-row: span 2;
+  background: linear-gradient(#fafafa 16%, #cce8fb 16% 33%, #fafafa 33%);
+}
+.skinPreview i:nth-child(3) {
+  background: linear-gradient(#0e6fa4 26%, white 26%);
+}
+.skinPreview.azure {
+  background:
+    linear-gradient(120deg, transparent 30%, #ffffff70 30% 46%, transparent 46%),
+    linear-gradient(30deg, #eafaff, #75cfff);
+}
+.skinPreview.azure i {
+  transform: skewX(-9deg);
+  box-shadow: 0 2px 0 #30599032;
+  background: linear-gradient(115deg, white 68%, #d5f5ff 68%);
+}
+.skinPreview.azure i:first-child {
+  background: linear-gradient(#2d4c72 16%, #72daff 16% 33%, #2d4c72 33%);
+}
+.skinPreview.azure i:last-child {
+  background: linear-gradient(115deg, white 62%, #ffdc54 62%);
+}
+
+:root.azure[data-accent] {
+  color-scheme: light;
+  --ink: #213d60;
+  --muted: #506987;
+  --border: #b9cde0;
+  --line: #d7e5f1;
+  --brand: #087bb4;
+  --rx-ink: #006799;
+  --teal: var(--brand);
+  --accent: var(--brand);
+  --ground: #eff7fe;
+  --soft: #edf5fd;
+  --paper: var(--ground);
+  --surface: #fff;
+  --highlight: #d3f1ff;
+  --edge: var(--line);
+  --tint: var(--soft);
+  --ba-sky: #72daff;
+  --ba-yellow: #ffda49;
+  --ba-deep: #203b60;
+  --ba-shadow: 0 3px 0 #355c8614, 0 5px 18px #305c8310;
+  --ba-chrome: #ffffffdf;
+  --ba-rail: #244364;
+  --ba-haze: #afe6ff;
+  --ba-facet: #ffffff75;
+}
+:root.azure.night {
+  color-scheme: dark;
+  --ink: #e6f4ff;
+  --muted: #acc3dd;
+  --border: #3f5b76;
+  --line: #324d68;
+  --brand: #137ab3;
+  --rx-ink: #77dcff;
+  --ground: #102338;
+  --soft: #203b57;
+  --surface: #182f49;
+  --highlight: #244e6d;
+  --ba-chrome: #152c46f2;
+  --ba-shadow: 0 3px 0 #00112f42, 0 5px 18px #07182532;
+  --ba-rail: #0e2036;
+  --ba-haze: #1e567a;
+  --ba-facet: #a6eaff0e;
+}
+.azure body {
+  background: var(--ground);
+}
+.azure #titlebar {
+  background:
+    linear-gradient(
+      119deg,
+      transparent 72%,
+      var(--highlight) 72% 73%,
+      transparent 73% 73.4%,
+      var(--soft) 73.4%
+    ),
+    var(--surface);
+  box-shadow: inset 0 -1px var(--line);
+}
+.azure #drag {
+  min-width: 0;
+}
+.azureTitle {
+  /* Compensate for the transparent left and bottom margins in the supplied wordmark. */
+  width: 155px;
+  min-width: 0;
+  height: 48px;
+  object-fit: contain;
+  object-position: left center;
+  margin-left: -10px;
+  pointer-events: none;
+}
+.azure.night .azureTitle {
+  filter: invert(1) hue-rotate(180deg);
+}
+.azure #drag em {
+  border-radius: 3px;
+  font-weight: bold;
+}
+.azure #titlebar #toggleTree[aria-expanded='true'] .ico {
+  background: linear-gradient(90deg, transparent 65%, var(--ba-sky) 65% 89%, transparent 89%) center/100%
+    72% no-repeat;
+}
+.azure #titlebar #queueChip {
+  background: var(--surface);
+  border-color: var(--border);
+  border-radius: 5px;
+  box-shadow: 0 2px 0 #28487014;
+}
+.azure #queueChip #queueCount {
+  color: var(--ba-deep);
+  background: var(--ba-sky);
+  border-radius: 3px;
+}
+.azure #rail {
+  background:
+    linear-gradient(118deg, transparent 57%, #64b9ff09 57% 72%, transparent 72%),
+    linear-gradient(168deg, #4193d325, transparent 52%), var(--ba-rail);
+  padding-top: 8px;
+}
+.azure #rail button {
+  color: #e0efff;
+  isolation: isolate;
+  border-radius: 4px;
+}
+.azure #rail button:not(.chosen):hover {
+  background: #88c7fd21 !important;
+  color: white;
+}
+.azure #rail button .ico {
+  transform: skewX(-7deg);
+  stroke-width: 1.9;
+}
+.azure #rail button:not(.chosen) .ico { color: #91e4ff; }
+.azure #rail :is(#home, #setup, #training, #cover, #github, #library, #reader, #about) .ico {
+  fill: #72daff38;
+}
+.azure .setupIndicator {
+  border-radius: 3px;
+  transform: skewX(-9deg);
+  background: var(--muted);
+  color: var(--surface);
+}
+.azure .setupIndicator[data-state='ready'] { background: var(--ba-sky); color: #153356; }
+.azure .setupIndicator[data-state='partial'] {
+  border-color: var(--rx-ink);
+  background: linear-gradient(90deg, var(--rx-ink) 50%, transparent 50%);
+}
+.azure .setupIndicator[data-state='checking'] { background: transparent; }
+.azure .setupIndicator[data-state='error'] { background: #be3658; color: white; }
+.azure #rail button.chosen,
+.azure #rail button.chosen:hover {
+  background: transparent !important;
+  color: #153356;
+  font-weight: 750;
+}
+.azure #rail button.chosen::before {
+  inset: 1px 2px;
+  height: auto;
+  width: auto;
+  background: var(--ba-sky);
+  border-radius: 4px;
+  box-shadow: 0 3px 0 #001e3e44;
+  transform: skewX(-8deg);
+  z-index: -1;
+}
+.azure body:not(.compact) #rail button.chosen::after {
+  content: '';
+  position: absolute;
+  top: 1px;
+  right: 11px;
+  width: 5px;
+  height: calc(100% - 2px);
+  background: #fff8;
+  transform: skewX(-8deg);
+}
+.azure #rail button:focus-visible {
+  outline: 2px solid var(--ba-yellow);
+  outline-offset: -2px;
+}
+.azure #surface {
+  border: 0;
+  border-radius: 0;
+  background: var(--ground);
+}
+.azure #tree,
+.azure #statusbar {
+  background: var(--ba-chrome);
+  color: var(--muted);
+  border-color: var(--line);
+}
+.azure #statusbar > div {
+  color: var(--ink);
+}
+.azure #main:not(.reader, .home) {
+  background:
+    linear-gradient(112deg, transparent 65%, var(--ba-facet) 65% 72%, transparent 72%),
+    linear-gradient(165deg, color-mix(in srgb, var(--ba-haze) 33%, transparent), transparent 330px),
+    var(--ground);
+}
+.azure #main.extract footer {
+  background: var(--ground);
+  box-shadow: 0 8px 0 4px var(--ground);
+}
+/* Allow for the italic last glyph inside the heading's ellipsis clip. */
+.azure #main:not(.reader) h1:not(.ghMarkdown *) {
+  padding-inline-end: 0.22em;
+}
+.azure #main:not(.reader) h1,
+.azure .settingsCategory h2 {
+  color: var(--ink);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  font-style: italic;
+}
+.azure #main :is(.box, .panel, .ghItem),
+.azure #main .settingsCategory .box {
+  border-color: var(--line);
+  border-radius: 8px;
+  box-shadow: var(--ba-shadow);
+}
+.azure #main .sectionhead > b:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+.azure #main .sectionhead > b:first-child::before {
+  content: '';
+  width: 5px;
+  height: 1em;
+  flex-shrink: 0;
+  transform: skew(-12deg);
+  background: var(--ba-sky);
+}
+.azure .settingsRail {
+  background: var(--ba-chrome);
+}
+.azure #main .settingsRail > button[aria-current] {
+  background: var(--highlight);
+  box-shadow: inset 4px 0 var(--ba-sky);
+}
+.azure :is(dialog, .appMenu, .rxPopup, #queuePanel, .overlay > .box) {
+  border-color: var(--line);
+  border-radius: 9px;
+  box-shadow:
+    0 12px 48px #051d3940,
+    0 3px 0 #1c476225;
+}
+.azure dialog::backdrop {
+  background: #12284b76;
+}
+.azure :is(input, textarea, select, .rxTrigger) {
+  border-color: var(--border);
+}
+.azure :is(button, [role='option']):focus-visible {
+  outline-color: var(--rx-ink);
+}
+.azure #main button.primary,
+.azure #tree button.primary,
+.azure dialog button.primary,
+.azure .overlay button.primary {
+  border-color: transparent;
+  border-radius: 5px;
+  font-weight: 700;
+  color: #163451;
+  background:
+    linear-gradient(115deg, transparent 76%, #ffffff29 76% 82%, transparent 82% 84%, #ffffff2b 84%),
+    var(--ba-sky);
+  box-shadow:
+    0 2px 0 #3892c3,
+    0 3px 6px #16578517;
+}
+.azure button.primary:enabled:hover {
+  filter: brightness(1.06);
+}
+.azure button.primary:enabled:active {
+  translate: 0 1px;
+  filter: brightness(0.96);
+}
+.azure #main button.primary:disabled {
+  opacity: 0.55;
+}
+.azure.night
+  :is(#main, #tree, #titlebar, dialog, .appMenu)
+  button:not(.primary, .sliderSwitch, #quit):enabled:hover {
+  background-color: var(--highlight) !important;
+}
+.azure #root .sliderSwitch[data-state='checked'] {
+  background: var(--brand);
+}
+.azure .meter {
+  height: 8px;
+  background: var(--highlight);
+  box-shadow: inset 0 1px 0 #145a8726;
+}
+.azure .meter,
+.azure .meter > div {
+  border-radius: 0;
+  --cut: min(4px, 50%);
+  clip-path: polygon(var(--cut) 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%);
+}
+.azure .meter > div {
+  background:
+    linear-gradient(117deg, transparent 42%, #ffffffb3 42% 55%, transparent 55% 66%, #ffffff80 66% 73%, transparent 73%)
+      right center / 36px 100% no-repeat,
+    linear-gradient(90deg, var(--brand), #12a7e5 65%, var(--ba-sky));
+}
+.azure .meterLine > small {
+  color: var(--rx-ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.azure #main .flowSteps button:disabled {
+  opacity: 1;
+}
+.azure #main .flowSteps button[aria-current='step'] span {
+  color: var(--ba-deep);
+  background: var(--ba-yellow);
+  border-color: transparent;
+}
+.azure #main .ghItem:hover {
+  border-color: var(--rx-ink);
+}
+.azure #voiceGrid .voiceCard[aria-current='true'] {
+  box-shadow: inset 4px 0 var(--ba-sky);
+}
+.azure #main .trackBox {
+  background: var(--ba-deep);
+  color: white;
+}
+.azure #main .trackBox small {
+  color: #dceeff;
+}
+.azure #main .trackBox .player {
+  color: var(--ba-sky);
+  background: transparent;
+}
+.azure .player {
+  --wave-start: #1652aa;
+  --wave-end: #00afe8;
+  --wave-rest: #86afcd;
+  --wave-head: var(--ba-deep);
+  border-radius: 6px;
+  background:
+    linear-gradient(115deg, var(--highlight) 56px, transparent 56px 60px, var(--highlight) 60px 63px, transparent 63px),
+    linear-gradient(105deg, var(--soft), var(--ground));
+}
+.azure.night .player,
+.azure .trackBox .player {
+  --wave-start: #329cff;
+  --wave-end: #66efff;
+  --wave-rest: #537999;
+  --wave-head: #e3f8ff;
+}
+.azure .player button.plain.playbackToggle {
+  transform: skewX(-8deg);
+  border-radius: 5px;
+  color: var(--ba-deep);
+  background: linear-gradient(115deg, transparent 68%, #ffffff52 68% 78%, transparent 78%), var(--ba-sky);
+  box-shadow: 0 2px 0 #328abc;
+}
+.azure .player .playbackToggle svg {
+  transform: skewX(8deg);
+}
+.azure .player .playbackToggle:enabled:active {
+  translate: 0 1px;
+  box-shadow: none;
+}
+.azure .player > small:first-of-type {
+  color: var(--rx-ink);
+  font-weight: 700;
+}
+.azure .player .bars svg {
+  stroke-width: 3;
+  stroke-linecap: square;
+}
+.azure .player .bars path:first-child {
+  stroke: var(--wave-rest);
+  opacity: 0.78;
+}
+.azure .player .bars i {
+  background: var(--wave-head);
+  box-shadow: 0 0 0 1px #ffffff50;
+}
+.azure .player .bars i::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 7px;
+  height: 7px;
+  transform: translate(-50%, -20%) rotate(45deg);
+  border: 1px solid var(--ba-deep);
+  border-radius: 1px;
+  background: var(--ba-yellow);
+}
+.azure #ttsOutput .bars {
+  background: linear-gradient(90deg, var(--wave-rest) 1px, transparent 1px) left bottom / 5% 3px repeat-x;
+}
+.azure #main .trackBox button[aria-pressed='true'] {
+  background: var(--ba-sky);
+  color: var(--ba-deep);
+}
+.azure #main .ghBuiltin {
+  background: var(--highlight);
+  color: var(--rx-ink);
+}
+.azure #main .mtWave[data-active='true'] {
+  outline-color: var(--ba-sky);
+}
+.azure #toast {
+  background: var(--ba-deep);
+  color: white;
+  border-left: 4px solid var(--ba-sky);
+}
+
+/* Sky, glass planes and a dot screen, kept away from text editing surfaces. */
+.azure #main.home {
+  background:
+    linear-gradient(
+      119deg,
+      transparent 75%,
+      var(--ba-facet) 75% 80%,
+      transparent 80% 81%,
+      var(--ba-facet) 81%
+    ),
+    linear-gradient(
+      58deg,
+      var(--ba-facet) 14%,
+      transparent 14% 19%,
+      var(--ba-facet) 19% 24%,
+      transparent 24%
+    ),
+    radial-gradient(circle, #529ed629 1px, transparent 1.5px) 0 0/13px 13px,
+    linear-gradient(155deg, var(--ba-haze), var(--ground) 54%, var(--ba-haze));
+}
+.azure .workflowHome {
+  margin-top: clamp(8px, 6vh, 78px);
+}
+.azure #main .workflowHome h1 {
+  font-size: clamp(26px, 3.2cqi, 36px);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  line-height: 1.3;
+}
+.azure .workflowHome h1::before {
+  content: '';
+  width: 10px;
+  height: 0.96em;
+  transform: skew(-13deg);
+  margin-left: 5px;
+  background: var(--ba-yellow);
+  box-shadow: 5px 0 0 var(--surface);
+}
+.azure .workflowHome p {
+  color: var(--ink);
+  margin: 8px 0 24px;
+}
+.azure .workflowGrid {
+  gap: 22px;
+  padding: 0 6px;
+}
+.azure #main .workflowCard {
+  position: relative;
+  isolation: isolate;
+  box-shadow: none;
+  border: 0;
+  border-radius: 0;
+  background: none !important;
+  padding: clamp(18px, 2.2cqi, 24px) clamp(24px, 3cqi, 34px) 17px;
+  --flow: #28bdec;
+}
+.azure #main .workflowCard[data-flow='qwen'] {
+  --flow: #16b9b5;
+}
+.azure #main .workflowCard[data-flow='rvc'] {
+  --flow: #458cff;
+}
+.azure #main .workflowCard[data-flow='seed'] {
+  --flow: #9884f1;
+}
+.azure #main .workflowCard[data-flow='books'] {
+  --flow: #f2b23c;
+}
+.azure #main .workflowCard::before {
+  content: '';
+  position: absolute;
+  inset: 0 2px;
+  z-index: -1;
+  border-radius: 10px;
+  transform: skew(-4deg);
+  border: 2px solid var(--surface);
+  background:
+    linear-gradient(
+      120deg,
+      transparent 67%,
+      color-mix(in srgb, var(--flow) 7%, transparent) 67% 72%,
+      transparent 72% 73%,
+      color-mix(in srgb, var(--flow) 11%, transparent) 73%
+    ),
+    linear-gradient(150deg, transparent 80%, color-mix(in srgb, var(--flow) 10%, transparent) 80%),
+    var(--surface);
+  box-shadow:
+    0 4px 0 #204c822b,
+    0 8px 20px #224a8012,
+    inset 6px 0 var(--flow);
+}
+.azure #main .workflowCard:is(:hover, :focus-visible)::before {
+  border-color: var(--flow);
+  box-shadow:
+    0 4px 0 var(--flow),
+    0 8px 24px #24486323;
+}
+.azure .flowTitle {
+  gap: 9px;
+}
+.azure .flowTitle strong {
+  font-weight: 800;
+  font-size: 1.57em;
+  font-style: italic;
+}
+.azure .flowTitle > span:first-child {
+  display: none;
+}
+.azure .flowTitle > span:last-child {
+  color: var(--ink);
+  font-size: 0.87em;
+  font-weight: 600;
+  line-height: 1.8;
+  background: color-mix(in srgb, var(--flow) 16%, var(--surface));
+  padding: 0 8px;
+  border-radius: 4px;
+}
+.azure .flowTitle,
+.azure .flowBody,
+.azure .flowLanguage {
+  margin-right: 30%;
+}
+.azure .flowBody {
+  margin-top: 14px;
+}
+.azure .flowFoot {
+  margin-top: 14px;
+  padding-top: 11px;
+}
+.azure .flowFoot b {
+  background: var(--ba-deep);
+  color: #fff;
+  border-radius: 4px;
+  padding: 5px 11px 5px 14px;
+  font-size: 1.02em;
+  transform: skew(-9deg);
+}
+.azure .workflowCard:is(:hover, :focus-visible) .flowFoot b {
+  color: var(--ba-deep);
+  background: var(--ba-yellow);
+}
+.azure.night .flowFoot b {
+  background: var(--ba-sky);
+  color: var(--ba-deep);
+}
+.workflowArt {
+  position: absolute;
+  width: 26%;
+  right: 6%;
+  top: calc(50% - 27px);
+  transform: translateY(-50%) rotate(-8deg);
+  pointer-events: none;
+  filter: drop-shadow(0 5px 0 #19396620);
+}
+@container (width < 830px) {
+  .azure .flowTitle {
+    margin-right: 22%;
+  }
+  .workflowArt {
+    width: 22%;
+  }
+}
+@container (width < 710px) {
+  .workflowArt {
+    max-width: 116px;
+  }
+  .azure .workflowGrid {
+    gap: 16px;
+  }
+}
+@container (width < 420px) {
+  .azure .flowTitle,
+  .azure .flowBody,
+  .azure .flowLanguage {
+    margin-right: 0;
+  }
+  .workflowArt {
+    display: none;
+  }
+  .azure #main .workflowCard::before {
+    transform: skew(-2deg);
+  }
+}
+@media (max-height: 900px) {
+  .azure .workflowHome {
+    margin-top: 0;
+  }
+  .azure .workflowHome p {
+    margin-bottom: 16px;
+  }
+  .azure #main .workflowCard {
+    padding-block: 15px;
+  }
+  .azure .flowBody {
+    margin-top: 10px;
+  }
+  .azure .flowFoot {
+    margin-top: 9px;
+    padding-top: 9px;
+  }
+}
+
+/* The cursor is local. Resize handles, tracks, text and disabled controls keep their native cursors. */
+.azureCursor
+  :is(#rail, #titlebar, #main:not(.reader), #tree, dialog, .appMenu)
+  button:enabled:not(.mixTimeline *, [draggable='true']) {
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='30' viewBox='0 0 29 30'%3E%3Cpath fill='%2372daff' stroke='white' stroke-width='4' stroke-linejoin='round' d='M3 3L24 14L15 16L11 25Z'/%3E%3Cpath fill='%2372daff' stroke='%23274165' stroke-width='2' stroke-linejoin='round' d='M3 3L24 14L15 16L11 25Z'/%3E%3Cpath fill='%23ffdb48' stroke='%23274165' d='M18 19L26 24L19 27Z'/%3E%3C/svg%3E")
+      3 3,
+    pointer;
+}
+.azureMotion #main:not(.reader) {
+  animation: azurePage 0.2s ease-out;
+}
+.azureMotion .workflowArt {
+  transition: transform 0.22s ease-out;
+}
+.azureMotion .workflowCard:is(:hover, :focus-visible) .workflowArt {
+  transform: translateY(-54%) rotate(-3deg);
+}
+.azureMotion #queueCount.taskComplete {
+  animation: azureDone 0.6s ease-out;
+}
+@keyframes azurePage {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes azureDone {
+  30% {
+    background: var(--ba-yellow);
+    transform: scale(1.24);
+    box-shadow: 0 0 0 5px #72daff44;
+  }
+}
+.azureBurst {
+  position: fixed;
+  width: 0;
+  height: 0;
+  z-index: 2147483647;
+  pointer-events: none;
+}
+.azureBurst::before,
+.azureBurst::after {
+  content: '';
+  position: absolute;
+  inset: -23px;
+  border-radius: 50%;
+  border: 2px solid #20bfff;
+  box-shadow: 0 0 6px #54cbff;
+  animation: azureRing 0.42s ease-out both;
+}
+.azureBurst::after {
+  inset: -14px;
+  border-color: white;
+  animation-duration: 0.32s;
+  background: #73dcff66;
+}
+.azureBurst i {
+  position: absolute;
+  left: -4px;
+  top: -5px;
+  width: 8px;
+  height: 10px;
+  background: #26c0ff;
+  clip-path: polygon(12% 0, 100% 66%, 0 100%);
+  animation: azureShard 0.5s ease-out both;
+  --angle: 16deg;
+}
+.azureBurst i:nth-child(2) {
+  --angle: 95deg;
+  background: #ffc929;
+}
+.azureBurst i:nth-child(3) {
+  --angle: 153deg;
+  height: 7px;
+}
+.azureBurst i:nth-child(4) {
+  --angle: 226deg;
+  background: #83edff;
+}
+.azureBurst i:nth-child(5) {
+  --angle: 303deg;
+  height: 6px;
+}
+@keyframes azureRing {
+  from {
+    transform: scale(0.2);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+@keyframes azureShard {
+  from {
+    transform: rotate(var(--angle)) translateY(-5px);
+  }
+  to {
+    transform: rotate(var(--angle)) translateY(-39px) rotate(90deg) scale(0.45);
+    opacity: 0;
+  }
+}

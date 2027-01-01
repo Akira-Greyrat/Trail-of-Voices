@@ -79,7 +79,8 @@ class RoleTraining(unittest.TestCase):
         voice=fit.publish(self.uid,self.task)
         self.assertEqual(voice,fit.publish(self.uid,self.task))
         self.assertEqual(voice['base'],'v5-small')
-        self.assertEqual(len(fit.tts.records(fit.tts.VOICES)),1)
+        published = [v for v in fit.tts.records(fit.tts.VOICES) if not v.get('builtin')]
+        self.assertEqual([v['id'] for v in published], [voice['id']])
         file.write_bytes(b'bad')
         with self.assertRaises(HTTPException):
             fit.publish(self.uid,self.task)

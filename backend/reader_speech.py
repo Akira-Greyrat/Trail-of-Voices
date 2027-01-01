@@ -89,7 +89,7 @@ def model_for(state, voice):
             if model == 'v5-int8' or (voice.get('base') and voice['base'] != tts.engine.base_id(model)):
                 continue
         return model
-    raise HTTPException(400, '没有匹配的基础模型，请更换选词音色或到首页配置生成环境。')
+    raise HTTPException(400, '没有匹配的基础模型，请更换选词音色或到「环境配置」配置生成环境。')
 
 
 def prepare(req):

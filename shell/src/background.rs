@@ -1,5 +1,6 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{
+    image::Image,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Manager, WebviewWindow, WindowEvent,
@@ -8,6 +9,10 @@ use windows::{
     core::HSTRING,
     Data::Xml::Dom::XmlDocument,
     UI::Notifications::{ToastNotification, ToastNotificationManager},
+    Win32::{
+        Foundation::{LPARAM, WPARAM},
+        UI::WindowsAndMessaging::{SendMessageW, ICON_BIG, ICON_SMALL, WM_GETICON, WM_SETICON},
+    },
 };
 
 #[derive(Default)]
@@ -41,9 +46,37 @@ pub fn observe(win: &WebviewWindow) {
     });
 }
 
-fn configure(app: &AppHandle, enabled: bool) -> tauri::Result<()> {
+fn window_icon<'a>(app: &'a AppHandle, name: &str) -> Option<Image<'a>> {
+    match name {
+        "azure" => Some(tauri::include_image!("icons/azure.ico")),
+        "endfield" => Some(tauri::include_image!("icons/endfield.ico")),
+        _ => app.default_window_icon().cloned(),
+    }
+}
+
+fn configure(app: &AppHandle, enabled: bool, name: &str) -> tauri::Result<()> {
+    let image = window_icon(app, name);
+    if let (Some(window), Some(icon)) = (app.get_webview_window("main"), image.as_ref()) {
+        window.set_icon(icon.clone())?;
+        // Tao updates ICON_SMALL only. Share the window-owned handle with the
+        // taskbar and Alt+Tab on the same UI thread. Never destroy this handle.
+        let hwnd = window.hwnd()?;
+        unsafe {
+            let icon = SendMessageW(hwnd, WM_GETICON, Some(WPARAM(ICON_SMALL as _)), None);
+            if icon.0 != 0 {
+                SendMessageW(hwnd, WM_SETICON, Some(WPARAM(ICON_BIG as _)), Some(LPARAM(icon.0)));
+            }
+        }
+    }
     if let Some(tray) = app.tray_by_id("background") {
-        tray.set_visible(enabled)?;
+        // Windows unregisters hidden icons. Re-register before updating the image.
+        let visible = app.state::<Background>().0.load(Ordering::Relaxed);
+        if visible != enabled {
+            tray.set_visible(enabled)?;
+        }
+        if enabled {
+            tray.set_icon(image)?;
+        }
     } else if enabled {
         let open = MenuItem::with_id(app, "restore", "显示主窗口", true, None::<&str>)?;
         let exit = MenuItem::with_id(app, "exit", "退出声の軌跡", true, None::<&str>)?;
@@ -73,8 +106,8 @@ fn configure(app: &AppHandle, enabled: bool) -> tauri::Result<()> {
                     }
                 }
             });
-        if let Some(icon) = app.default_window_icon() {
-            tray = tray.icon(icon.clone());
+        if let Some(icon) = image {
+            tray = tray.icon(icon);
         }
         tray.build(app)?;
     }
@@ -85,8 +118,8 @@ fn configure(app: &AppHandle, enabled: bool) -> tauri::Result<()> {
 }
 
 #[tauri::command]
-pub fn tray_mode(app: AppHandle, enabled: bool) -> Result<(), String> {
-    configure(&app, enabled).map_err(|e| e.to_string())
+pub fn tray_mode(app: AppHandle, enabled: bool, icon: Option<String>) -> Result<(), String> {
+    configure(&app, enabled, icon.as_deref().unwrap_or("default")).map_err(|e| e.to_string())
 }
 
 fn toast(done: u32, failed: u32) -> windows::core::Result<()> {

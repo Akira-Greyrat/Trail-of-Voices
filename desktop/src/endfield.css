@@ -1,0 +1,557 @@
+/* The preview is visible before the skin is selected. */
+.skinPreview.endfield {
+  background: repeating-linear-gradient(-45deg, #e4e4e1 0 2px, #efefed 2px 6px);
+  border-radius: 2px;
+}
+.skinPreview.endfield i { border-radius: 1px; }
+.skinPreview.endfield i:first-child {
+  background: linear-gradient(#18191a 17%, #fffa00 17% 34%, #18191a 34%);
+}
+.skinPreview.endfield i:nth-child(3) {
+  background: linear-gradient(90deg, #fffa00 12%, #222 12% 100%) top / 100% 25% no-repeat, white;
+}
+.skinPreview.endfield i:last-child {
+  background: linear-gradient(135deg, white 55%, #fffa00 55%);
+}
+
+/* Keep fills separate from text accents and from legacy white-on-brand controls. */
+:root.ef[data-accent] {
+  --ground: #f4f4f2;
+  --surface: #fff;
+  --ink: #161616;
+  --muted: #5c5c5c;
+  --ef-key: #fffa00;
+  --ef-mark: #6b5d00;
+  --ef-case: #222324;
+  --ef-metal: #c4c5c3;
+  --ef-rail: #18191a;
+  --ef-mono: Consolas, 'Liberation Mono', monospace;
+  --ef-hatch: repeating-linear-gradient(-55deg, currentColor 0 2px, transparent 2px 5px);
+  --line: color-mix(in srgb, var(--ink) 14%, var(--surface));
+  --border: color-mix(in srgb, var(--ink) 29%, var(--surface));
+  --soft: color-mix(in srgb, var(--ink) 5%, var(--surface));
+  --brand: #373838;
+  --rx-ink: var(--ef-mark);
+  --rx-focus: color-mix(in srgb, var(--ef-mark) 22%, transparent);
+  --highlight: color-mix(in srgb, var(--ef-key) 17%, var(--surface));
+  --teal: var(--ef-mark);
+  --accent: var(--ef-mark);
+  --paper: var(--ground);
+  --edge: var(--line);
+  --tint: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+:root.ef.night[data-accent] {
+  --ground: #141414;
+  --surface: #202020;
+  --ink: #f2f2f2;
+  --muted: #aaa;
+  --brand: #696969;
+  --ef-mark: var(--ef-key);
+  --ef-rail: #101010;
+  --ef-case: #111;
+  --ef-metal: #545555;
+  --highlight: color-mix(in srgb, var(--ef-key) 12%, var(--surface));
+}
+:root.ef[data-tone='gold'] {
+  --ground: #efefe9;
+  --surface: #f9f9f5;
+  --ink: #151618;
+  --muted: #606266;
+  --ef-key: #c99700;
+  --ef-mark: #6b5100;
+}
+:root.ef.night[data-tone='gold'] {
+  --ground: #121316;
+  --surface: #191b1f;
+  --ink: #ebece8;
+  --muted: #a4a6ae;
+  --ef-key: #ffe100;
+  --ef-mark: var(--ef-key);
+}
+:root.ef[data-tone='rhine'] {
+  --ground: #f5f4ef;
+  --surface: #fbfaf7;
+  --ink: #181715;
+  --muted: #69635d;
+  --ef-key: #e46f24;
+  --ef-mark: #8f4714;
+}
+:root.ef.night[data-tone='rhine'] {
+  --ground: #171715;
+  --surface: #1f1e1b;
+  --ink: #eceae4;
+  --muted: #aba79e;
+  --ef-key: #f0893e;
+  --ef-mark: var(--ef-key);
+}
+
+/* Window chrome */
+.ef body, .ef #surface, .ef #main.extract footer {
+  background: var(--ground);
+  color: var(--ink);
+}
+.ef #surface { border: 0; border-radius: 0; }
+.ef #main.extract footer { box-shadow: 0 10px 0 4px var(--ground); }
+.ef #titlebar, .ef #tree, .ef #statusbar {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--muted);
+}
+.ef #titlebar { box-shadow: inset 0 -1px var(--line); }
+.ef #statusbar > div, .ef #titlebar button, .ef #titlebar #toggleTree {
+  color: var(--ink);
+}
+.ef #titlebar #hamburger {
+  color: white;
+  width: 48px;
+  height: 100%;
+  margin: 0;
+  border-radius: 0;
+  background: var(--ef-rail);
+}
+.ef #titlebar #hamburger:hover { background: #333 !important; }
+.ef #drag { min-width: 0; }
+.ef #drag .endfieldTitle {
+  width: 202px;
+  min-width: 0;
+  height: 100%;
+  object-fit: contain;
+  padding: 8px 24px 8px 2px;
+  pointer-events: none;
+  background: var(--ef-rail);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
+}
+.ef #drag em { flex: none; }
+.ef #drag em, .ef #titlebar #queueCount {
+  background: var(--ink);
+  color: var(--surface);
+  font: bold 12px var(--ef-mono);
+  border-radius: 1px;
+  padding: 3px 5px;
+}
+.ef #titlebar #queueChip {
+  background: var(--soft);
+  border-color: var(--line);
+  border-radius: 3px;
+}
+.ef #titlebar #queueChip.busy #queueCount {
+  background: var(--ef-key);
+  color: #111;
+}
+.ef #titlebar #toggleTree[aria-expanded='true'] { color: var(--rx-ink); }
+.ef #statusbar i { border-radius: 1px; }
+.ef #rail {
+  background: var(--ef-rail);
+  padding-top: 9px;
+  gap: 5px;
+}
+.ef #rail button {
+  isolation: isolate;
+  color: #dedede;
+  border-radius: 0;
+}
+.ef #rail button:not(.chosen):hover {
+  background: #ffffff16 !important;
+  color: white;
+}
+.ef #rail button.chosen, .ef #rail button.chosen:hover {
+  background: transparent !important;
+  color: #111;
+  font-weight: 750;
+}
+.ef #rail button.chosen::before {
+  inset: 0;
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  z-index: -1;
+  background: var(--ef-key);
+  clip-path: polygon(0 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%);
+}
+.ef body:not(.compact) #rail .chosen:not(.pending)::after {
+  content: '';
+  margin-left: auto;
+  width: 21px;
+  height: 11px;
+  background: var(--ef-hatch);
+}
+.ef #rail button:focus-visible { outline: 2px solid white; outline-offset: -3px; }
+.ef #rail .chosen:focus-visible { outline-color: #141414; }
+.ef #rail button:not(.chosen) .railSignal { stroke: var(--ef-key); }
+
+.ef .setupIndicator {
+  border: none;
+  border-radius: 0;
+  clip-path: polygon(0 0, 100% 0, 100% 72%, 72% 100%, 0 100%);
+  background: var(--muted);
+  color: var(--surface);
+}
+.ef .setupIndicator[data-state='ready'] {
+  background: var(--ef-case);
+  color: var(--ef-key);
+}
+.ef.night .setupIndicator[data-state='ready'] {
+  background: var(--ef-key);
+  color: var(--ef-case);
+}
+.ef .setupIndicator[data-state='partial'] {
+  background: linear-gradient(115deg, var(--ef-key) 48%, var(--ef-case) 51%);
+}
+.ef.night .setupIndicator[data-state='partial'] {
+  background: linear-gradient(115deg, var(--ef-key) 48%, var(--ef-metal) 51%);
+}
+.ef .setupIndicator[data-state='checking']::before {
+  display: block;
+  width: 2px;
+  box-shadow: -4px 0, 4px 0;
+}
+.ef .setupIndicator[data-state='error'] { background: #ba3036; color: white; }
+
+/* Keep the contour field outside the reading paper and editable project titles. */
+.ef #main:has(.efHeading) {
+  background-image: url('./assets/endfield-contours.svg');
+  background-position: top right;
+  background-size: min(72%, 650px) auto;
+  background-repeat: no-repeat;
+}
+.ef #main .efHeading {
+  flex: none;
+  max-width: 100%;
+  color: var(--ink);
+  line-height: 1.25;
+  font-weight: 800;
+}
+.ef #main h1.efHeading { font-size: 24px; }
+.ef .efHeadingLabel {
+  display: flex;
+  align-items: center;
+  gap: .45em;
+  margin-bottom: 4px;
+  font: 600 14px/1.1 'Segoe UI', Arial, sans-serif;
+  letter-spacing: .035em;
+  text-transform: uppercase;
+  user-select: none;
+}
+.ef .efHeadingLabel svg {
+  height: 1em;
+  color: color-mix(in srgb, var(--ink) 16%, var(--ground));
+  border-left: 3px solid var(--ef-key);
+}
+.ef #main h2.efHeading .efHeadingLabel {
+  font-size: 12px;
+  color: var(--muted);
+}
+.ef #main .settingsRail header { flex-wrap: wrap; }
+.ef #main .settingsRail .efHeadingLabel { font-size: 12px; }
+.ef #main .aboutBrand h1.efHeading {
+  font-family: inherit;
+  font-size: 30px;
+  letter-spacing: 0;
+}
+.ef #main .aboutBrand .efHeadingLabel { justify-content: center; }
+.ef #main .readingHub header:has(.efHeading),
+.ef #main .flowHeader:has(.efHeading) { flex-wrap: wrap; }
+@container (width < 780px) {
+  .ef #main h1.efHeading { font-size: 21px; }
+  .ef .efHeadingLabel { font-size: 12px; }
+}
+
+/* Workflows */
+.ef .workflowHome { max-width: 1120px; }
+.ef #main.home .workflowHome h1 {
+  font-size: clamp(24px, 3.3cqi, 35px);
+  font-weight: 800;
+}
+.ef .workflowHome .efHeadingLabel { font-size: clamp(16px, 1.8cqi, 19px); margin-bottom: 7px; }
+.ef #main .workflowCard[data-flow] {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--ink);
+  border-radius: 2px;
+  --flow: var(--ink);
+}
+.ef #main .workflowCard:is(:hover, :focus-visible) {
+  border-color: var(--ink);
+  box-shadow: 0 3px 0 var(--ef-key);
+}
+.ef .flowTitle > span:first-child { display: none; }
+.ef .flowTitle strong { font-size: 1.55em; font-weight: 760; }
+.ef :is(.flowTitle, .flowBody, .flowLanguage) { margin-right: 30%; }
+.ef .flowTitle > span:last-child {
+  font-size: .85em;
+  padding: 1px 7px;
+  color: var(--ink);
+  background: var(--soft);
+  border-left: 2px solid var(--border);
+}
+.ef .flowFoot b { color: var(--ink); gap: 8px; }
+.ef .flowFoot b .ico {
+  width: 27px;
+  height: 22px;
+  padding: 3px;
+  color: #141414;
+  background: var(--ef-key);
+}
+.efDiagram {
+  position: absolute;
+  width: 25%;
+  max-width: 150px;
+  top: calc(50% - 29px);
+  right: 4%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+@container (width < 420px) {
+  .ef .efDiagram { display: none; }
+  .ef :is(.flowTitle, .flowBody, .flowLanguage) { margin-right: 0; }
+  .ef .flowTitle > span:first-child { display: grid; border-radius: 2px; background: var(--ef-key); color: #141414; }
+}
+@media (max-height: 780px) {
+  .ef .workflowHome { margin-top: 0; }
+}
+
+/* Compact neutral controls. Keep the custom page palettes of the book reader. */
+.ef #main:not(.reader) h1:not(.ghMarkdown *), .ef .settingsCategory h2 {
+  font-weight: 780;
+  color: var(--ink);
+}
+.ef #main :is(.box, .panel, .ghItem, .shelfItem),
+.ef #main .settingsCategory .box,
+.ef #main .themeSamples button,
+.ef :is(dialog, .appMenu, .rxPopup, #queuePanel, .overlay > .box, .volumeMenu) {
+  border-color: var(--line);
+  border-radius: 3px;
+}
+.ef #main :is(.box, .panel, .ghItem, .shelfItem) { box-shadow: 0 2px 0 #00000008; }
+.ef :is(dialog, .appMenu, .rxMenu, .rxPopup, #queuePanel, .volumeMenu) {
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 8px 28px #0003;
+}
+.ef dialog::backdrop { background: #08080880; }
+.ef .rxOption { border-radius: 1px; }
+.ef .rxOption[data-highlighted] { box-shadow: inset 3px 0 var(--ef-key); }
+.ef #main .settingsRail > button[aria-current] {
+  background: var(--highlight);
+  color: var(--ink);
+  box-shadow: inset 4px 0 var(--ef-key);
+}
+.ef #main .themeSamples button[aria-pressed='true'] {
+  background: var(--highlight);
+  box-shadow: 0 0 0 1px var(--ef-mark);
+  border-color: var(--ef-mark);
+  color: var(--ink);
+}
+.ef #main .sectionhead > b:first-child {
+  border-left: 4px solid var(--ef-key);
+  padding-left: 9px;
+}
+.ef :is(button, input:not([type='range']), textarea, select, .choice .rxTrigger, .chip, .tag, .badge) {
+  border-radius: 2px;
+}
+.ef :is(input:not([type='range']), textarea, select, .choice .rxTrigger) {
+  border-color: var(--border);
+}
+.ef :is(button, input, textarea, select, [role='option'], [role='menuitem']):focus-visible {
+  outline: 2px solid var(--ef-mark);
+  outline-offset: 2px;
+}
+.ef.night :is(#main, #tree, #titlebar, dialog, .appMenu, #queuePanel)
+  button:not(.primary, .sliderSwitch, .playbackToggle, #quit):enabled:hover {
+  background-color: var(--soft) !important;
+}
+.ef :is(#main, #tree, dialog, .overlay, #queuePanel, .appMenu) button.primary,
+.ef button.primary {
+  color: var(--ef-button-text, #111);
+  /* Cut the paint only, keeping the focus outline and hit area intact. */
+  background: linear-gradient(-45deg, transparent 5px, var(--ef-button, var(--ef-key)) 5.7px) border-box;
+  border: 1px solid transparent;
+  font-weight: 700;
+  border-radius: 0;
+  box-shadow: none;
+}
+.ef button.primary:enabled:hover { filter: brightness(.93); }
+.ef button.primary:disabled {
+  --ef-button: color-mix(in srgb, var(--ef-key) 9%, var(--line));
+  --ef-button-text: var(--muted);
+  opacity: 1;
+}
+.ef :is(#root, dialog) .toggle .sliderSwitch {
+  border-radius: 3px;
+  background: var(--border);
+}
+.ef :is(#root, dialog) .toggle .sliderSwitch[data-state='checked'] {
+  background: var(--ef-key);
+  box-shadow: inset 0 0 0 1px #0003;
+}
+.ef .sliderSwitch .rxKnob { border-radius: 1px; background: #171717; }
+.ef.night .sliderSwitch[data-state='unchecked'] .rxKnob { background: white; }
+.ef #main :is(.ghTags span, .ghTags button, .flowSteps button, .takeItem, .source) {
+  border-radius: 2px;
+}
+.ef #main .flowSteps button:disabled { opacity: 1; }
+.ef #main .flowSteps span { border-radius: 2px; }
+.ef #main .flowSteps button[aria-current='step'] span {
+  color: #111;
+  background: var(--ef-key);
+  border-color: transparent;
+}
+.ef #main .takeItem.chosen, .ef #tree .row.active {
+  background: var(--highlight);
+  color: var(--ink);
+  box-shadow: inset 4px 0 var(--ef-key);
+}
+.ef :is(#titlebar #toggleTree, #tree #new, .box button.reveal, .source, .installed, .chip, .assetActions .using) {
+  color: var(--rx-ink);
+}
+.ef #main .trackBox {
+  background: var(--ef-rail);
+  color: #fafafa;
+}
+.ef #main .trackBox small { color: #cecece; }
+.ef #main .trackBox button[aria-pressed='true'] {
+  background: var(--ef-key);
+  color: #111;
+}
+.ef #toast {
+  border-radius: 2px;
+  color: white;
+  background: #18191a;
+  border-left: 4px solid var(--ef-key);
+}
+
+/* Audio monitor and task instruments. */
+.ef .player {
+  background: #1c1d1e;
+  border: 1px solid #353637;
+  border-radius: 3px;
+  color: var(--ef-key);
+  --wave-start: color-mix(in srgb, var(--ef-key) 75%, white);
+  --wave-end: var(--ef-key);
+}
+.ef .player > small, .ef #main .trackBox .player > small {
+  color: #d2d2d2;
+  font-family: var(--ef-mono);
+}
+.ef .player > small:first-of-type, .ef #main .trackBox .player > small:first-of-type {
+  color: var(--ef-key);
+}
+.ef .player button.plain.playbackToggle {
+  color: #111;
+  border-radius: 2px;
+  background: var(--ef-key);
+}
+.ef #main .player button.plain.volumeToggle {
+  color: #f2f2f2;
+  background: transparent;
+}
+.ef .player .bars svg { stroke-width: 3; stroke-linecap: square; }
+.ef .player .bars path:first-child { stroke: #828485; opacity: 1; }
+.ef .player .bars i { background: white; width: 1px; }
+.ef .player .bars i::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  width: 9px;
+  height: 5px;
+  background: white;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.ef .player .wave:focus-within { outline: 1px solid var(--ef-key); outline-offset: 3px; }
+.ef #ttsOutput .bars {
+  background: linear-gradient(90deg, #777 1px, transparent 1px) left bottom / 5% 3px repeat-x;
+}
+.ef .meter, .ef #queueMeter {
+  background: #363738;
+  border-radius: 0;
+}
+.ef .meter {
+  height: 8px;
+  position: relative;
+}
+.ef .meter > div, .ef #queueMeter i { border-radius: 0; background: var(--ef-key); }
+.ef .meter[aria-valuenow]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to left, var(--surface) 2px, transparent 2px) left / 5% 100%;
+  pointer-events: none;
+}
+.ef .meter[data-state='indeterminate'] > div, .ef #queueMeter.loading i {
+  color: #242424;
+  background: repeating-linear-gradient(-55deg, currentColor 0 3px, var(--ef-key) 3px 8px);
+  animation-duration: 1.3s;
+}
+.ef.reduced #queueMeter.loading i { margin: auto; }
+.ef .meterLine > small { font: bold 13px var(--ef-mono); color: var(--ink); }
+
+/* The ring and the six ticks share the pointer hotspot. */
+.efBurst {
+  position: fixed;
+  z-index: 2147483647;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  color: var(--ef-key);
+  filter: drop-shadow(0 0 1px #111) drop-shadow(0 0 3px currentColor);
+}
+.efBurst::before, .efBurst::after {
+  content: '';
+  position: absolute;
+  background: currentColor;
+}
+.efBurst::before {
+  inset: -21px;
+  clip-path: polygon(evenodd, 50% 0, 94% 25%, 94% 75%, 50% 100%, 6% 75%, 6% 25%, 50% 0,
+    50% 5%, 10% 28%, 10% 72%, 50% 95%, 90% 72%, 90% 28%, 50% 5%);
+  animation: ef-lock 420ms cubic-bezier(.15,.7,.25,1) both;
+}
+.efBurst::after {
+  inset: -6px;
+  clip-path: polygon(43% 0,57% 0,57% 43%,100% 43%,100% 57%,57% 57%,57% 100%,43% 100%,43% 57%,0 57%,0 43%,43% 43%);
+  animation: ef-lock 250ms ease-out both;
+}
+.efBurst i {
+  position: absolute;
+  left: -1px;
+  top: -4px;
+  width: 2px;
+  height: 8px;
+  background: currentColor;
+  animation: ef-tick 420ms ease-out both;
+}
+.efBurst i:nth-child(2) { rotate: 60deg; }
+.efBurst i:nth-child(3) { rotate: 120deg; }
+.efBurst i:nth-child(4) { rotate: 180deg; }
+.efBurst i:nth-child(5) { rotate: 240deg; }
+.efBurst i:nth-child(6) { rotate: 300deg; }
+@keyframes ef-lock {
+  from { transform: scale(.25); }
+  42% { opacity: 1; }
+  to { transform: scale(1.18); opacity: 0; }
+}
+@keyframes ef-tick {
+  from { transform: translateY(-10px); }
+  to { transform: translateY(-34px) scaleY(.25); opacity: 0; }
+}
+
+/* The mounted route and the queue's real completion count drive these effects. */
+@media (prefers-reduced-motion: no-preference) {
+  .ef:not(.reduced) #main:not(.reader) { animation: ef-enter 280ms cubic-bezier(.22,.7,.28,1); }
+  .ef:not(.reduced) #queueCount.taskComplete { animation: ef-done 680ms ease-out; }
+  .ef:not(.reduced) button.primary:enabled:active { translate: 0 1px; }
+  .ef:not(.reduced) .efDiagram { transition: translate 180ms ease-out; }
+  .ef:not(.reduced) .workflowCard:hover .efDiagram { translate: 0 -3px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ef #queueMeter.loading i { animation: none; margin: auto; }
+}
+@keyframes ef-enter {
+  from { opacity: .35; translate: 0 8px; }
+}
+@keyframes ef-done {
+  30% { background: var(--ef-key); color: #141414; box-shadow: 0 0 0 3px var(--ef-key); }
+}

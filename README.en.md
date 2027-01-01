@@ -39,14 +39,14 @@ The installer adds a Start menu shortcut for the current user. Uninstalling keep
 
 **With a portable build**, extract the entire folder to a writable location and launch `声の軌跡 0.7.1.exe`. Keep the runtime and resources alongside the executable. If you downloaded the repository as a ZIP, start with [Build from source](#build).
 
-The desktop interface is in Simplified Chinese. The labels below match the app. Open **首页** (Home) to check which resources are already available.
+The desktop interface is in Simplified Chinese. The labels below match the app. Select a workflow on **首页** (Home) for a first-use walkthrough. Open **环境配置** (Environment) to check installed resources.
 
 | Goal | Open | What you need |
 | --- | --- | --- |
 | Read EPUB or TXT files | 阅读 → 导入书籍 | A local book. Reading requires no GPU acceleration or voice model |
 | Read or listen to your recordings | 有声书 → 阅读 | A saved script. You can import audio per line without a synthesis model |
-| Isolate dialogue from audio or video | 首页 → 分离提取 | CPU or NVIDIA CUDA 12.8 runtime and one separation model |
-| Synthesize Japanese speech | 首页 → 生成与训练 | NVIDIA CUDA, PyTorch, the Japanese codec, and one base model |
+| Isolate dialogue from audio or video | 环境配置 → 分离提取 | CPU or NVIDIA CUDA 12.8 runtime and one separation model |
+| Synthesize Japanese speech | 首页 → Irodori | NVIDIA CUDA, PyTorch, the Japanese codec, and one base model |
 | Train a character LoRA | 训练 → 训练环境 | Standard V5 Small or V4.1 Small, recordings of one speaker, and verified transcripts |
 
 > Choose 生成与训练 → 导入运行包 and select a V5 or V4.1 runtime ZIP directly. Each kit includes Python and the inference and training scripts. Download PyTorch, the Japanese codec and a base model on the home page. The app installs them automatically. Existing custom environments are still supported.

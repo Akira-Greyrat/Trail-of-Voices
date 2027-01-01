@@ -1,10 +1,13 @@
+import { transcriptionLanguages } from '../services/dialogue'
+import { SectionTitle } from '../components/SectionTitle'
 import { DataSettings, McpSettings } from './LocalSettings'
 import { ShortcutButton } from './ReaderShortcuts'
 import { ReaderVoiceSettings } from './ReaderSpeech'
 import { Guide } from '../components/Guide'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Button, Choice, Panel, Toggle, Line, type Glyph } from '../components/ui'
+import { Button, Choice, Logo, Panel, Toggle, Line, type Glyph } from '../components/ui'
+import { activeIcon } from '../services/appIcons'
 import { api, choose, client, endpoint, invalidate, machine } from '../services/api'
 import type { General, Machine, Project } from '../services/types'
 import { go, notify, report } from '../stores/workspace'
@@ -22,6 +25,7 @@ import {
 } from './Home'
 
 import { SpaceManager } from './SpaceManager'
+const styles = [['default', '默认'], ['azure', '蔚蓝档案'], ['endfield', '终末地']] as const
 const sections: [string, Glyph][] = [
   ['界面外观', 'panel'],
   ['分离与转写', 'separate'],
@@ -33,10 +37,10 @@ const sections: [string, Glyph][] = [
   ['常规选项', 'menu'],
   ['空间管理', 'folder'],
 ]
-function Category({ name, children }: { name: string; children: React.ReactNode }) {
+function Category({ name, english, children }: { name: string; english: string; children: React.ReactNode }) {
   return (
     <section data-category={name} aria-label={name} className="settingsCategory">
-      <h2>{name}</h2>
+      <SectionTitle as="h2" english={english}>{name}</SectionTitle>
       {children}
     </section>
   )
@@ -181,7 +185,7 @@ export function Settings({ v }: { v: Machine }) {
       <div className="settingsDesk" ref={desk}>
         <div className="settingsRail" role="navigation" aria-label="设置分类">
           <header>
-            <h1>设置</h1>
+            <SectionTitle english="Settings">设置</SectionTitle>
             <Guide page="settings" />
           </header>
           {sections.map(([name, icon]) => (
@@ -198,9 +202,68 @@ export function Settings({ v }: { v: Machine }) {
         </div>
         <div className="settingsGrid">
           <Transfer />
-          <Category name="界面外观">
-            <Panel title="主题">
-              <div className="themeSamples" data-guide="appearance">
+          <Category name="界面外观" english="Appearance">
+            <Panel title="界面风格">
+              <div className="themeSamples skinSamples" data-guide="appearance">
+                {styles.map(([key, label]) => (
+                  <button key={key} aria-pressed={(g.skin ?? 'default') === key}
+                    onClick={() => change('skin', key)}>
+                    <span className={'skinPreview ' + key} aria-hidden="true">
+                      <i /><i /><i /><i /><i />
+                    </span>
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+              {g.skin === 'azure' ? (
+                <>
+                  <Toggle label="点击光效" value={g.azureClicks} disabled={g.reduce}
+                    onChange={(n) => change('azureClicks', n)} />
+                  <Toggle label="开屏动画" value={g.azureOpening} disabled={g.reduce}
+                    onChange={(n) => change('azureOpening', n)} />
+                  <Toggle label="自定义鼠标指针" value={g.azureCursor}
+                    onChange={(n) => change('azureCursor', n)} />
+                  <Toggle label="页面过渡与任务完成动效" value={g.azureMotion} disabled={g.reduce}
+                    onChange={(n) => change('azureMotion', n)} />
+                  {g.reduce && <small>已启用「减少动画」，开屏、点击光效和过渡动效已暂停。</small>}
+                </>
+              ) : g.skin === 'endfield' ? (
+                <>
+                  {select('endfieldTone', '终末地配色', [
+                    ['signal', '信号黄'],
+                    ['gold', '工业金'],
+                    ['rhine', '莱茵橙'],
+                  ])}
+                  <Toggle label="点击光效" value={g.endfieldClicks} disabled={g.reduce}
+                    onChange={(n) => change('endfieldClicks', n)} />
+                  <Toggle label="开屏动画" value={g.endfieldOpening} disabled={g.reduce}
+                    onChange={(n) => change('endfieldOpening', n)} />
+                  {g.reduce && <small>已启用「减少动画」，开屏和点击光效已暂停。</small>}
+                </>
+              ) : select('accent', '主题色', [
+                ['jade', '松石绿'],
+                ['ocean', '海蓝'],
+                ['indigo', '靛紫'],
+                ['amber', '琥珀'],
+              ])}
+            </Panel>
+            <Panel title="软件图标" tools={
+              <Toggle label="跟随主题" value={(g.appIcon ?? 'auto') === 'auto'}
+                onChange={on => change('appIcon', on ? 'auto' : activeIcon(g))} />
+            }>
+              <div className="themeSamples iconSamples" role="group" aria-label="软件图标">
+                {styles.map(([key, label]) => (
+                  <button key={key} aria-label={label + '图标'} aria-pressed={activeIcon(g) === key}
+                    onClick={() => change('appIcon', key)}>
+                    <Logo icon={key} />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+              <small>用于运行窗口、任务栏和系统托盘。点选图标即可固定使用。</small>
+            </Panel>
+            <Panel title="颜色模式">
+              <div className="themeSamples">
                 {(
                   [
                     ['system', '跟随系统'],
@@ -218,12 +281,8 @@ export function Settings({ v }: { v: Machine }) {
                   </button>
                 ))}
               </div>
-              {select('accent', '主题色', [
-                ['jade', '松石绿'],
-                ['ocean', '海蓝'],
-                ['indigo', '靛紫'],
-                ['amber', '琥珀'],
-              ])}
+            </Panel>
+            <Panel title="显示与动效">
               {select('zoom', '界面缩放', [
                 [90, '90%'],
                 [100, '100% · 标准'],
@@ -243,7 +302,7 @@ export function Settings({ v }: { v: Machine }) {
               <Toggle label="减少动画" value={g.reduce} onChange={(n) => change('reduce', n)} />
             </Panel>
           </Category>
-          <Category name="分离与转写">
+          <Category name="分离与转写" english="Separation & ASR">
             <Panel title="新项目默认值">
               {select('mode', '默认处理方式', [
                 ['roles', '提取并按角色切句'],
@@ -265,10 +324,11 @@ export function Settings({ v }: { v: Machine }) {
             </Panel>
             <Panel guide="transcribe" title="自动转写">
               <Toggle
-                label="默认启用 Whisper 日语转写"
+                label="默认启用 Whisper 对白转写"
                 value={g.asr}
                 onChange={(n) => change('asr', n)}
               />
+              {select('asrLanguage', '默认转写语言', transcriptionLanguages)}
               {select(
                 'batch',
                 '转写批量',
@@ -289,11 +349,11 @@ export function Settings({ v }: { v: Machine }) {
               </label>
             </Panel>
           </Category>
-          <Category name="生成与阅读">
+          <Category name="生成与阅读" english="Speech & Reading">
             <ModelPolicy />
             <Panel
               title="生成与训练资源"
-              tools={<Button onClick={() => go('home', { setupTab: 'speech' })}>配置环境</Button>}
+              tools={<Button onClick={() => go('setup', { setupTab: 'speech' })}>配置环境</Button>}
             >
               {select('ttsSource', '下载源', downloadSources)}
             </Panel>
@@ -302,12 +362,12 @@ export function Settings({ v }: { v: Machine }) {
             </Panel>
             <Panel
               title="阅读选词配音"
-              tools={<Button onClick={() => go('home', { setupTab: 'dictionary' })}>管理词典</Button>}
+              tools={<Button onClick={() => go('setup', { setupTab: 'dictionary' })}>管理词典</Button>}
             >
               <ReaderVoiceSettings />
             </Panel>
           </Category>
-          <Category name="计算与模型">
+          <Category name="计算与模型" english="Compute & Models">
             <Panel
               title="运行环境"
               tools={
@@ -385,13 +445,13 @@ export function Settings({ v }: { v: Machine }) {
               </div>
             </Panel>
           </Category>
-          <Category name="数据管理">
+          <Category name="数据管理" english="Data">
             <DataSettings flush={flushSettings} />
           </Category>
-          <Category name="MCP 服务">
+          <Category name="MCP 服务" english="MCP Server">
             <McpSettings />
           </Category>
-          <Category name="日志与诊断">
+          <Category name="日志与诊断" english="Diagnostics">
             <Panel guide="logs" title="任务与故障排查">
               <div className="actions">
                 <Button
@@ -428,7 +488,7 @@ export function Settings({ v }: { v: Machine }) {
               />
             </Panel>
           </Category>
-          <Category name="常规选项">
+          <Category name="常规选项" english="General">
             <Panel title="窗口与通知">
               <Toggle
                 label="最小化或关闭时收起到托盘"
@@ -444,7 +504,7 @@ export function Settings({ v }: { v: Machine }) {
               <small>任务结束时显示成功和失败数量。两秒内的结果合并为一条通知。</small>
             </Panel>
           </Category>
-          <Category name="空间管理">
+          <Category name="空间管理" english="Storage">
             <SpaceManager active={active === '空间管理'} />
           </Category>
         </div>

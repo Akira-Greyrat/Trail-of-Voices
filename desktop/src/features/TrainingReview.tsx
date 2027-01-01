@@ -31,7 +31,8 @@ function initial(c: Recording) {
     dismissSuggestion: false,
   }
 }
-function ClipEditor({
+export function ClipEditor({
+  audioOnly = false,
   clip: c,
   advance,
   canCompare,
@@ -42,6 +43,7 @@ function ClipEditor({
   close,
   busy,
 }: {
+  audioOnly?: boolean
   clip: Recording
   advance?: (updated: Dataset) => void
   canCompare: boolean
@@ -112,7 +114,7 @@ function ClipEditor({
       if (preview.start !== saved.trimStart || preview.end !== saved.trimEnd)
         setPreview((p) => ({ start: saved.trimStart, end: saved.trimEnd, seq: p.seq + 1, auto: false }))
       workspace.setState({ dirty: false })
-      notify('已保存 · ' + labels[saved.state])
+      notify(audioOnly ? '已保存录音修改' : '已保存 · ' + labels[saved.state])
       if (advance && !suspect(saved)) advance(next)
     } finally {
       setSaving(false)
@@ -199,50 +201,58 @@ function ClipEditor({
           {valid ? '选区 ' + clock(end - start) + ' · 保留原录音' : '请检查切点，选区至少 0.1 秒'}
         </small>
       </div>
-      <PaceNote clip={c} />
-      <div className="line scriptHeading">
-        <b>日文台词</b>
-        {c.text && !c.fault && !c.excluded && c.length <= 30 && (
-          <Button
-            icon="mic"
-            className="plain"
-            disabled={!canCompare || locked || changed}
-            title="使用本地 Whisper small 重新转写已保存选区，保留原台词"
-            onClick={compare}
-          >
-            重新转写对照
-          </Button>
-        )}
-      </div>
-      <label className="editScript">
-        <textarea
-          aria-label="日文台词"
-          rows={2}
-          value={draft.text}
-          disabled={saving}
-          placeholder="填写录音对应的台词"
-          onChange={(e) => patch({ text: e.target.value })}
-        />
-      </label>
-      {c.suggestion && !draft.dismissSuggestion && (
-        <div ref={comparison} className="suggestion">
-          <small>Whisper 对照稿{c.suggestion === draft.text.trim() ? ' · 与当前台词一致' : ''}</small>
-          <span>{c.suggestion}</span>
-          <div className="actions">
-            <Button disabled={locked || stale} onClick={() => patch({ dismissSuggestion: true })}>
-              保留原文
-            </Button>
-            <Button
-              disabled={locked || stale || c.suggestion === draft.text.trim()}
-              onClick={() => patch({ text: c.suggestion!, verified: false, dismissSuggestion: true })}
-            >
-              填入对照稿
-            </Button>
+      {!audioOnly && (
+        <>
+          <PaceNote clip={c} />
+          <div className="line scriptHeading">
+            <b>日文台词</b>
+            {c.text && !c.fault && !c.excluded && c.length <= 30 && (
+              <Button
+                icon="mic"
+                className="plain"
+                disabled={!canCompare || locked || changed}
+                title="使用本地 Whisper small 重新转写已保存选区，保留原台词"
+                onClick={compare}
+              >
+                重新转写对照
+              </Button>
+            )}
           </div>
-        </div>
+          <label className="editScript">
+            <textarea
+              aria-label="日文台词"
+              rows={2}
+              value={draft.text}
+              disabled={saving}
+              placeholder="填写录音对应的台词"
+              onChange={(e) => patch({ text: e.target.value })}
+            />
+          </label>
+          {c.suggestion && !draft.dismissSuggestion && (
+            <div ref={comparison} className="suggestion">
+              <small>
+                Whisper 对照稿{c.suggestion === draft.text.trim() ? ' · 与当前台词一致' : ''}
+              </small>
+              <span>{c.suggestion}</span>
+              <div className="actions">
+                <Button disabled={locked || stale} onClick={() => patch({ dismissSuggestion: true })}>
+                  保留原文
+                </Button>
+                <Button
+                  disabled={locked || stale || c.suggestion === draft.text.trim()}
+                  onClick={() =>
+                    patch({ text: c.suggestion!, verified: false, dismissSuggestion: true })
+                  }
+                >
+                  填入对照稿
+                </Button>
+              </div>
+            </div>
+          )}
+          {draft.dismissSuggestion && <small>保存后移除对照稿，撤销可恢复。</small>}
+          {c.machine && <small>机器初稿　{c.machine}</small>}
+        </>
       )}
-      {draft.dismissSuggestion && <small>保存后移除对照稿，撤销可恢复。</small>}
-      {c.machine && <small>机器初稿　{c.machine}</small>}
       <p className="clipMetrics">
         {c.fault ||
           [
@@ -254,7 +264,7 @@ function ClipEditor({
             ...c.problems,
           ].join(' · ')}
       </p>
-      {stale && <p role="alert">转写或录音已更新。请先载入最新台词。</p>}
+      {stale && <p role="alert">录音已更新。请先载入最新内容。</p>}
       <div className="line">
         <label className="skipTraining">
           <input
@@ -263,12 +273,12 @@ function ClipEditor({
             disabled={locked}
             onChange={(e) => patch({ excluded: e.target.checked })}
           />
-          排除此条
+          {audioOnly ? '从项目中排除此条（两种训练共用）' : '排除此条'}
         </label>
         <div className="actions">
           {changed && (
             <Button className="plain" disabled={locked} onClick={() => setDraft(initial(c))}>
-              {stale ? '载入最新台词' : '撤销修改'}
+              {stale ? (audioOnly ? '载入最新内容' : '载入最新台词') : '撤销修改'}
             </Button>
           )}
           <Button
@@ -277,21 +287,23 @@ function ClipEditor({
           >
             保存修改
           </Button>
-          <Button
-            className="primary"
-            icon="check"
-            disabled={
-              locked ||
-              !valid ||
-              stale ||
-              draft.excluded ||
-              !draft.text.trim() ||
-              (!changed && !!c.verified && !suspect(c))
-            }
-            onClick={() => submit(true, true)}
-          >
-            {advance && next ? '确认并下一条' : '确认可用'}
-          </Button>
+          {!audioOnly && (
+            <Button
+              className="primary"
+              icon="check"
+              disabled={
+                locked ||
+                !valid ||
+                stale ||
+                draft.excluded ||
+                !draft.text.trim() ||
+                (!changed && !!c.verified && !suspect(c))
+              }
+              onClick={() => submit(true, true)}
+            >
+              {advance && next ? '确认并下一条' : '确认可用'}
+            </Button>
+          )}
         </div>
       </div>
     </div>

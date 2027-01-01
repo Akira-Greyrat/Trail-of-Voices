@@ -8,7 +8,7 @@ import threading
 from fastapi.responses import FileResponse
 from common import load, save
 from environment import digest
-from training_lora import run_path
+from training_lora import run_path, weight_path
 from training_projects import require
 import tts
 import tts_session
@@ -91,6 +91,18 @@ def details(work):
     require(root.resolve()==root and root.is_dir(),'检查点目录不可用')
     items = []
     for folder in sorted(root.iterdir()):
+        if report.get('params',{}).get('method')=='embedding':
+            name = folder.name.removesuffix('.speaker.safetensors')
+            if not re.fullmatch(r'checkpoint_(final|[0-9]{7})',name) or folder != weight_path(work,name,report):
+                continue
+            if folder.resolve()!=folder or not folder.is_file() or not expected_hash(work,name):
+                continue
+            imported = load(work/(name+'.voice.json'),{}).get('id')
+            items.append(dict(id=name, step=report['step'] if name==FINAL else int(name[-7:]),
+                              size=folder.stat().st_size, publishable=name!=FINAL,
+                              published=bool(imported and (tts.VOICES/imported/'info.json').is_file()),
+                              removable=False))
+            continue
         final = folder.name==FINAL
         if not final and not re.fullmatch(r'checkpoint_[0-9]{7}',folder.name):
             continue
@@ -121,10 +133,13 @@ def publish_step(work, name):
     if item['published']:
         return load(marker)
     folder = work/'checkpoints'/name
-    require(digest(folder/WEIGHTS)==expected_hash(work,name),'中间权重已变化，已阻止入库')
     report = load(work/'result.json')
+    weight = weight_path(work,name,report)
+    require(digest(weight)==expected_hash(work,name),'中间权重已变化，已阻止入库')
+    embedded = report.get('params',{}).get('method')=='embedding'
     step = str(item['step'])+' 步'
-    voice = tts.create_voice(dict(name=report['name']+' · '+step, kind='lora',path=str(folder),
+    voice = tts.create_voice(dict(name=report['name']+' · '+step, kind='embedding' if embedded else 'lora',
+                            path=str(weight if embedded else folder),
                             note=report.get('version','v5')+' Small · 中间检查点 · '+step),
                             trained_base=report.get('version','v5')+'-small')
     record = dict(id=voice['id'],name=voice['name'])
@@ -213,9 +228,13 @@ class Session:
                 if name!='base':
                     folder = self.work/'checkpoints'/name
                     expected = expected_hash(self.work,name)
+                    weight = weight_path(self.work,name,load(self.work/'result.json'))
                     if expected:
-                        require(digest(folder/WEIGHTS)==expected,'检查点权重已变化，请重新训练')
-                    args['lora_adapter'] = str(folder)
+                        require(digest(weight)==expected,'检查点权重已变化，请重新训练')
+                    if weight.name.endswith('.speaker.safetensors'):
+                        args['ref_embed'] = str(weight)
+                    else:
+                        args['lora_adapter'] = str(folder)
 
                 def update(event):
                     ratio = event.get('done',0)/max(1,event.get('total',1))

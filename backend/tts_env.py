@@ -93,8 +93,105 @@ def resolve_model(key, folders):
                     return loc/names[0][0]
 
 
+def torch_layer(version, layers):
+    abi = 'cp312' if version=='v5' else 'cp310'
+    return next((p for p in layers if (p/f'torch/_C.{abi}-win_amd64.pyd').is_file() and
+                 (p/'torch/lib/torch_cpu.dll').is_file() and
+                 (p/'torch/lib/torch_cuda.dll').is_file() and
+                 (p/'torchaudio/__init__.py').is_file()), None)
+
+
+def torch_folders(folder, version):
+    layers = [folder/('pytorch-'+version), folder/'pytorch', folder, folder/'Lib/site-packages',
+              folder/'resources/pytorch']
+    if folder.name == 'torch':
+        layers.append(folder.parent)
+    return layers
+
+
+def model_files(key, path):
+    base = path.parent.parent if key.endswith('-int8') else path.parent
+    for i, (name, size, sha) in enumerate(files(key)):
+        yield (path if i == 0 else base/name), size, sha
+
+
+def model_location(key, location):
+    # Keep the tokenizer beside this specific checkpoint, including for quantized variants.
+    if location.is_file():
+        if location.suffix.lower() != Path(files(key)[0][0]).suffix:
+            return None
+        if all(file.is_file() and file.stat().st_size == size for file, size, _ in model_files(key, location)):
+            return location
+        return None
+    if location.is_dir():
+        roots = [location, location/'resources']
+        if key.endswith('-int8') and location.name == 'int8-weight-only':
+            roots.append(location.parent)
+        if location.name == 'snapshots':
+            roots.append(location.parent.parent)
+        elif location.name == 'models--Aratako--'+repository(key):
+            roots.append(location.parent)
+        return resolve_model(key, roots)
+
+
+def resource_path(version, key, location):
+    if key == 'torch':
+        return torch_layer(version, torch_folders(location, version))
+    return model_location(key, location)
+
+
+def link_resource(version, key, value, *, reset=False):
+    if version not in MODELS or key not in ('torch', 'codec', *MODELS[version]):
+        raise ValueError('请选择与当前版本匹配的组件')
+    links = env.prefs().get('ttsAssets', {})
+    entries = links.setdefault(version, {})
+    if reset:
+        entries.pop(key, None)
+    else:
+        location = Path(value)
+        if not location.is_absolute() or not location.exists():
+            raise ValueError('请选择存在的本地文件或目录')
+        resolved = resource_path(version, key, location)
+        if not resolved:
+            if key == 'torch':
+                raise ValueError('请选择包含对应版本 torch 和 torchaudio 的目录，或使用 WHL 离线安装。')
+            if key == 'codec':
+                raise ValueError('请选择匹配的 Semantic DACVAE 日语解码器 weights.pth 或其所在目录。')
+            raise ValueError('未找到配套文件。请核对模型版本、标准版或低显存版，以及 tokenizer 目录。')
+        if key != 'torch':
+            verify_models({'paths':{key:resolved}})
+        entries[key] = str(resolved)
+    env.change(ttsAssets=links)
+
+
 def bundled(version):
     return ROOT/'runtime/tts'/version
+
+
+def change_locations(**updates):
+    """Keep previously discovered components as fallbacks when a search root changes."""
+    cache = env.prefs().get('ttsAssetCache', {})
+    for version in MODELS:
+        state = for_version(version)
+        for key, path in state['paths'].items():
+            if path and key not in state['assetLinks']:
+                cache.setdefault(version, {})[key] = str(path)
+    env.change(ttsAssetCache=cache, **updates)
+
+
+def select_runtime(path, *, activate=False, model=None):
+    version = runtime(path)[0]
+    primary = inspect()
+    linked = env.prefs().get('ttsRuntimes', {})
+    if primary['python']:
+        linked[primary['version']] = str(primary['root'])
+    linked[version] = str(path)
+    updates = dict(ttsRuntimes=linked)
+    if activate or not primary['python'] or primary['version'] == version:
+        updates['ttsRuntime'] = str(path)
+    if model:
+        updates['ttsModel'] = model
+    change_locations(**updates)
 
 
 def inspect():
@@ -123,38 +220,52 @@ def inspect():
 
 
 def inspect_runtime(root, prefs, version='v5'):
-    dest = Path(prefs.get('ttsFolder', ROOT/'resources/tts'))
+    resources = Path(prefs.get('ttsFolder', ROOT/'resources/tts'))
+    dest = Path(prefs.get('ttsDownloadFolder', resources))
     python, script = None, None
     if root:
         try:
             version, python, script = runtime(root)
         except ValueError:
             pass
-    roots = [dest]
+    links = prefs.get('ttsAssets', {}).get(version, {})
+    cache = prefs.get('ttsAssetCache', {}).get(version, {})
+    defaults = list(dict.fromkeys([dest, resources]))
+    roots = [*defaults]
     if root:
         roots.append(root/'resources')
-    layers = [dest/('pytorch-'+version), dest/'pytorch', dest]
+    # A removed interpreter does not invalidate its previously configured model cache.
+    previous = prefs.get('ttsRuntimes', {}).get(version)
+    if previous:
+        roots.append(Path(previous)/'resources')
+    if prefs.get('ttsRuntime') and not previous:
+        roots.append(Path(prefs['ttsRuntime'])/'resources')
+    roots = list(dict.fromkeys(roots))
+    layers = [p for folder in defaults for p in torch_folders(folder,version)]
     if python:
         layers.extend([root/'resources/pytorch', python.parent/'Lib/site-packages'])
     if version=='v4.1':
         layers.append(ROOT/'runtime/engines/cu128')
-    abi = 'cp312' if version=='v5' else 'cp310'
-    layer = next((p for p in layers if (p/f'torch/_C.{abi}-win_amd64.pyd').is_file() and
-                  (p/'torch/lib/torch_cpu.dll').is_file() and
-                  (p/'torch/lib/torch_cuda.dll').is_file() and
-                  (p/'torchaudio/__init__.py').is_file()), None)
+    if links.get('torch'):
+        layers.insert(0, Path(links['torch']))
+    if cache.get('torch'):
+        layers.append(Path(cache['torch']))
+    layer = torch_layer(version, layers)
     paths = {'torch':layer}
     assets = {'torch':sum(w[1] for w in WHEELS[version])}
     for key in ('codec', *MODELS[version]):
-        paths[key] = resolve_model(key, roots)
+        override = model_location(key, Path(links[key])) if links.get(key) else None
+        paths[key] = override or resolve_model(key, roots)
+        if not paths[key] and cache.get(key):
+            paths[key] = model_location(key, Path(cache[key]))
         assets[key] = sum(f[1] for f in files(key))
     default = prefs.get('ttsModel')
     if default not in MODELS[version] or not paths[default]:
         default = next((key for key in MODELS[version] if paths[key]), version)
-    ready = bool(python and layer and paths['codec'])
+    ready = bool(env.enabled('irodori', prefs) and python and layer and paths['codec'])
     disk = next((p for p in (dest,*dest.parents) if p.is_dir()),None)
     free = shutil.disk_usage(disk).free if disk else 0
-    return dict(version=version, root=root, folder=dest, free=free, python=python, script=script,
+    return dict(version=version, root=root, folder=dest, assetLinks=links, free=free, python=python, script=script,
                 bundled=bool(python and root == bundled(version)),
                 paths=paths, sizes=assets, model=default, ready=ready and bool(paths[default]),
                 training=ready and bool(paths[version]) and (script.parent/'train.py').is_file())
@@ -224,15 +335,14 @@ def verify_models(info):
     for key, path in info['paths'].items():
         if key=='torch' or not path:
             continue
-        root = path.parent.parent if key.endswith('-int8') else path.parent
-        for name, _, sha in files(key):
-            if not env.valid(root/name,sha):
-                raise ValueError('模型文件校验失败 · '+str(root/name))
+        for file, _, sha in model_files(key, path):
+            if not env.valid(file,sha):
+                raise ValueError('模型文件校验失败 · '+str(file))
 
 
 def validate(info):
     if not info['python'] or not info['paths']['torch']:
-        raise ValueError('请先配置 Irodori 运行目录和 PyTorch')
+        raise ValueError('请先在「生成与训练」中配置语音运行包和 PyTorch')
     cmd = [str(info['python']), '-X', 'utf8', '-c',
            'import torch, torchaudio, irodori_tts.inference_runtime;'
            'assert torch.cuda.is_available(), "CUDA unavailable";print(torch.__version__,torch.cuda.get_device_name(0))']

@@ -37,6 +37,14 @@ def recipe_path(info):
     return info['script'].parent/'configs'/name
 
 
+def embedding_recipe(info):
+    if info['version']=='v5' and info.get('script'):
+        root = info['script'].parent
+        recipe = root/'configs/train_v5_small_speaker_inversion.yaml'
+        if recipe.is_file() and (root/'irodori_tts/speaker_inversion.py').is_file():
+            return recipe
+
+
 def describe(info):
     paths = info['paths']
     v5 = info['version'] == 'v5'
@@ -54,7 +62,7 @@ def describe(info):
                 stat = p.stat()
                 signature.append((str(p), stat.st_size, stat.st_mtime_ns))
 
-    row('Python 3.12 · Irodori v5' if v5 else 'Python 3.10 · Irodori v4', '请在「生成与训练」中导入对应版本的运行包或使用已有环境。', info['python'])
+    row('Python 3.12 · Irodori v5' if v5 else 'Python 3.10 · Irodori v4', '在「生成与训练」切换到对应版本，在「语音运行包」一行下载或导入。', info['python'])
     row('训练入口与 LoRA 配置', '检查对应版本运行目录中的 train.py 和训练配置。', trainer, recipe)
     layer = paths['torch']
     row('PyTorch · CUDA', '选择已有计算环境或从本地导入匹配的 WHL。',
@@ -64,7 +72,7 @@ def describe(info):
     row(info['version']+' Small 标准版与分词器', '训练需要标准版和分词器，INT8 仅用于生成。', model,
         model.parent/'tokenizer/tokenizer.json' if model else None,
         model.parent/'tokenizer/tokenizer_config.json' if model else None)
-    row('Semantic DACVAE', '在生成资源目录中选择已有编解码器。', paths['codec'])
+    row('Semantic DACVAE', '在「生成与训练」的 Semantic DACVAE 一行下载或导入 weights.pth。', paths['codec'])
     if info['python']:
         packages = info['python'].parent/'Lib/site-packages'
         for name in ('peft', 'accelerate', 'transformers', 'yaml', 'safetensors'):
@@ -76,12 +84,14 @@ def describe(info):
     for source in (PROBE, Path(__file__)):
         signature.append(source.stat().st_mtime_ns)
     key = hashlib.sha256(json.dumps(signature).encode()).hexdigest()
-    return dict(version=info['version'], checks=items, ready=all(item['ok'] for item in items),
+    return dict(version=info['version'], checks=items, ready=engine.env.enabled('irodori') and all(item['ok'] for item in items),
                 key=key, free=shutil.disk_usage(DATA).free)
 
 
 def status():
-    result = describe(resolve())
+    info = resolve()
+    result = describe(info)
+    result['embedding'] = bool(embedding_recipe(info))
     try:
         last = load(report_file(result['version']), {})
     except (OSError, ValueError):
@@ -118,8 +128,8 @@ def runtime(info, trial):
     version = info['version']
     spec = dict(trial=trial, version=version, model=str(paths[version]), codec=str(paths['codec']),
                 torch=str(paths['torch']), recipe=str(recipe_path(info)),
-                files=[(str(paths[k].parent/name), sha) for k in (version,'codec')
-                       for name, _, sha in engine.files(k)])
+                files=[(str(file), sha) for k in (version,'codec')
+                       for file, _, sha in engine.model_files(k, paths[k])])
     env = engine.process_env(info)
     env.update(HF_DATASETS_OFFLINE='1', WANDB_MODE='disabled', PYTHONIOENCODING='utf-8')
     for name in ('RANK','WORLD_SIZE','LOCAL_RANK','LOCAL_WORLD_SIZE'):

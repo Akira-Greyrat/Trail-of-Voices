@@ -16,15 +16,39 @@ from task_queue import TaskQueue
 LABELS = {'process':'分离提取', 'match':'重新分析', 'export':'导出素材', 'fill':'补转写'}
 
 
+def media_backend(kind, request=None):
+    if kind == 'rvc' and request and request.get('engine')=='singers':
+        import singers
+        return singers
+    if kind == 'rvc' and request and request.get('engine')=='seed':
+        import seed_vc
+        return seed_vc
+    if kind == 'rvc_train':
+        import rvc_training
+        return rvc_training
+    if kind == 'cover_run':
+        import cover_run
+        return cover_run
+    if kind == 'song':
+        import song
+        return song
+    if kind == 'lyrics':
+        import song_lyrics
+        return song_lyrics
+    import rvc
+    return rvc
+
+
 def generation_specs(request, *, comparison=None):
     lines = request.get('lines',[request.get('text')])
     tts.check(isinstance(lines,list) and 1<=len(lines)<=200,'每批可提交 1 至 200 条台词')
-    engine = tts.engine.inspect()
-    read = comparison or pronunciation.snapshot()
+    multilingual = request.get('model') in tts.qwen.MODELS
+    engine = {} if multilingual else tts.engine.inspect()
+    read = None if multilingual else comparison or pronunciation.snapshot()
     specs = []
     for line in lines:
-        job = tts.prepare_job(dict(request,text=line),engine)
-        if comparison is None or specs:
+        job = tts.prepare_job({'autoReference':True, **request, 'text':line},engine)
+        if read and (comparison is None or specs):
             pronunciation.apply(job, read(job['record']['text']))
         # Freeze actual random seeds and effective parameters, never a live model or interpreter object.
         public = tts.public_job({'record':dict(job['record'],id='')})
@@ -44,7 +68,7 @@ def preload_spec(model, engine=None):
     engine = engine or tts.engine.inspect()
     engine = tts.engine.for_model(engine, model)
     tts.check(engine['ready'] and model in tts.engine.MODELS[engine['version']] and engine['paths'].get(model),
-              '请先到首页配置生成环境和所选基础模型')
+              '请先到「环境配置」配置生成环境和所选基础模型')
     return dict(kind='preload', label='模型预加载', text='预加载生成模型', model=model)
 
 
@@ -81,6 +105,13 @@ class DesktopExecutor:
             return ''
 
     def completed(self,t):
+        if t['kind'] in ('lyrics','cover_run','rvc_train'):
+            return media_backend(t['kind']).completed(t)
+        if t['kind'] in ('rvc','song'):
+            module = media_backend(t['kind'])
+            if t.get('audition'):
+                return bool(t['attempt'] and (module.OUTPUTS/'auditions'/t['attempt']/'info.json').is_file())
+            return bool(t['attempt'] and (module.OUTPUTS/t['attempt']/'info.json').is_file())
         if t['kind']==auditions.KIND:
             return auditions.completed(t)
         if t['kind']==training_lora.KIND:
@@ -104,6 +135,9 @@ class DesktopExecutor:
             return False
 
     def validate_retry(self,t):
+        if t['kind'] in ('rvc','song','lyrics','cover_run','rvc_train'):
+            media_backend(t['kind'],t['request']).validate(t['request'])
+            return
         if t['kind']==auditions.KIND:
             auditions.validate(t)
             return
@@ -137,6 +171,16 @@ class DesktopExecutor:
             logging.warning('Project status unavailable for %s',t['id'],exc_info=True)
 
     def sync(self,live):
+        import rvc
+        rvc.queued_references = {
+            option['reference'] for task in live if task['kind']=='cover_run'
+            for option in [task['request']['params'], *task['request'].get('variants',[])]
+            if option.get('reference')
+        }
+        rvc.queued_references.update(t['request']['reference'] for t in live
+            if t['kind']=='rvc' and t['request'].get('engine')=='seed')
+        rvc.queued_references.update(p['reference'] for t in live if t['kind']=='rvc'
+            for p in t['request'].get('parts',{}).values() if p.get('reference'))
         with tts.lock:
             tts.queued_voices={v for t in live if t['kind']=='tts'
                                for v in (t['voice'],t['request'].get('profileVoice')) if v}
@@ -150,6 +194,10 @@ class DesktopExecutor:
         self.previous=new
 
     def start(self,t):
+        if t['kind'] in ('rvc','song','lyrics','cover_run','rvc_train'):
+            tts.unload()
+            self.probe = media_backend(t['kind'],t['request']).Session(t)
+            return self.probe.wait
         if t['kind'] in (training_lora.KIND, auditions.KIND):
             tts.unload()
             self.probe=(auditions if t['kind']==auditions.KIND else training_lora).Session(t)
@@ -159,7 +207,7 @@ class DesktopExecutor:
             self.probe = (training_asr.Transcription if t['kind']==training_asr.KIND else training_env.Probe)(t)
             return self.probe.wait
         if t['kind'] in ('tts','preload'):
-            state=tts.engine.inspect()
+            state={} if t.get('model') in tts.qwen.MODELS else tts.engine.inspect()
             if t['kind']=='preload':
                 spec=preload_spec(t['model'],state)
                 job=dict(engine=tts.engine.for_model(state, t['model']),preload=True,record=dict(spec,voice='',voiceName='',steps=0,references=[]))
@@ -186,14 +234,16 @@ class DesktopExecutor:
                 return tts.progress()
             return wait
         folder=self.folder(t)
-        child=self.server.start_worker(folder,t['kind'],t['attempt'])
+        args = (folder,t['kind'],t['attempt'])
+        child = (self.server.start_worker(*args, retry=t['request']) if t['kind']=='fill' and t.get('request')
+                 else self.server.start_worker(*args))
         def wait():
             child.wait()
             return load(folder/'status.json',{})
         return wait
 
     def interrupt(self,t):
-        if t['kind'] in (training_env.KIND, training_asr.KIND, training_lora.KIND, auditions.KIND):
+        if t['kind'] in ('rvc', 'song', 'lyrics', 'cover_run', 'rvc_train', training_env.KIND, training_asr.KIND, training_lora.KIND, auditions.KIND):
             self.probe.cancel()
             return
         if t['kind'] in ('tts','preload'):
@@ -203,7 +253,7 @@ class DesktopExecutor:
             self.server.stop()
 
     def progress(self,t):
-        if t['kind'] in (training_env.KIND, training_asr.KIND, training_lora.KIND, auditions.KIND):
+        if t['kind'] in ('rvc', 'song', 'lyrics', 'cover_run', 'rvc_train', training_env.KIND, training_asr.KIND, training_lora.KIND, auditions.KIND):
             return self.probe.progress if self.probe else {}
         if t['kind'] in ('tts','preload'):
             info=tts.progress()
@@ -212,7 +262,7 @@ class DesktopExecutor:
         return {k:info[k] for k in ('percent','msg') if k in info}
 
     def finish(self,t,state,msg):
-        if t['kind'] in (training_env.KIND, training_asr.KIND, training_lora.KIND, auditions.KIND):
+        if t['kind'] in ('rvc', 'song', 'lyrics', 'cover_run', 'rvc_train', training_env.KIND, training_asr.KIND, training_lora.KIND, auditions.KIND):
             self.probe = None
         if t.get('project'):
             self.server.active=self.server.proc=None

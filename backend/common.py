@@ -32,11 +32,12 @@ def wav(path, pcm):
         fp.setparams((1,2,SR,0,'NONE',''))
         fp.writeframes(pcm.astype('<i2').tobytes())
 
-def asr_block(r,cfg):
-    """Empty string means the segment is eligible for Japanese ASR."""
-    if cfg.get('japanese'):return '项目使用日文字幕'
-    if not cfg.get('asr'):return '项目未启用转写'
-    if r.get('edited'):return '保留人工修订'
+def asr_block(r,cfg,*,retry=False):
+    """Empty string means the segment is eligible for dialogue ASR."""
+    if not retry:
+        if cfg.get('japanese'):return '项目使用字幕原文'
+        if not cfg.get('asr'):return '项目未启用转写'
+        if r.get('edited'):return '保留人工修订'
     if r.get('stale'):return '切点已改，请重新分析'
     if r['decision']=='skip':return '已标记为不导出'
     if r['overlap']:return '多人重叠'
@@ -52,7 +53,7 @@ def reasons(r):
     if r.get('collision'): bad.append('切点交叉')
     if r.get('stale'): bad.append('切点已改，需重新分析')
     if not r['role']: bad.append('未标角色')
-    if not r['text']: bad.append('缺少日文')
+    if not r['text']: bad.append('缺少原文')
     if r['end']-r['start'] < 1.65 or r.get('speech',0)<1.1: bad.append('有效语音偏短')
     if max(r.get('edges',[0]))>-44: bad.append('边界偏响')
     if r.get('asr') and not r.get('edited') and (r['asr'][1]<-.48 or r['asr'][2]>.75):

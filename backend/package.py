@@ -3,6 +3,7 @@ from datetime import datetime
 from collections import defaultdict
 import numpy as np
 from scipy.signal import butter,sosfiltfilt
+from dialogue import language
 from common import SR,ROOT,Path,wav,safe,save,load
 
 def render(x):
@@ -97,13 +98,14 @@ def export(job,cfg,rows,progress):
         path=tmp/rel
         path.parent.mkdir(exist_ok=True,parents=True)
         write_clip(path,audio)
+        code=language(r,cfg)
         train=r['group']=='训练候选'
         if train:
-            training.append(dict(audio=rel.as_posix(),speaker=role,language='ja',text=r['text']))
-            lines.append(f"{out/rel}|{role}|JA|{r['text']}\n")
+            training.append(dict(audio=rel.as_posix(),speaker=role,language=code,text=r['text']))
+            lines.append(f"{out/rel}|{role}|{code.upper()}|{r['text']}\n")
             seconds[role]+=len(audio)/SR
         votes=r.get('votes',[])
-        records.append(dict(编号=key,分组=r['group'],角色=role,日文=r['text'],字幕=r['sub'],
+        records.append(dict(编号=key,分组=r['group'],角色=role,语言=code,语言置信度=r.get('languageConfidence'),原文=r['text'],字幕=r['sub'],
             原片开始=round(cfg['start']+r['start'],2),原片结束=round(cfg['start']+r['end'],2),
             时长=round(len(audio)/SR,3),有效语音=r['speech'],边界dB=str(r['edges']),
             声纹首选=' / '.join(v['role'] for v in votes),分差=' / '.join(str(v['gap']) for v in votes),
@@ -119,7 +121,7 @@ def export(job,cfg,rows,progress):
     (tmp/'训练候选.list').write_text(''.join(lines),encoding='utf-8')
     (tmp/'训练候选.jsonl').write_text(''.join(json.dumps(t,ensure_ascii=False)+'\n' for t in training),encoding='utf-8')
     info=[cfg['name'],cfg['source'],f'共 {len(records)} 段，人工确认 {len(training)} 段，待复核 {len(records)-len(training)} 段。',
-          '训练清单只含人工确认、角色与日文齐全且无重叠的单人片段。音频为 44.1 kHz 单声道 16 位 PCM。']
+          '训练清单只含人工确认、角色与原文齐全且无重叠的单人片段。语言 und 表示未标注。音频为 44.1 kHz 单声道 16 位 PCM。']
     info.extend(f'{r}  {s:.2f} 秒' for r,s in seconds.items())
     (tmp/'说明.txt').write_text('\n'.join(info+skipped),encoding='utf-8')
     payload=json.dumps(records,ensure_ascii=False).replace('<',r'\u003c')

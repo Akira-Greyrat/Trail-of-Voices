@@ -1,5 +1,5 @@
-import { QueryClient, queryOptions } from '@tanstack/react-query'
-import type { Machine, Speech, Project, Queue } from './types'
+import { QueryClient, queryOptions, useQuery } from '@tanstack/react-query'
+import type { Machine, Speech, Project, Queue, RvcData } from './types'
 
 export const client = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, staleTime: 5000 } },
@@ -31,7 +31,18 @@ export function endpoint<T>(path: string) {
   return queryOptions({ queryKey: [path], queryFn: ({ signal }) => api<T>(path, undefined, signal) })
 }
 export const machine = endpoint<Machine>('info')
+export function useCapability(key: keyof Machine['capabilities']) {
+  return useQuery({...machine, enabled: false}).data?.capabilities[key] !== false
+}
 export const speech = endpoint<Speech>('tts/info')
+export const rvcInfo = endpoint<RvcData>('rvc/info')
+export const referenceAudio = (id: string, revision?: string) =>
+  id.startsWith('rvc_') ? 'rvc/reference/' + id + (revision ? '?v=' + revision : '') : 'tts/audio/voices/' + id
+// Keep the new speaker condition confined to the library and standalone generation.
+export function withEmbeddings(data: Speech): Speech {
+  return data.embeddings?.length ? { ...data, voices: [...data.voices, ...data.embeddings] } : data
+}
+export const generationSpeech = { ...speech, select: withEmbeddings }
 export const projects = endpoint<Project[]>('projects')
 export const queue = endpoint<Queue>('tasks')
 export const invalidate = (...paths: string[]) =>

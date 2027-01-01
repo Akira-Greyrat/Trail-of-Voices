@@ -51,6 +51,14 @@ class ProjectImports(unittest.TestCase):
         self.assertEqual(result['project']['clips'][0]['text'], 'おはよう')
         self.assertEqual(len(list((tp.directory(key)/'clips').glob('*.wav'))), 1)
 
+    def test_rvc_import_ignores_unreadable_transcript(self):
+        self.wave.with_suffix('.txt').write_bytes(b'\xff')
+        source = dict(kind='folder',folder=str(self.source))
+        with self.assertRaises(HTTPException):
+            self.update(source)
+        clip, = self.update(dict(source,audioOnly=True))['project']['clips']
+        self.assertEqual(clip['text'],'')
+
     def test_bad_recording_does_not_partially_append(self):
         key = self.update()['project']['id']
         bad = self.source/'broken.wav'
@@ -76,9 +84,23 @@ class ProjectImports(unittest.TestCase):
         clip, = result['project']['clips']
         self.assertEqual((clip['row'],clip['start'],clip['end']), (1,23,23.35))
         self.assertEqual(clip['seconds'], .49)
+        audio = self.update(dict(kind='project', uid='20260101_000000_000001', audioOnly=True))
+        self.assertEqual([c['row'] for c in audio['project']['clips']], [1,7])
         (self.source/'vox.npy').unlink()
         audio = tp.directory(result['project']['id'])/'clips'/(clip['id']+'.wav')
         self.assertEqual(tp.audio_info(audio)[0], clip['id'])
+
+    def test_multilingual_import_respects_engine(self):
+        tp.save(self.source/'request.json', dict(name='对白', start=0, asrLanguage='auto'))
+        np.save(self.source/'vox.npy', self.samples)
+        rows = [dict(id=i+1, role='春', text=text, language=lang, start=i, end=i+.8,
+                     overlap=False, decision='accept')
+                for i, (lang, text) in enumerate([('en','morning'),('ja','おはよう'),('und','未标注')])]
+        tp.save(self.source/'rows.json', rows)
+        source = dict(kind='project', uid='20260101_000000_000001')
+        self.assertEqual([c['language'] for c in self.update(source)['project']['clips']], ['ja'])
+        result = self.update(dict(source, audioOnly=True))
+        self.assertEqual([c['language'] for c in result['project']['clips']], ['en','ja','und'])
 
     def test_invalid_paths_and_names(self):
         for key in ['..', 'a', '20260101_000000_000001']:

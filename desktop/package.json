@@ -6,7 +6,7 @@
   "scripts": {
     "build": "tsc --noEmit && vite build",
     "check": "tsc --noEmit",
-    "test": "node tests/entrypoints.cjs && node tests/preview.cjs && node tests/queue.cjs && node tests/training.cjs"
+    "test": "node --experimental-strip-types --test tests/voiceRegions.mjs tests/timelineTools.mjs && node tests/entrypoints.cjs && node tests/preview.cjs && node tests/preview.cjs --batch && node tests/preview.cjs --transfer && node tests/queue.cjs && node tests/training.cjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",

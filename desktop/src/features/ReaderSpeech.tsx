@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ask } from '../components/Decision'
-import { Button } from '../components/ui'
+import { Button, Choice } from '../components/ui'
 import { api, client, endpoint, invalidate, queue, request } from '../services/api'
 import './readerSpeech.css'
 
@@ -52,25 +52,21 @@ export function ReaderVoiceSettings({ compact = false }: { compact?: boolean }) 
       {compact && <strong>选词配音</strong>}
       <label>
         默认音色
-        <select
-          aria-label="选词默认音色"
+        <Choice
+          label="选词默认音色"
           disabled={busy}
           value={data.voice}
-          onChange={(e) => void change('voice', e.target.value)}
-        >
-          <option value="">基础音色</option>
-          {data.voice && !data.voices.some((v) => v.id === data.voice) && (
-            <option disabled value={data.voice}>
-              音色已删除，请重新选择
-            </option>
-          )}
-          {data.voices.map((v) => (
-            <option key={v.id} value={v.id}>
-              {v.name}
-              {v.kind === 'lora' ? ' · LoRA ' + (v.base || '') : ''}
-            </option>
-          ))}
-        </select>
+          onChange={(voice) => void change('voice', voice)}
+          options={[
+            ['', '基础音色'],
+            ...(data.voice && !data.voices.some((v) => v.id === data.voice)
+              ? [[data.voice, '音色已删除，请重新选择', true] as [string, string, boolean]]
+              : []),
+            ...data.voices.map((v): [string, string] => [
+              v.id, v.name + (v.kind === 'lora' ? ' · LoRA ' + (v.base || '') : ''),
+            ]),
+          ]}
+        />
       </label>
       <div className="readerCache">
         <small>

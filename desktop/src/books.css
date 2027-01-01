@@ -1070,7 +1070,7 @@
   background: var(--highlight);
 }
 .artFront > div:nth-child(2),
-.artInsert select,
+.artInsert .choice,
 .artEdit > div {
   flex: 1;
   min-width: 0;
@@ -1119,7 +1119,7 @@
   height: 136px;
   object-fit: contain;
 }
-.artEdit select {
+.artEdit .choice {
   width: 100%;
   margin: 8px 0 12px;
 }

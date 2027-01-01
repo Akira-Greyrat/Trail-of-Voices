@@ -36,7 +36,7 @@ function mode(){
 }
 function config(){
  const c={...processingOptions,source,draft,mode:document.querySelector('input[name=mode]:checked').value,track:+$('track').value}
- for(const k of ['name','style','device','sub','refs','separator'])c[k]=$(k).value.trim().replace(/^"|"$/g,'')
+ for(const k of ['name','style','device','sub','refs','separator','asrLanguage'])c[k]=$(k).value.trim().replace(/^"|"$/g,'')
  for(const k of ['clean','asr','japanese'])c[k]=$(k).checked
  for(const k of ['start','length','offset'])c[k]=+$(k).value
  return c
@@ -190,6 +190,8 @@ async function form(cfg,uid=null){
  const defaults=cfg||system?.general||{}
  $('separator').innerHTML=separators.map(k=>'<option value="'+k+'">'+names[k]+(system?.paths[k]?'':'（未配置）')+'</option>').join('')
  $('separator').value=defaults.separator||'ht'
+ $('asrLanguage').innerHTML=Object.entries(system.dialogueLanguages).map(([code,name])=>'<option value="'+code+'">'+(code==='auto'?'自动检测（直接使用字幕时不标注）':name)+'</option>').join('')
+ $('asrLanguage').value=cfg?.asrLanguage||(cfg?.japanese?'ja':defaults.asrLanguage)||'auto'
  processingOptions={shifts:defaults.shifts??1,batch:defaults.batch??6,speech:defaults.speech??.35}
  if(!cfg&&defaults.mode){
    document.querySelector('input[value="'+defaults.mode+'"]').checked=true
@@ -276,7 +278,7 @@ function showJob(){
  }
  if(!j.media)return
  main.insertAdjacentHTML('beforeend','<div class="player"><div class="transport"><button id="play">▶ 播放</button><button id="vox" class="on">人声</button><button id="mix">原混音</button>'+(j.files.includes('music.wav')?'<button id="music">音乐</button><button id="sfx">音效</button>':'')+(rows?'<button id="prev">上一句</button><button id="next">下一句</button><button id="auto">连播</button>':'')+'<div class="soundClock"><div class="sampleSound"></div><span id="clock"></span></div></div><canvas id="wave"></canvas><div class="line"><small id="from"></small><small>点击波形定位 · 原片时间</small><small id="to"></small></div></div>')
- if(rows)main.insertAdjacentHTML('beforeend','<div class="line stats"><small id="stats"></small><div class="actions"><button id="fill" hidden title="仅对符合条件的空白句运行 Whisper，已有台词会保留"></button><button id="match">重新分析与比对</button>'+(j.export?'<button id="result">打开导出目录</button>':'')+'<button id="export" class="primary">批量导出</button></div></div><div class="review"><section class="panel"><div class="filters"><select id="role" aria-label="筛选角色"></select><select id="group" aria-label="筛选分组"><option value="">全部分组</option><option>待复核</option><option>训练候选</option><option>不导出</option><option>无自动警告</option></select><div class="rxSearch">'+icon('scan')+'<input type="search" id="search" aria-label="搜索片段" placeholder="搜索字幕、日文、角色或编号"></div></div><div id="list"></div></section><section class="panel" id="editor"></section></div>')
+ if(rows)main.insertAdjacentHTML('beforeend','<div class="line stats"><small id="stats"></small><div class="actions"><button id="fill" hidden title="仅对符合条件的空白句运行 Whisper，已有台词会保留"></button><button id="match">重新分析与比对</button>'+(j.export?'<button id="result">打开导出目录</button>':'')+'<button id="export" class="primary">批量导出</button></div></div><div class="review"><section class="panel"><div class="filters"><select id="role" aria-label="筛选角色"></select><select id="group" aria-label="筛选分组"><option value="">全部分组</option><option>待复核</option><option>训练候选</option><option>不导出</option><option>无自动警告</option></select><div class="rxSearch">'+icon('scan')+'<input type="search" id="search" aria-label="搜索片段" placeholder="搜索字幕、原文、角色或编号"></div></div><div id="list"></div></section><section class="panel" id="editor"></section></div>')
  else main.insertAdjacentHTML('beforeend','<section class="panel"><b>人声音轨已保存</b><p>在项目目录打开 vox.wav 即可使用，mix.wav 保留原始混音。'+(j.files.includes('music.wav')?'音乐和音效分别保存在 music.wav 和 sfx.wav。':'')+'</p></section>')
  initPlayer()
  if(!rows){waveform(0,j.media.duration);return}
@@ -319,7 +321,7 @@ function select(r,play=false){
  $('editor').innerHTML='<div class="sectionhead clipHead"><b>片段 #'+r.id+'</b><div><button id="clipVoice" title="用本句创建参考音色">'+icon('mic')+'存入音色库</button><button id="clipExport" title="将本句单独导出为 WAV">'+icon('download')+'导出本句</button><button id="clipReveal">'+icon('folder')+'定位文件</button></div></div>'+
  '<small class="clipInfo">有效语音 '+r.speech+' s　边界 '+r.edges.join(' / ')+' dB</small>'+
  '<div class="grid"><label>开始（原片秒）<input id="l" type="number" step=".01"></label><label>结束（原片秒）<input id="r" type="number" step=".01"></label></div>'+
- '<p>字幕　'+esc(r.sub||'无')+'</p><label>日文台词<textarea id="text" rows="2"></textarea></label>'+
+ '<p>字幕　'+esc(r.sub||'无')+'</p><label>原文语言 '+(r.languageConfidence==null?'':' · 语种置信度 '+Math.round(100*r.languageConfidence)+'%')+'<select id="clipLang">'+Object.entries({und:'未标注',...system.dialogueLanguages}).filter(([id])=>id!=='auto').map(([id,label])=>'<option value="'+id+'">'+label+'</option>').join('')+'</select></label><label>台词原文<textarea id="text" rows="2"></textarea></label>'+
  (r.asr?.[0]?'<p>机器初稿　'+esc(r.asr[0])+'</p>':!r.text?'<p class="asrHint">未转写 · '+esc(asrHint(r))+'</p>':'')+
  '<div class="grid"><div class="speakerField"><label for="speaker">角色</label><voice-control id="speakerField"></voice-control></div><label>分组<select id="decision"><option value="review">待复核</option><option value="accept">确认用于训练</option><option value="skip">不导出</option></select></label></div>'+
  '<div class="checks"><label><input type="checkbox" id="overlap">多人重叠</label><label><input type="checkbox" id="reference">作为角色参考句</label></div>'+
@@ -327,7 +329,7 @@ function select(r,play=false){
  (r.votes||[]).map((v,i)=>'<p>'+(i?'CAM++':'ERes2Net')+'　'+esc(v.role)+' · 相似度 '+v.score+' · 分差 '+v.gap+'<br>首尾　'+esc(v.ends.join(' / '))+'</p>').join('')+
  (r.why.length?'<p class="warning">'+esc(r.why.join(' · '))+'</p>':'<p>自动检查通过，请复听音质与角色。</p>')+
  '<div class="actions"><button id="save" class="primary">保存修订</button><button id="advance">保存并下一句</button><button id="copy">另存新句</button></div>'
- for(const [k,v] of Object.entries({l:(r.start+current.cfg.start).toFixed(2),r:(r.end+current.cfg.start).toFixed(2),text:r.text,note:r.note,decision:r.decision}))$(k).value=v
+ for(const [k,v] of Object.entries({l:(r.start+current.cfg.start).toFixed(2),r:(r.end+current.cfg.start).toFixed(2),text:r.text,clipLang:r.language,note:r.note,decision:r.decision}))$(k).value=v
  for(const k of ['overlap','reference'])$(k).checked=r[k]
  const markDirty=()=>{dirty=true;$('save').textContent='保存修订 *'}
  $('editor').oninput=markDirty
@@ -374,7 +376,7 @@ function select(r,play=false){
 }
 async function saveRow(advance,duplicate){
  const [start,end]=bounds(),next=view[view.indexOf(selected)+1]
- const payload={id:selected.id,start,end,role:$('speaker').value,text:$('text').value,note:$('note').value,decision:duplicate?'review':$('decision').value,overlap:$('overlap').checked,reference:$('reference').checked,duplicate}
+ const payload={id:selected.id,start,end,role:$('speaker').value,text:$('text').value,language:$('clipLang').value,note:$('note').value,decision:duplicate?'review':$('decision').value,overlap:$('overlap').checked,reference:$('reference').checked,duplicate}
  if(!Number.isFinite(start)||!Number.isFinite(end)||!$('l').value||!$('r').value)return toast('请填写起止时间')
  const result=await api(endpoint('/save'),payload)
  current.rows=result.rows;listing();select(result.rows.find(r=>r.id===(advance&&next?next.id:result.id)),advance&&!!next);toast('修订已保存')

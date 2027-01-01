@@ -14,16 +14,8 @@
   align-items: center;
   gap: 10px;
 }
-.readerVoice select {
-  flex: 1;
+.readerVoice .choice {
   max-width: 360px;
-  min-width: 0;
-  padding: 7px 9px;
-  background: var(--surface);
-  color: var(--ink);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  text-overflow: ellipsis;
 }
 .readerCache {
   flex-wrap: wrap;

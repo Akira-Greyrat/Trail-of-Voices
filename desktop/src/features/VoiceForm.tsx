@@ -95,7 +95,7 @@ export function VoiceForm({
   const [error, fail] = useState(''),
     [busy, setBusy] = useState(false),
     [loading, load] = useState(false)
-  const zip = path.toLowerCase().endsWith('.zip'),
+  const zip = /\.(zip|speaker\.safetensors)$/i.test(path),
     [dir, setDir] = useState(false)
   const candidate = pack?.choices.find((c) => c.folder === folder)
   const ref = candidate?.references[index]?.path
@@ -209,7 +209,7 @@ export function VoiceForm({
               <div className="sourceRow">
                 <input
                   aria-label="本地文件路径"
-                  placeholder="选择音视频文件或 ZIP 音色包"
+                  placeholder="选择音视频、说话人嵌入或 ZIP 音色包"
                   value={path}
                   onChange={(e) => {
                     setPath(e.target.value.trim().replace(/^"|"$/g, ''))
@@ -226,11 +226,13 @@ export function VoiceForm({
               <small>
                 {loading
                   ? '正在识别音色包…'
+                  : pack?.kind === 'embedding'
+                    ? 'V5 Small · 说话人嵌入'
                   : pack?.kind === 'audio'
                     ? '音色备份 · 含参考音频'
                     : pack
                       ? '导入所选权重和全部参考音频。可逐段试听、校对台词。'
-                      : '支持音视频、LoRA ZIP 和音色备份。音视频取前 30 秒。'}
+                      : '支持音视频、LoRA ZIP、.speaker.safetensors 和音色备份。'}
               </small>
             </div>
             {pack?.kind === 'lora' && (
@@ -302,16 +304,18 @@ export function VoiceForm({
             ))}
           </div>
         )}
-        <label>
-          参考文本
-          <textarea
-            rows={2}
-            maxLength={1000}
-            value={texts[index] || ''}
-            placeholder="与录音对应的台词，可选"
-            onChange={(e) => setTexts(texts.map((s, i) => (i === index ? e.target.value : s)))}
-          />
-        </label>
+        {(item || pack)?.kind !== 'embedding' && (
+          <label>
+            参考文本
+            <textarea
+              rows={2}
+              maxLength={1000}
+              value={texts[index] || ''}
+              placeholder="与录音对应的台词，可选"
+              onChange={(e) => setTexts(texts.map((s, i) => (i === index ? e.target.value : s)))}
+            />
+          </label>
+        )}
         <label>
           备注
           <input maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />

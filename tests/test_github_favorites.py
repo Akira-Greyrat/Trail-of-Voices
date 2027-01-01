@@ -3,7 +3,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT/'backend'), str(ROOT/'vendor')]
@@ -12,6 +12,78 @@ from fastapi import HTTPException
 
 
 class GitHubTests(unittest.TestCase):
+    def test_tags_stay_local_and_survive_relink_and_duplicate_add(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(gh,'ROOT',Path(tmp)/'stars'):
+            builtin = gh.listing()[0]
+            gh.update_tags(builtin['id'],dict(tags=['内置']))
+            self.assertEqual(gh.listing()[0]['tags'],['内置'])
+            row = gh.favorite(dict(url='org/demo',tags=[' RVC ', 'rvc','声音']))
+            key = row['id']
+            self.assertEqual(row['tags'],['RVC','声音'])
+            extra = gh.favorite(dict(url='org/demo',tags=['本地']))
+            self.assertEqual(extra['tags'],['RVC','声音','本地'])
+            self.assertEqual(gh.favorite(dict(id=key,url='org/new'))['tags'],extra['tags'])
+            for invalid in ('text',[1],['a,b'],['x'*33],list(map(str,range(21)))):
+                with self.assertRaises(HTTPException):
+                    gh.update_tags(key,dict(tags=invalid))
+            self.assertEqual(gh.detail(key)['added'],row['added'])
+            gh.update_tags(key,dict(tags=[]))
+            self.assertEqual(gh.detail(key)['tags'],[])
+
+    @staticmethod
+    def response(status, body=b'', **headers):
+        response = MagicMock(status_code=status, headers=headers)
+        response.__enter__.return_value = response
+        response.iter_content.side_effect = lambda _: iter([body])
+        return response
+
+    @patch.object(gh, '_retry_at', 0)
+    def test_quota_stops_followups_and_keeps_cache(self):
+        reset = int(gh.time.time()) + 900
+        last = self.response(200, b'{"language":"Rust"}',
+                             **{'x-ratelimit-remaining':'0', 'x-ratelimit-reset':str(reset)})
+        old = dict(readme='cached', license='terms', version='v1')
+        with patch.object(gh.requests.Session, 'get', return_value=last) as request:
+            remote, message = gh.refresh_remote('a/b', old)
+            self.assertEqual(remote['language'], 'Rust')
+            self.assertEqual(remote['version'], 'v1')
+            self.assertEqual(remote['readme'], 'cached')
+            self.assertEqual(message.count('限流'), 1)
+            self.assertIn(gh.time.strftime('%H:%M:%S', gh.time.localtime(reset)), message)
+            gh.refresh_remote('c/d', old)
+            self.assertEqual(request.call_count, 1)
+            with patch.object(gh.time, 'time', return_value=reset + 1):
+                gh.check_quota()
+
+    @patch.object(gh, '_retry_at', 0)
+    def test_quota_fallback_and_permissions(self):
+        with patch.object(gh.requests.Session, 'get', return_value=self.response(403, b'Forbidden')):
+            self.assertIn('权限', gh.refresh_remote('a/b', {})[1])
+            self.assertEqual(gh._retry_at, 0)
+        limited = self.response(429, **{'retry-after':'120'})
+        with patch.object(gh.requests.Session, 'get', return_value=limited), \
+             patch.object(gh.requests, 'get', side_effect=[self.response(200, b'# Title'),
+                          self.response(404), self.response(200, b'terms')]) as raw:
+            remote, message = gh.refresh_remote('a/b', dict(spdx='Apache-2.0'))
+            self.assertIn('限流', message)
+            self.assertEqual(remote['readme'], '# Title')
+            self.assertEqual(remote['license'], 'terms')
+            self.assertGreater(gh._retry_at, gh.time.time()+118)
+            gh.refresh_remote('a/b', remote)
+            gh.refresh_remote('c/d', dict(license='ok'), local=True)
+            self.assertEqual(raw.call_count, 3)
+
+    def test_unchanged_push_still_checks_release(self):
+        info = dict(default_branch='main', pushed_at='2026-12-28T12:00:00Z')
+        responses = {'':info, '/languages':{'Rust':10}, '/releases/latest':{'tag_name':'v1'}}
+        with patch.object(gh, 'fetch', side_effect=lambda c,r,p: responses.get(p)) as get:
+            remote, _ = gh.refresh_remote('a/b', {})
+            get.reset_mock()
+            responses['/releases/latest'] = {'tag_name':'v2'}
+            remote, _ = gh.refresh_remote('a/b', remote)
+            self.assertEqual(remote['version'], 'v2')
+            self.assertEqual([c.args[2] for c in get.call_args_list], ['', '/releases/latest'])
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

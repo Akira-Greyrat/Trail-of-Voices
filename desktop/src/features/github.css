@@ -5,10 +5,6 @@
   overflow: auto;
   color: var(--ink);
 }
-.ghDesk {
-  max-width: 1370px;
-  margin: auto;
-}
 .ghDesk h1,
 .ghDialog h2,
 .ghEmpty h2 {
@@ -40,9 +36,65 @@
   margin-bottom: 18px;
   flex-wrap: wrap;
 }
+.ghFilters .choice {
+  width: clamp(126px, 15%, 182px);
+  min-width: 0;
+}
+.ghFilters .choice:last-of-type {
+  width: 152px;
+}
+.ghTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+  align-items: center;
+}
+.ghInfo .ghTags,
+.ghDialog .ghTags {
+  margin-top: 9px;
+}
+#main .ghTags :is(button, span) {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  min-height: 0;
+  max-width: 100%;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: color-mix(in srgb, var(--rx-ink) 9%, var(--surface));
+  color: var(--rx-ink);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  box-shadow: none;
+}
+#main .ghSuggestions button {
+  color: var(--muted);
+  background: var(--soft);
+}
+#main .ghTags button:hover {
+  border-color: var(--rx-ink);
+}
+#main .ghTags button[aria-pressed='true'] {
+  color: white;
+  background: var(--brand);
+}
+.ghSuggestions {
+  max-height: 112px;
+  overflow: auto;
+}
+.ghDialog h2 {
+  overflow-wrap: anywhere;
+}
+.ghDialog form {
+  min-width: 0;
+}
 .ghFilters label {
   display: flex;
-  flex: 0 1 345px;
+  flex: 1 1 220px;
+  max-width: 420px;
   min-width: 160px;
   align-items: center;
   gap: 6px;
@@ -110,9 +162,6 @@
   display: grid;
   gap: 12px;
 }
-.ghCards {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
-}
 .ghItem,
 .ghDoc {
   border: 1px solid var(--line);
@@ -166,8 +215,9 @@
 }
 #main .ghLink button + button {
   flex: none;
-  max-width: 46%;
-  overflow: hidden;
+  max-width: 13em;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .ghLink b,
 .ghOwner,
@@ -306,7 +356,7 @@
 }
 .ghList .ghItem {
   display: grid;
-  grid-template-columns: minmax(215px, 26%) 1fr minmax(170px, 20%) minmax(210px, 23%);
+  grid-template-columns: minmax(215px, 26%) 1fr minmax(160px, 20%) minmax(235px, 24%);
   gap: 16px;
   padding: 12px 16px;
   align-items: center;
@@ -500,13 +550,16 @@
 }
 @container (max-width:950px) {
   .ghList .ghItem {
-    grid-template-columns: minmax(0, 1fr) minmax(145px, 26%) minmax(190px, 32%);
+    grid-template-columns: minmax(0, 1fr) minmax(128px, 24%) minmax(218px, 32%);
   }
   .ghList .ghItem p {
     display: none;
   }
   .ghFilters label {
-    flex: 1;
+    flex: 1 1 170px;
+  }
+  .ghFilters .ghFlex {
+    display: none;
   }
 }
 @container (max-width:640px) {

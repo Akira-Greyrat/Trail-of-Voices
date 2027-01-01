@@ -13,31 +13,14 @@ import wave
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class Production(unittest.TestCase):
-    def test_performance_review(self):
-        b = self.call('create_book', title='表演检查')
-        target = dict(book=b['book'], chapter=b['chapter'])
-        r = self.call('import_script', **target, revision=b['revision'], lines=[
-            dict(text='[gentle]そう。[sigh][short pause]大丈夫。', params=dict(model='v5')),
-            dict(text='<soft>待って。</soft>', params=dict(model='v5-int8')),
-            dict(text='待って。', params=dict(model='v4.1', style='小さな声で。'), gap=.6),
-            dict(text='[sigh]ええ。', params=dict(model='v4.1')),
-        ])
-        self.assertIn('review_performance', r['next'])
-        review = self.call('review_performance', **target)
-        self.assertEqual(review['revision'], r['revision'])
-        self.assertEqual(review['incompatibleLines'], [4])
-        self.assertEqual(review['counts'], dict(tone=2, sound=2, pause=1, style=1, lineStyle=1,
-                                                gap=3, v5=2, v5Marked=2))
-        self.assertEqual(self.call('get_book', book=b['book'])['revision'], r['revision'])
-        self.change(False, False)
-        self.call('review_performance', **target, fail=True)
+class MCPClient(unittest.TestCase):
+    preview = '069'
 
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.data = Path(scratch.name)
-        env = dict(os.environ, VOICE_STUDIO_DATA=str(self.data), VOICE_STUDIO_PREVIEW='069',
+        env = dict(os.environ, VOICE_STUDIO_DATA=str(self.data), VOICE_STUDIO_PREVIEW=self.preview,
                    PYTHONPATH=str(ROOT/'vendor'))
         self.server = subprocess.Popen([sys.executable,'-B','-X','utf8',str(ROOT/'backend/server.py'),'--desktop'],
                                        env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
@@ -83,6 +66,27 @@ class Production(unittest.TestCase):
             time.sleep(.25)
         self.fail('timeout')
 
+
+class Production(MCPClient):
+    def test_performance_review(self):
+        b = self.call('create_book', title='表演检查')
+        target = dict(book=b['book'], chapter=b['chapter'])
+        r = self.call('import_script', **target, revision=b['revision'], lines=[
+            dict(text='[gentle]そう。[sigh][short pause]大丈夫。', params=dict(model='v5')),
+            dict(text='<soft>待って。</soft>', params=dict(model='v5-int8')),
+            dict(text='待って。', params=dict(model='v4.1', style='小さな声で。'), gap=.6),
+            dict(text='[sigh]ええ。', params=dict(model='v4.1')),
+        ])
+        self.assertIn('review_performance', r['next'])
+        review = self.call('review_performance', **target)
+        self.assertEqual(review['revision'], r['revision'])
+        self.assertEqual(review['incompatibleLines'], [4])
+        self.assertEqual(review['counts'], dict(tone=2, sound=2, pause=1, style=1, lineStyle=1,
+                                                gap=3, v5=2, v5Marked=2))
+        self.assertEqual(self.call('get_book', book=b['book'])['revision'], r['revision'])
+        self.change(False, False)
+        self.call('review_performance', **target, fail=True)
+
     def test_production(self):
         call = self.call
         self.assertIn('sample.wav',[f['path'] for f in call('list_files')['items']])
@@ -101,10 +105,13 @@ class Production(unittest.TestCase):
         call('probe_media',fail=True,source='../outside.wav')
         call('probe_media',fail=True,source=str(self.folder/'sample.wav'),unknown=True)
         call('separate_media',fail=True,source='sample.wav',track=True)
+        call('separate_media',fail=True,source='sample.wav',asrLanguage='unknown')
         self.assertEqual(call('probe_media',source='sample.wav')['duration'],1)
-        p = call('separate_media',source='sample.wav',mode='track',clean=True)
+        p = call('separate_media',source='sample.wav',mode='track',clean=True,asrLanguage='en')
         self.wait(p['status']['taskId'])
-        self.assertIn('vox.wav',call('get_project',project=p['project'])['files'])
+        project = call('get_project',project=p['project'])
+        self.assertIn('vox.wav',project['files'])
+        self.assertEqual(project['asrLanguage'],'en')
         self.assertTrue(Path(call('export_track',project=p['project'])['path']).is_file())
         voice = call('import_voice',path='sample.wav',name='test')
         backup = call('export_voice',voice=voice['id'])

@@ -1,0 +1,94 @@
+.coverHome {
+  container-type: inline-size;
+}
+.coverInstall { margin-top:16px }
+.coverColumns {
+  display: grid;
+  grid-template-columns: minmax(300px, 4fr) minmax(0, 6fr);
+  align-items: start;
+  gap: 16px;
+  margin-top: 16px;
+}
+.coverModes {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 9px;
+  background: var(--highlight);
+}
+.coverModes button {
+  flex: 1;
+  background: transparent;
+  border-color: transparent;
+  padding-inline: 5px;
+}
+.coverModes button[aria-pressed='true'] {
+  color: var(--rx-ink);
+  background: var(--surface);
+  box-shadow: var(--rx-shadow);
+  font-weight: 600;
+}
+.coverStage {
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0;
+}
+.coverStage:last-child {
+  border-bottom: none;
+}
+.coverStageHead,
+.coverStage .pref.toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+}
+.coverStage .pref.toggle {
+  font-weight: 600;
+}
+.coverStage small {
+  display: block;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.coverStage .activeStep {
+  color: var(--rx-ink);
+}
+.coverStage .choice,
+.coverEngine small {
+  margin-block: 6px;
+}
+.coverEngine {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.coverColumns .box {
+  min-width: 0;
+}
+.coverColumns .checkrow {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+#main .coverColumns .description {
+  flex: 1 1 145px;
+}
+.coverHome .assetActions {
+  margin-left: auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.coverHome .coverDownload {
+  display: block;
+  color: var(--rx-ink);
+  white-space: normal;
+}
+@container (max-width: 740px) {
+  .coverColumns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .coverHome .banner .checkrow {
+    flex-wrap: wrap;
+  }
+}

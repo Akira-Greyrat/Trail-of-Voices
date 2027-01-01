@@ -3,7 +3,7 @@ const fs = require('node:fs'),
   { spawn, execFileSync } = require('node:child_process'),
   assert = require('node:assert/strict')
 const { chromium } = require('playwright-core')
-const root = path.resolve(__dirname, '../..')
+const root = path.resolve(process.env.VOICE_TEST_PACKAGE || path.resolve(__dirname, '../..'))
 fs.mkdirSync(path.join(root, 'work'), { recursive: true })
 const data = fs.mkdtempSync(path.join(root, 'work', 'v070-'))
 console.log(data)
@@ -26,6 +26,8 @@ if (process.env.VOICE_TEST_HISTORY) {
 }
 const sub = path.join(data, 'test.srt')
 fs.writeFileSync(sub, '1\n00:00:00,200 --> 00:00:03,600\nこんにちは。\n')
+if (process.argv.includes('--dialogue') && process.env.VOICE_TEST_QWEN)
+  fs.copyFileSync(process.env.VOICE_TEST_QWEN, path.join(data, 'qwen-tts.json'))
 const server = spawn(
   path.join(root, 'runtime/python/python.exe'),
   ['-B', '-u', '-X', 'utf8', 'backend/server.py', '--desktop'],
@@ -86,6 +88,42 @@ server.stdout.once('data', async (dataUrl) => {
     await p.waitForSelector('#home')
     await p.waitForSelector('html[data-accent=ocean]', {state:'attached'})
     await shot('Home')
+    if (process.argv.includes('--dialogue')) {
+      await require('./dialogue.cjs')({ p, button, shot })
+      assert.deepEqual(errors, [])
+      return
+    }
+    if (process.argv.includes('--song-source')) {
+      await require('./songSource.cjs')({ p, button, shot, data, root })
+      assert.deepEqual(errors, [])
+      return
+    }
+    if (process.argv.includes('--qwen')) {
+      await require('./qwen.cjs')({ p, button, shot, data })
+      assert.deepEqual(errors, [])
+      return
+    }
+    if (process.env.VOICE_TEST_BATCH || process.argv.includes('--batch')) {
+      await require('./batch.cjs')({ p, button, shot, data, sample })
+      assert.deepEqual(errors, [])
+      return
+    }
+    if (process.argv.includes('--transfer')) {
+      await require('./transfer.cjs')({ p, button, shot, data })
+      assert.deepEqual(errors, [])
+      return
+    }
+    await require('./workflows.cjs')({p, button, shot})
+    if (process.env.VOICE_TEST_LAYOUT) {
+      await require('./layout.cjs')({ p, button, data })
+      assert.deepEqual(errors, [])
+      return
+    }
+    await require('./cover.cjs')({ p, button, shot, data })
+    if (process.env.VOICE_TEST_COVER_ONLY) {
+      assert.deepEqual(errors, [])
+      return
+    }
     await button('生成与训练')
     await p.waitForSelector('#main .ttsSource')
     await shot('TtsHome')
@@ -112,7 +150,7 @@ server.stdout.once('data', async (dataUrl) => {
     if (!process.env.VOICE_TEST_HT) await p.getByRole('switch', { name: '已是纯对白，跳过分离' }).click()
     if (process.env.VOICE_TEST_ROLES) {
       await p.getByRole('button', { name: '选择', exact: true }).first().click()
-      await p.getByRole('switch', { name: '使用字幕作为日文原文' }).click()
+      await p.getByRole('switch', { name: '使用字幕作为原文' }).click()
     } else await p.locator('input[value=track]').check()
     await shot('Extract')
     await click('run')
@@ -342,6 +380,21 @@ server.stdout.once('data', async (dataUrl) => {
       }
       await checkOutput(1280, 840)
       await checkOutput(930, 650)
+      // Also check the small window with the optional speech runtime unconfigured.
+      if (!(await p.locator('.speechHead + .banner').count())) {
+        await p.locator('.speechHead').evaluate((head) => {
+          const notice = document.createElement('section')
+          notice.className = 'box banner'
+          notice.id = 'testMissingSpeech'
+          notice.textContent = '所选模型或运行环境待配置'
+          const button = document.createElement('button')
+          button.textContent = '去配置'
+          notice.append(button)
+          head.after(notice)
+        })
+        await checkOutput(930, 650)
+        await p.locator('#testMissingSpeech').evaluate((notice) => notice.remove())
+      }
       const action = (i, name) => rows.nth(i).getByRole('button', { name, exact: true })
       await action(1, '快捷试听').click()
       await action(1, '暂停试听').waitFor()

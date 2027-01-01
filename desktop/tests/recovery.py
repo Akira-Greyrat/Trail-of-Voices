@@ -72,7 +72,7 @@ def main():
     assert progress['done']==1 and load(job/'rows.json')==rows
     run(job,cfg,'fill')
     log=(job/'worker.log').read_text('utf8')
-    assert '已转写 1 / 2' in log and log.count('日文转写 1 / 2')==1,log
+    assert '已转写 1 / 2' in log and log.count('日语转写 1 / 2')==1,log
     restored=load(job/'rows.json')
     assert restored[0]['asr']==progress['values'][0] and 'asr' in restored[1]
     print('PASS Whisper small CPU batch recovery')

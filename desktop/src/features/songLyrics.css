@@ -1,0 +1,162 @@
+.lyricPanel .sectionhead {
+  margin: 0;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.lyricPanel .sectionhead small {
+  margin-right: auto;
+}
+.lyricGrid {
+  display: grid;
+  grid-template-columns: minmax(200px, 2fr) minmax(365px, 3fr);
+  gap: 18px;
+  margin: 16px 0;
+}
+.lyricList {
+  overflow-y: auto;
+  max-height: 330px;
+  background: var(--highlight);
+  border-radius: 9px;
+  padding: 5px;
+}
+.lyricList button {
+  display: flex;
+  justify-content: flex-start;
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px;
+  width: 100%;
+  text-align: left;
+  border-color: transparent;
+  background: transparent;
+  height: auto;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.lyricList time {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.lyricList button[aria-pressed='true'],
+.lyricList button:enabled:hover {
+  background: color-mix(in srgb, var(--rx-ink) 12%, transparent);
+  color: var(--rx-ink);
+}
+.lyricList button[aria-pressed='true'] {
+  box-shadow: inset 3px 0 var(--rx-ink);
+}
+.lyricEditor,
+.lyricPanel .rvcControls {
+  min-width: 0;
+}
+.lyricEditor input {
+  width: 100%;
+  min-width: 0;
+}
+.lyricTimes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.lyricTimes label {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.lyricTimes input {
+  font-variant-numeric: tabular-nums;
+}
+.lyricWave {
+  height: 72px;
+  position: relative;
+  background: var(--highlight);
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  margin: 0 0 12px;
+  border-radius: 7px;
+  overflow: hidden;
+}
+.lyricLane {
+  display: block;
+  position: relative;
+  border-bottom: 1px solid var(--line);
+}
+.lyricLane small {
+  position: relative;
+  margin: 4px;
+  padding: 0 5px;
+  background: var(--surface);
+  border-radius: 4px;
+}
+.lyricLane:nth-child(2) svg {
+  color: var(--rx-ink);
+}
+.lyricWave svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  color: var(--muted);
+}
+.lyricWave div {
+  position: absolute;
+  inset-block: 0;
+  background: color-mix(in srgb, var(--rx-ink) 18%, transparent);
+  border-inline: 2px solid var(--rx-ink);
+}
+.lyricWave div::before,
+.lyricWave div::after {
+  content: '';
+  position: absolute;
+  top: 32%;
+  height: 36%;
+  width: 7px;
+  background: var(--rx-ink);
+  border-radius: 4px;
+  cursor: ew-resize;
+}
+.lyricWave div::before {
+  left: -4px;
+}
+.lyricWave div::after {
+  right: -4px;
+}
+.lyricPanel .actions,
+.lyricPanel .mixListenRow {
+  flex-wrap: wrap;
+}
+.lyricPatch {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.lyricPatch summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--rx-ink);
+}
+.lyricPanel .rvcControls {
+  grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
+}
+.lyricConfirm,
+.lyricPlayer {
+  background: var(--highlight);
+  border-radius: 8px;
+  padding: 10px;
+  margin-top: 12px;
+}
+.lyricGrid.noLines {
+  grid-template-columns: 1fr;
+}
+@container (max-width:680px) {
+  .lyricGrid {
+    grid-template-columns: 1fr;
+  }
+  .lyricList {
+    max-height: 140px;
+  }
+}

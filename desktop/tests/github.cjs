@@ -57,7 +57,7 @@ module.exports = async ({ p, button, shot, data, post }) => {
     readme,
     '# 音频工具\n\n处理 **音频**。\n\n|功能|状态|\n|---|---|\n|分离|正常|\n\n![预览](https://example.org/test.png)\n\n<script>alert("x")</script>',
   )
-  fs.writeFileSync(path.join(dir, 'LICENSE'), 'MIT License\n\nLocal terms')
+  fs.writeFileSync(path.join(dir, 'LICENSE'), 'Apache License, Version 2.0\n\nLocal terms')
   fs.writeFileSync(
     path.join(dir, 'logo.svg'),
     '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="20"><rect width="80" height="20" fill="teal"/></svg>',
@@ -160,6 +160,7 @@ module.exports = async ({ p, button, shot, data, post }) => {
   await button('打开所在文件夹 · 音频工具').click()
   await button('添加网址').click()
   await p.getByLabel('GitHub 网址').fill('https://github.com/psf/requests.git')
+  await p.getByLabel('项目标签').fill('Python， 网络,python')
   if (process.env.VOICE_TEST_GITHUB !== 'live') {
     await p.route('**/api/github/*/refresh', async (r) => {
       const id = r.request().url().split('/').at(-2)
@@ -211,11 +212,52 @@ module.exports = async ({ p, button, shot, data, post }) => {
   await p.locator('.ghText pre').waitFor()
   await button('返回收藏').click()
   assert.deepEqual(calls, ['folder', 'repo'])
+  await button('筛选标签 Python').click()
+  assert.equal(await p.locator('.ghItem').count(), 1)
+  const choose = async (label, name) => {
+    await p.getByRole('combobox', { name: label }).click()
+    await p.getByRole('option', { name, exact: true }).click()
+  }
+  await choose('按标签筛选', '未标记')
+  await button('编辑标签 · 音频工具').click()
+  await p.getByLabel('项目标签').fill('声学，音频处理')
+  await button('保存').click()
+  await p.locator('dialog.ghDialog').waitFor({ state: 'detached' })
+  await choose('按标签筛选', '全部标签')
+  await choose('收藏排序', '最近添加')
+  assert.match(await p.locator('.ghItem').first().innerText(), /requests/)
+  await choose('收藏排序', '首字母 A–Z')
+  assert.deepEqual(await p.locator('.ghItem .ghLink b').allTextContents(), [
+    'requests',
+    '声の軌跡',
+    '音频工具',
+  ])
+  const ordered = await p.locator('.ghOwner').allTextContents()
+  await choose('收藏排序', '首字母 Z–A')
+  assert.deepEqual(await p.locator('.ghOwner').allTextContents(), ordered.reverse())
+  await p.reload()
+  await p.click('#github')
+  await p.getByRole('combobox', { name: '收藏排序' }).filter({ hasText: 'Z–A' }).waitFor()
+  await choose('按标签筛选', '声学')
+  assert.equal(await p.locator('.ghItem').count(), 1)
+  await button('筛选标签 声学').click()
+  await choose('收藏排序', '最早添加')
+  assert(!/requests/.test(await p.locator('.ghItem').first().innerText()))
+  await choose('收藏排序', '最近添加')
   const localItem = p.locator('.ghItem').filter({ hasText: '音频工具' })
+  // A short repository name used to force the license into 46% of the combined width.
+  async function checkLicense() {
+    const fits = await localItem
+      .getByText('Apache-2.0', { exact: true })
+      .evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)
+    assert(fits, 'Apache-2.0 should be fully visible')
+  }
+  await checkLicense()
   assert.equal(await localItem.locator('.ghLegend b').count(), 3)
   assert.match(await localItem.locator('.ghHit').getAttribute('title'), /Swift 14.3%/)
   await shot('cards')
   await button('列表视图').click()
+  await checkLicense()
   assert.equal(await localItem.locator('.ghLegend b').count(), 1)
   await p.getByLabel('搜索收藏').fill('kotlin')
   assert.equal(await p.locator('.ghItem').count(), 1)

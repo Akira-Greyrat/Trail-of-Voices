@@ -27,11 +27,34 @@ SCRIPT = """
   }
   let result = 'PASS native playback'
   try {
+    ;(await find('#cover')).click()
+    ;(await find('[aria-label="翻唱工程管理"]')).click()
+    const menu = await find('.appMenu')
+    if (!menu.textContent.includes('导入翻唱工程') || !menu.textContent.includes('清理试音缓存'))
+      throw Error('Missing cover transfer menu')
+    document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))
+    const cache = await fetch('/api/cover/cache', {
+      method:'POST',headers:{authorization:location.hash.slice(1),'Content-Type':'application/json'},
+      body:'{}'
+    })
+    if (!cache.ok || (await cache.json()).count!==0) throw Error('Packaged cover cache failed')
+    ;(await find('#setup')).click()
     await find('.setupTabs')
+    const centerY = el => {
+      const rect = el.getBoundingClientRect()
+      return rect.top + rect.height / 2
+    }
+    const queueY = centerY(await find('#queueChip'))
+    for (const id of ['min','max','quit']) {
+      if (Math.abs(centerY(await find('#'+id)) - queueY) > 0.5)
+        throw Error('Misaligned title bar button: '+id)
+    }
     const appWindow = window.__TAURI__.webviewWindow.getCurrentWebviewWindow()
     await appWindow.setZoom(1.1)
     await appWindow.setZoom(1)
-    await window.__TAURI__.core.invoke('tray_mode',{enabled:true})
+    for (const icon of ['azure', 'endfield', 'default']) {
+      await window.__TAURI__.core.invoke('tray_mode',{enabled:true, icon})
+    }
     await window.__TAURI__.core.invoke('tray_mode',{enabled:false})
     ;(await find('.setupTabs button:nth-child(3)')).click()
     await find('.dictionaryHome .banner button')
@@ -162,9 +185,14 @@ SCRIPT = """
     await wait(600)
     if (Number(document.querySelector('.immersive .wave input').value)<=0) throw Error('Reader playback failed')
     ;(await find('.readingPaper')).click()
-    const speed=await find('.readTransport select')
-    speed.value='1.5'
-    speed.dispatchEvent(new Event('change',{bubbles:true}))
+    const speed=await find('.readTransport [role="combobox"][aria-label="播放倍速"]')
+    speed.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))
+    await find('.rxMenu [role="option"]')
+    const faster=Array.from(document.querySelectorAll('.rxMenu [role="option"]'))
+      .find(option=>option.textContent.trim()==='1.5×')
+    if (!faster) throw Error('Missing 1.5× speed option')
+    faster.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))
+    await find('.readTransport [aria-label="播放倍速"][title="1.5×"]')
     const at=Number(document.querySelector('.immersive .wave input').value)
     await wait(500)
     if (!document.querySelector('.immersive .player[data-engine="native"]') ||

@@ -1,3 +1,4 @@
+import { SectionTitle } from '../components/SectionTitle'
 import { Pronunciation } from './Pronunciation'
 import { ask } from '../components/Decision'
 import { create } from 'zustand'
@@ -6,25 +7,26 @@ import { Parameters, PerformanceBar, useTags, TagBar, issue } from './SpeechCont
 import { useQuery } from '@tanstack/react-query'
 import { Button, Choice, Icon, Meter, ErrorView } from '../components/ui'
 import { AudioPlayer } from '../components/AudioPlayer'
-import { api, choose, client, queue, refreshQueue, speech, when } from '../services/api'
-import type { Profile, Speech, Take } from '../services/types'
-import { available, family, options } from '../services/models'
+import { api, choose, client, queue, refreshQueue, speech, generationSpeech, modelName, when } from '../services/api'
+import type { GenerationProfile as Profile, Speech, Take } from '../services/types'
+import { available, family, options, isMultilingual, multilingualModels, multilingualNames } from '../services/models'
+import { languageOptions, languageInfo, takeInfo, QwenParameters } from './QwenSpeech'
 import { changeModel, current, editor, flush, reuse, selectVoice, update } from '../stores/profiles'
 import { go, notify, togglePanel } from '../stores/workspace'
 import { change, stop } from './Queue'
 
-const settings = () => go('home', { setupTab: 'speech' })
+const settings = () => go('setup', { setupTab: 'speech', qwenSetup: isMultilingual(editor.getState().version) })
 const usePreview = create(() => ({ pending: '', playing: '' }))
 const clearRequest = () => usePreview.setState({ pending: '' })
 const openOutput = (id: string) => api('tts/outputs/' + id + '/open', {})
 
 export function GenerationPanel() {
-  const { data: v } = useQuery(speech)
+  const { data: v } = useQuery(generationSpeech)
   const state = editor(),
     p = current(state)
   return (
     <div className="treeInside parameterSide">
-      {v && p && (
+      {v && p && (isMultilingual(p.model) ? <QwenParameters v={v} p={p} voice={state.voice} /> :
         <Parameters
           v={v}
           p={p}
@@ -39,7 +41,7 @@ export function GenerationPanel() {
 
 function History() {
   const { pending, playing } = usePreview()
-  const { data: v } = useQuery(speech),
+  const { data: v } = useQuery(generationSpeech),
     [query, search] = useState(''),
     [speaker, filter] = useState('')
   const [deleting, setDeleting] = useState('')
@@ -122,8 +124,8 @@ function History() {
                   }}
                 >
                   <small className="line">
-                    {when(x.id)} · {x.steps} 步 · 种子 {x.seed}
-                    <span>{x.duration} 秒</span>
+                    {when(x.id)} · {takeInfo(x)} · 种子 {x.seed}
+                    <span>{!!x.quality?.issues.length && <strong title={x.quality.issues.join('、')}>待复听 · </strong>}{x.duration} 秒</span>
                   </small>
                   <b>{x.text}</b>
                 </button>
@@ -199,7 +201,7 @@ function Output({ v, x }: { v: Speech; x: Take }) {
         <div>
           输出{' '}
           <small>
-            {x.voiceName} · 种子 {x.seed} · {x.steps} 步 · {x.duration} 秒{' '}
+            {x.voiceName} · 种子 {x.seed} · {takeInfo(x)} · {x.duration} 秒{' '}
             {x.synthesisSeconds != null &&
               ' · ' +
                 (x.reused ? '复用模型' : '首次加载') +
@@ -231,6 +233,16 @@ function Output({ v, x }: { v: Speech; x: Take }) {
         </div>
       </div>
       <p>{x.text}</p>
+      {x.quality && (
+        <small className="generationQuality">
+          {x.defaultSample != null && '自带参考 ' + (x.defaultSample + 1) + ' · '}
+          {x.quality.unavailable ? '轻量质检未完成' : x.quality.issues.length
+            ? <strong>建议复听 · {x.quality.issues.join('、')}</strong>
+            : '轻量质检未发现异常'}
+          {x.quality.level != null && ' · 有声段 RMS ' + x.quality.level + ' dBFS'}
+          {x.quality.pitch != null && ' · 中位音高 ' + x.quality.pitch + ' Hz'}
+        </small>
+      )}
       {x.spokenText && (
         <p>
           <small>实际读音 · {x.spokenText}</small>
@@ -256,7 +268,8 @@ function Editor({ v, p, voice }: { v: Speech; p: Profile; voice: string }) {
   const latestTask = q?.recent?.[0]
   const failure =
     latestTask?.state === 'error' && ['preload', 'tts'].includes(latestTask.kind) ? latestTask : null
-  const v5 = family(p.model) === 'v5',
+  const qwen = isMultilingual(p.model),
+    v5 = family(p.model) === 'v5',
     busy = q?.state === 'running',
     lines = batch
       ? text
@@ -269,7 +282,7 @@ function Editor({ v, p, voice }: { v: Speech; p: Profile; voice: string }) {
       ? '每批最多 200 条'
       : lines
           .map((s, i) => {
-            const hint = issue(s, v5 ? tags : [])
+            const hint = qwen ? (s.length > 500 ? '超过 500 字' : '') : issue(s, v5 ? tags : [])
             return hint && (batch ? '第 ' + (i + 1) + ' 条 · ' : '') + hint
           })
           .find(Boolean)
@@ -279,7 +292,11 @@ function Editor({ v, p, voice }: { v: Speech; p: Profile; voice: string }) {
   }
   async function submit() {
     if (problem || !text.trim()) return notify(problem || '请输入台词')
-    if (!v.paths[p.model]) return notify('请先配置所选模型')
+    if (!available(v, p.model)) return notify('请先配置所选模型')
+    if (qwen && !voice && !p.references.length) {
+      if (!document.getElementById('speechParameters')) togglePanel()
+      return notify('请选择带录音的音色或本地参考录音')
+    }
     if (p.describe && !p.voiceCaption.trim()) return notify('请填写声音描述')
     if (p.seconds > 0 && p.seconds < 0.5) return notify('指定时长最短为 0.5 秒，填 0 时自动估算')
     const invalid = document.querySelector<HTMLInputElement>('#speechParameters input:invalid')
@@ -290,7 +307,11 @@ function Editor({ v, p, voice }: { v: Speech; p: Profile; voice: string }) {
       return
     }
     await flush()
-    await api('tts/generate', {
+    await api('tts/generate', qwen ? {
+      model: p.model, style: p.style, voice, references: p.references, language: p.language,
+      refText: p.refText, temperature: p.temperature, seed: p.seed,
+      ...(batch ? { lines } : { text }),
+    } : {
       ...p,
       ...(batch ? { lines } : { text }),
       scale: p.seconds ? 1 : p.scale,
@@ -306,7 +327,13 @@ function Editor({ v, p, voice }: { v: Speech; p: Profile; voice: string }) {
   return (
     <section className="box speechEditor">
       <div className="line editorTop">
-        {v5 ? (
+        {qwen ? (
+          <div className="line">
+            {p.model === 'cosyvoice3' ? <small>自动识别语言</small> : <Choice label="合成语言" value={p.language || 'chinese'} options={languageOptions(p.model)}
+              onChange={language => update({ language })} />}
+            <small>{v.voices.find(x => x.id === voice)?.name || p.references[0]?.split(/[\\/]/).pop() || '请在参数设置中选择参考录音'}</small>
+          </div>
+        ) : v5 ? (
           <TagBar
             tags={tags}
             preview={preview}
@@ -339,9 +366,9 @@ function Editor({ v, p, voice }: { v: Speech; p: Profile; voice: string }) {
       <textarea
         ref={tool}
         id="sText"
-        aria-label="日语台词"
+        aria-label={qwen ? '多语种台词' : '日语台词'}
         hidden={preview}
-        placeholder="输入日语台词，例如「今日はどんな一日だった？」"
+        placeholder={qwen ? '请输入要朗读的原文，例如「' + languageInfo(p)[1] + '」' : '输入日语台词，例如「今日はどんな一日だった？」'}
         value={text}
         onChange={(e) => setText(e.target.value)}
       />
@@ -367,7 +394,7 @@ function Editor({ v, p, voice }: { v: Speech; p: Profile; voice: string }) {
           onClick={async () => {
             if (!text || (await ask('用示例替换当前台词？')))
               setText(
-                v5
+                qwen ? languageInfo(p)[1] : v5
                   ? '<soft>おはよう。</soft>[brief pause]今日はいい天気ですね。'
                   : 'おはよう。今日はいい天気ですね。',
               )
@@ -453,7 +480,7 @@ function Preload({ model, ready }: { model: string; ready: boolean }) {
   )
 }
 export function Generation() {
-  const { data: v, error } = useQuery(speech)
+  const { data: v, error } = useQuery(generationSpeech)
   const state = editor(),
     p = current(state)
   useLayoutEffect(() => {
@@ -466,6 +493,10 @@ export function Generation() {
   if (error) return <ErrorView error={error} />
   if (!v || !p) return <p>正在读取本地音色与模型…</p>
   const output = v.history.find((x) => x.id === state.take) || v.history[0]
+  const choices = options(v)
+  if (!choices.length) choices.push([v.model, modelName(v.model) + ' · 待配置'])
+  if (v.qwen) for (const id of multilingualModels)
+    choices.push([id, multilingualNames[id] + (available(v, id) ? '' : ' · 待配置')])
   return (
     <div
       onKeyDown={(e) => {
@@ -476,16 +507,16 @@ export function Generation() {
       }}
     >
       <header className="speechHead">
-        <h1>生成</h1>
+        <SectionTitle english="Speech">生成</SectionTitle>
         <Choice
           label="基础模型"
           value={p.model}
-          options={options(v)}
+          options={choices}
           onChange={(model) => changeModel(v, model)}
         />
-        <Preload model={p.model} ready={available(v, p.model)} />
+        {!isMultilingual(p.model) && <Preload model={p.model} ready={available(v, p.model)} />}
         <div className="actions">
-          <Pronunciation source={state.text} options={{ ...p, voice: state.voice }} />
+          {!isMultilingual(p.model) && <Pronunciation source={state.text} options={{ ...p, voice: state.voice }} />}
           <Button icon="panel" className="plain" onClick={togglePanel}>
             参数设置
           </Button>

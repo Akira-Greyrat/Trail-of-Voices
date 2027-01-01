@@ -24,6 +24,13 @@ def parameters(data):
         require(type(x) is int and low <= x <= high, f'{label}范围为 {low} 至 {high} 的整数')
         return x
     steps = integer('steps', 1, 30000, '训练步数')
+    method = data.get('method','lora')
+    require(method in ('lora','embedding'), '未知训练类型')
+    if method == 'embedding':
+        rate = data.get('rate')
+        require(type(rate) in (float,int) and 1e-6 <= rate <= .1, '学习率范围为 0.000001 至 0.1')
+        return dict(method=method, steps=steps, rate=rate, interval=integer('interval',1,steps,'保存间隔'),
+                    accumulation=integer('accumulation',1,16,'梯度累积'), seed=integer('seed',0,2147483647,'种子'))
     rank = integer('rank', 8, 32, 'Rank')
     require(rank in (8,16,32), '请选择 Rank 8、16 或 32')
     rate = data.get('rate')
@@ -46,7 +53,7 @@ def prepare(key, data):
     record = review(load(directory(key)/'project.json'))
     rows = []
     for clip in record['clips']:
-        if clip['state']!='ready':
+        if clip['state']!='ready' or (clip.get('language') or 'ja')!='ja':
             continue
         require(.5<=clip['length']<=30, '请裁剪或排除不在 0.5 至 30 秒范围内的录音 · '+clip['label'])
         rows.append(dict(id=clip['id'], text=clip['text'].strip(), start=clip['trimStart'], end=clip['trimEnd']))
@@ -57,8 +64,11 @@ def prepare(key, data):
     info = training_env.resolve(data.get('version'))
     version = info['version']
     signature = check_environment(info)
+    mode = '说话人嵌入' if params.get('method')=='embedding' else f"Rank {params['rank']}"
+    if params.get('method')=='embedding':
+        require(training_env.embedding_recipe(info), '需要支持说话人嵌入训练的 V5 Small 运行包')
     return dict(kind=KIND, trainingId=key, label='角色训练', text=name,
-                model=f"{version} Small · Rank {params['rank']} · {params['steps']} 步",
+                model=f"{version} Small · {mode} · {params['steps']} 步",
                 request=dict(version=version, key=signature, name=name, params=params, clips=rows))
 
 
@@ -83,11 +93,18 @@ def checkpoint(work):
     return step
 
 
+def weight_path(work, name, report):
+    root = work/'checkpoints'
+    if report.get('params',{}).get('method')=='embedding':
+        return root/(name+'.speaker.safetensors')
+    return root/name/'adapter_model.safetensors'
+
+
 def completed(t):
     try:
         work = run_path(t['trainingId'], t['id'])
-        return bool(load(work/'result.json',{}).get('passed') and
-                    (work/'checkpoints/checkpoint_final/adapter_model.safetensors').is_file())
+        result = load(work/'result.json',{})
+        return bool(result.get('passed') and weight_path(work,'checkpoint_final',result).is_file())
     except Exception:
         return False
 
@@ -105,6 +122,10 @@ class Session:
         self.progress = dict(percent=1, msg='正在启动角色训练')
         (work/'stop').unlink(missing_ok=True)
         spec, env = training_env.runtime(info, True)
+        if request['params'].get('method')=='embedding':
+            recipe = training_env.embedding_recipe(info)
+            require(recipe, '当前 V5 运行包缺少说话人嵌入训练配置')
+            spec['recipe'] = str(recipe)
         rows = [dict(c,path=str(audio_path(project,c['id']))) for c in request['clips']]
         spec.update(formal=True, name=request['name'], params=request['params'], clips=rows)
         save(work/'spec.json', spec)
@@ -129,7 +150,8 @@ class Session:
     def execute(self):
         work = self.work
         spec = load(work/'spec.json')
-        spec['resume'] = checkpoint(work)
+        embedding = spec['params'].get('method')=='embedding'
+        spec['resume'] = 0 if embedding else checkpoint(work)
         self.report.update(savedStep=spec['resume'], step=spec['resume'], resumedFrom=spec['resume'])
         save(work/'spec.json',spec)
         if self.cancelled:
@@ -168,9 +190,11 @@ class Session:
         if code or not self.report.get('passed'):
             if self.cancelled:
                 return
-            raise ValueError(self.report.get('error') or last or '未得到有效的 LoRA 权重')
+            raise ValueError(self.report.get('error') or last or '未得到有效的训练权重')
         self.report['state']='done'
         save(work/'result.json',self.report)
+        if embedding:
+            return
         # A successful job has already run the same model and environment checks.
         try:
             report_file = training_env.report_file(self.info['version'])
@@ -187,7 +211,7 @@ class Session:
         try:
             self.execute()
             if self.report['state']!='done':
-                self.report.update(state='stopped',msg='训练已中断，已保存的断点仍可使用')
+                self.report.update(state='stopped',msg='嵌入训练已中断，重试将从头训练' if self.report['params'].get('method')=='embedding' else '训练已中断，已保存的断点仍可使用')
         except Exception as e:
             self.report.update(state='error',msg=str(getattr(e,'detail',e))[-500:])
         finally:
@@ -219,8 +243,7 @@ def publish(key, run):
         folder = run_path(key,run)
         report = load(folder/'result.json',{})
         require(report.get('passed') and report['state']=='done','训练尚未通过结果验证')
-        dest = folder/'checkpoints'/'checkpoint_final'
-        weights = dest/'adapter_model.safetensors'
+        weights = weight_path(folder,'checkpoint_final',report)
         require(weights.resolve()==weights and weights.is_file() and digest(weights)==report['sha'],
                 '模型权重缺失或已变化，请检查任务目录')
         marker = folder/'voice-id.json'
@@ -230,8 +253,12 @@ def publish(key, run):
             if voice:
                 return voice
         cfg = report['params']
-        item = tts.create_voice(dict(name=report['name'], kind='lora',path=str(dest),
-            note=f"{report.get('version','v5')} Small · Rank {cfg['rank']} · {cfg['steps']} 步 · {report['count']} 条录音"))
+        embedded = cfg.get('method')=='embedding'
+        mode = '说话人嵌入' if embedded else f"Rank {cfg['rank']}"
+        item = tts.create_voice(dict(name=report['name'], kind='embedding' if embedded else 'lora',
+            path=str(weights if embedded else weights.parent),
+            note=f"{report.get('version','v5')} Small · {mode} · {cfg['steps']} 步 · {report['count']} 条录音"),
+            trained_base=report.get('version','v5')+'-small')
         save(marker,dict(id=item['id']))
         return item
 

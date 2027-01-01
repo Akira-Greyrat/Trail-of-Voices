@@ -1,116 +1,89 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const assert = require('node:assert/strict')
-const exec = require('node:child_process').execFileSync
 
-module.exports = async ({ p, button, post, shot, root, data }) => {
-  p.setDefaultTimeout(13000)
-  const dir = path.join(data, '素材')
-  fs.mkdirSync(dir)
-  const lines = ['ありがとう。', 'ありがとう！', '雨が降る。', 'おはよう。', 'やあ。', '']
-  for (const [i, text] of lines.entries()) {
-    const wav = path.join(dir, i + '.wav')
-    const audio =
-      'sine=frequency=' +
-      (260 + i * 45) +
-      ':duration=' +
-      (i < 3 ? 0.65 : 1.3) +
-      (i === 2 ? ',volume=0.05' : '')
-    exec(
-      path.join(root, 'runtime/ffmpeg/ffmpeg.exe'),
-      ['-v', 'error', '-f', 'lavfi', '-i', audio, wav],
-      { windowsHide: true },
-    )
-    if (text) fs.writeFileSync(path.join(dir, i + '.txt'), text)
+module.exports = async ({ p, button, shot, data, sample }) => {
+  const extra = ['第二首.wav', '第三首.wav'].map((n) => path.join(data, n))
+  extra.forEach((f) => fs.copyFileSync(sample, f))
+  for (const kind of ['rvc', 'songs', 'cover']) {
+    await p.route('**/api/' + kind + '/info', async (r) => {
+      const j = await (await r.fetch()).json()
+      if (kind === 'songs') Object.assign(j, { missing: [], models: ['368', 'harmony', 'dry'] })
+      if (kind === 'rvc')
+        Object.assign(j, {
+          missing: [],
+          selected: 'a.pth',
+          voices: [{ model: 'a.pth', name: '演示', exists: true, index: '', groups: [] }],
+        })
+      if (kind === 'cover') {
+        j.config.engine = 'rvc'
+        j.voices = { demo: '样例录音' }
+        j.seedMissing = []
+      }
+      await r.fulfill({ json: j })
+    })
   }
-  const response = await post('training/projects', {
-    name: '冬の朝',
-    role: '奈々',
-    source: { kind: 'folder', folder: dir },
-  })
-  assert(response.ok(), await response.text())
-  const project = (await response.json()).project
-  const manifest = path.join(data, 'training', project.id, 'project.json')
-  const saved = () => JSON.parse(fs.readFileSync(manifest, 'utf8')).clips
-  await p.reload()
-  await p.click('#training')
-  await button('训练前检查').click()
-  await p.locator('.trainReport').waitFor()
-  await shot('Report')
-  const rows = p.locator('.recordingRow')
-  const boxes = p.locator('.batchRow input')
-  const accept = async () => p.locator('dialog.decision .primary').click()
-  const all = p.getByLabel('全选筛选结果')
-  assert.equal(await boxes.count(), 0)
-  await p.locator('.trainReport .issueTags button').filter({ hasText: '待复核' }).click()
-  await button('退出报告筛选').waitFor()
-  assert.equal(await rows.count(), 3)
-  await button('退出报告筛选').click()
-  await button('异常筛选').click()
-  await button('多选').click()
-  const tag = (text) => p.locator('.issueChoices button').filter({ hasText: text })
-  await tag('不足 1 秒').click()
-  await tag('音量偏低').click()
-  assert.equal(await rows.count(), 3)
-  await button('全部满足').click()
-  assert.equal(await rows.count(), 1)
-  await all.click()
-  await button('任一满足').click()
-  assert.equal(await boxes.first().isChecked(), false)
-  await boxes.first().click()
-  await boxes.nth(2).click({ modifiers: ['Shift'] })
-  assert(await all.isChecked())
-  await p.locator('.batchTools').scrollIntoViewIfNeeded()
-  assert(await rows.first().evaluate((row) => row.querySelector('b').clientWidth > 150))
-  await shot('Multi')
-  await button('批量确认').click()
-  await accept()
-  await p.locator('.qualityTag.ready').first().waitFor()
-  assert.equal(saved().filter((c) => c.verified).length, 3)
-  await button('清除筛选').click()
-  await rows.first().click()
-  await p.fill('.editScript textarea', '改稿')
-  await all.check()
-  assert(await button('批量排除').isDisabled())
-  await button('撤销修改').click()
-  await button('批量排除').click()
-  await p.locator('dialog.decision [data-default]').click()
-  assert(!saved().some((c) => c.excluded))
-  await all.click()
-  await button('退出多选').click()
-  await button('同句对比 · 1 组').click()
-  await p.waitForSelector('.compareChoices button:nth-child(2)[aria-pressed="true"]')
-  await shot('Compare')
-  await button('仅保留此条').click()
-  await accept()
-  await p.waitForSelector('.qualityTag.excluded')
-  assert(saved()[0].excluded && !saved()[1].excluded)
-  await p.locator('.reviewTabs button').filter({ hasText: '已排除' }).click()
-  await button('多选').click()
-  await all.check()
-  await button('批量恢复').click()
-  await accept()
-  await p.waitForSelector('.qualityTag.excluded', { state: 'detached' })
-  assert(!saved()[0].excluded && saved()[0].verified)
-  await p.locator('.reviewTabs button').first().click()
-  await p.setViewportSize({ width: 930, height: 650 })
-  await p.waitForTimeout(420)
-  await p.locator('.batchStrip').scrollIntoViewIfNeeded()
-  await shot('NarrowBatch')
-  assert(
-    await p.evaluate(
-      () => document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth + 1,
-    ),
+  await p.route('**/api/choose', (r) =>
+    r.fulfill({ json: r.request().postDataJSON().kind === 'songs' ? extra : sample }),
   )
-  await button('数据分析').click()
-  await p.locator('.taLinks button').filter({ hasText: '重复台词' }).click()
-  await button('多选').click()
-  assert.equal(await boxes.count(), 2)
-  await all.check()
-  await button('批量排除').click()
-  await accept()
-  await p.waitForSelector('.qualityTag.excluded')
-  await button('返回分析').click()
-  await p.getByText('重复台词 · 0 组').waitFor()
-  assert.equal(saved().filter((c) => c.excluded).length, 2)
+  await p.route('**/api/probe', async (r) => {
+    const j = await (await r.fetch()).json()
+    if (r.request().postDataJSON().source === extra[0]) j.tracks.push('音轨二')
+    await r.fulfill({ json: j })
+  })
+  let submitted
+  await p.route('**/api/cover/run', (r) => {
+    submitted = r.request().postDataJSON()
+    return r.fulfill({ json: { accepted: ['20260101_111111_000001'] } })
+  })
+  async function enter() {
+    await p.reload()
+    await p.click('#cover')
+    await button('自动翻唱')
+    await button('无需训练')
+  }
+  async function choose(name, value) {
+    await p.getByRole('combobox', { name }).click()
+    await p.getByRole('option', { name: value }).click()
+  }
+  await enter()
+  await button('下一步 · 选择歌曲')
+  await button('选择本地歌曲')
+  await button('批量添加歌曲')
+  await p
+    .getByText(/第三首.wav/)
+    .first()
+    .waitFor()
+  await button('下一步 · 音色与试唱')
+  await button('下一步 · 生成设置')
+  await button('曲目 2 设置')
+  await choose('曲目 2 音轨', '音轨二')
+  await choose('曲目 2 引擎', 'Seed-VC')
+  await choose('曲目 2 格式', 'FLAC · 24 bit')
+  await shot('Batch')
+  assert(await p.locator('#main').evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+  await p.locator('.batchRow').first().click({ button: 'right' })
+  await button('复制设置')
+  await button('曲目 3 操作')
+  const saved = p.waitForResponse(
+    (r) =>
+      r.url().endsWith('/cover/runs/draft') &&
+      r.request().postDataJSON()?.input?.overrides?.[extra[1]]?.engine === 'seed',
+  )
+  await button('粘贴设置（保留音轨）')
+  assert((await saved).ok())
+  await enter()
+  await p.getByRole('button', { name: /恢复上次草稿/ }).click()
+  await button('开始批量翻唱 · 3 首')
+  assert.equal(submitted.engine, 'rvc')
+  for (const [index, file] of extra.entries()) {
+    const row = submitted.overrides[file]
+    assert.equal(row.track, index === 0 ? 1 : 0)
+    assert.equal(row.engine, 'seed')
+    assert.equal(row.format, 'flac')
+    assert.equal(row.reference, 'demo')
+    assert.equal(row.model, undefined)
+    assert.equal(row.inherit, true)
+  }
+  console.log('PASS batch per-song tracks, engine switching, copying, draft restore and submit')
 }

@@ -5,6 +5,7 @@ from fastapi.responses import FileResponse,JSONResponse
 import uvicorn
 import environment as env
 import preferences as pref
+import dialogue
 import tts
 from common import ROOT,DATA,JOBS,MODELS,ASR,HT,FF,SR,Path,save,load,classify,asr_block
 
@@ -29,7 +30,8 @@ if DESKTOP_PREVIEW:
         previous = load(ROOT/'data'/'preferences.json', {})
         DATA.mkdir(parents=True, exist_ok=True)
         save(DATA/'preferences.json', {k: previous[k] for k in (
-            'folder','engine','cu128','cpu','ttsRuntime','ttsFolder','ttsModel'
+            'folder','engine','cu128','cpu','ttsRuntime','ttsRuntimes','ttsFolder','ttsModel',
+            'ttsAssets','ttsAssetCache','ttsDownloadFolder'
         ) if k in previous})
 app.include_router(tts.router)
 token=secrets.token_urlsafe(32)
@@ -70,9 +72,12 @@ def voices_css():return FileResponse(ROOT/'web/voices.css')
 @app.post('/api/tts/setup')
 def configure_tts(req:dict):
     with mutex:
-        if scheduler and req.get('action') != 'open' and any(t['kind'] in ('training_check','training_lora','training_compare') for t in scheduler.live):
+        if scheduler and req.get('action') not in ('open', 'qwenSource', 'audioCppDownload') and any(t['kind'] in ('training_check','training_lora','training_compare') for t in scheduler.live):
             raise HTTPException(409,'训练期间请勿切换环境，请先完成或取消任务')
-        return tts.configure(req)
+        try:
+            return tts.configure(req)
+        except (OSError, ValueError) as exc:
+            raise HTTPException(400,str(exc)) from exc
 
 @app.post('/api/tts/generate')
 def synthesize(req:dict):
@@ -167,7 +172,7 @@ if DESKTOP_PREVIEW:
 
 
 @app.get('/api/info')
-def info():return {**env.info(),'general':pref.general()}
+def info():return {**env.info(),'general':pref.general(),'dialogueLanguages':dialogue.LANGUAGES}
 
 @app.post('/api/preferences')
 def preferences(data:dict):
@@ -255,13 +260,35 @@ def setup(data:dict):
             return {}
         if action=='panel':
             module=data.get('module')
-            require(module in ('home','extract','sys','generate','training','books','sampling') and isinstance(data.get('value'),bool),'面板设置无效')
+            require(module in ('home','setup','extract','cover','sys','generate','training','books','sampling') and isinstance(data.get('value'),bool),'面板设置无效')
             env.change(panels={**env.prefs().get('panels',{}),module:data['value']})
             return {}
         if action=='collapse':
             env.change(collapsed=bool(data['value']))
             return {}
+        if action=='guided':
+            key=data.get('value')
+            require(key in env.WORKFLOWS,'工作流无效')
+            seen=env.workflow_state(env.prefs())['guidedWorkflows']
+            if key not in seen:
+                env.change(guidedWorkflows=[*seen,key])
+            return {}
         require(env.transfer['state']!='running','请先等待当前下载完成')
+        if action=='capability':
+            key,value=data.get('module'),data.get('value')
+            require(key in env.ENGINES and type(value) is bool,'能力设置无效')
+            if not value:
+                def depends(task):
+                    kind = task['kind']
+                    if key=='irodori':
+                        return kind in ('tts','preload','training_check','training_lora','training_compare')
+                    return kind in ('rvc','rvc_train','cover_run') and task.get('request',{}).get('engine')!='seed'
+                require(not scheduler or not any(depends(t) for t in scheduler.live),'请先结束该能力的运行、排队或暂停中任务')
+                if key=='irodori':
+                    tts.unload()
+            flags=env.workflow_state(env.prefs())['capabilities']
+            env.change(capabilities={**flags,key:value})
+            return {}
         try:
             if action=='engine':
                 require(data['value'] in env.CHECKS,'请选择 CPU 或 NVIDIA')
@@ -290,30 +317,35 @@ def setup(data:dict):
 @app.post('/api/choose')
 def choose(req:dict):
     kind=req.get('kind')
-    require(kind in ['source','sub','refs','out','offline','folder','weights','projects','adapter','recordings','recording','voice','dictionary','book','listen','speechPack'],'选择类型错误')
+    require(kind in ['source','songs','art','sub','refs','out','offline','folder','weights','projects','adapter','recordings','recording','pitchSample','voice','dictionary','book','listen','speechPack','speechModel','speechCodec','qwenModel','qwenBinary','coverModel','coverIndex','rvcWeight','rvcPacks','coverBundle'],'选择类型错误')
     result=subprocess.run([sys.executable,'-X','utf8',str(ROOT/'backend/picker.py'),kind],
                           capture_output=True,creationflags=flags)
     require(not result.returncode,result.stderr.decode('utf8','replace'))
     value = result.stdout.decode('utf8').strip()
-    return json.loads(value) if kind == 'recordings' else value
+    return json.loads(value) if kind in ('recordings','songs','rvcPacks') else value
 
 def source_path(value):
     path=Path(value.strip().strip('"'))
     require(path.is_absolute() and path.is_file(),'请填写存在的本地文件绝对路径')
     return path
 
-def probe_media(path):
-    result=subprocess.run(['ffprobe','-v','error','-select_streams','a','-show_streams','-show_format',
+def probe_media(path, *, song_track=None):
+    selection = ['-select_streams','a'] if song_track is None else []
+    result=subprocess.run(['ffprobe','-v','error',*selection,'-show_streams','-show_format',
                            '-of','json',str(path)],capture_output=True,creationflags=flags,timeout=40)
     require(not result.returncode,'无法解码，请检查媒体文件和 FFprobe')
     doc=json.loads(result.stdout)
-    streams=doc['streams']
+    streams=[s for s in doc['streams'] if s.get('codec_type')=='audio']
     require(streams,'未找到音频流')
     tracks=[]
     for i,s in enumerate(streams):
         tags=s.get('tags',{})
         tracks.append(' · '.join(str(v) for v in (f'音轨 {i+1}',tags.get('language'),tags.get('title'),s.get('codec_name'),str(s.get('channels','?'))+' 声道',str(s.get('sample_rate','?'))+' Hz') if v))
-    return dict(tracks=tracks,duration=float(doc['format'].get('duration',0)),name=path.stem)
+    result = dict(tracks=tracks,duration=float(doc['format'].get('duration',0)),name=path.stem)
+    if song_track is not None:
+        require(type(song_track) is int and 0 <= song_track < len(streams),'所选音轨已不存在')
+        result.update(cover_source.song_details(path, doc, streams[song_track]))
+    return result
 
 @app.post('/api/probe')
 def probe(req:dict): return probe_media(source_path(req['source']))
@@ -344,6 +376,166 @@ if preview_version in ('060','061','062','063','064','065','066','067'):
             if shelf_preview:
                 import github_favorites
                 app.include_router(github_favorites.router)
+            if desktop_071:
+                import cover_env
+                app.include_router(cover_env.router)
+                import cover_download
+
+                @app.post('/api/cover/download')
+                def download_cover(req:dict):
+                    with mutex:
+                        require(env.transfer['state'] != 'running', '请等待当前下载完成')
+                        return cover_download.start(req.get('key'))
+
+                import rvc
+                app.include_router(rvc.router)
+                import song
+                app.include_router(song.router)
+                import song_mix
+                app.include_router(song_mix.router)
+                import song_lyrics
+                app.include_router(song_lyrics.router)
+                import cover_projects
+                import cover_bundle
+                app.include_router(cover_projects.router)
+
+                @app.post('/api/cover/projects/{key}/pack')
+                def pack_cover(key:str,req:dict):
+                    with mutex:
+                        require(not any(t.get('songKey')==key for t in scheduler.live),'请先结束该歌曲的任务')
+                    return cover_bundle.run(cover_bundle.pack,key,req)
+
+                @app.post('/api/cover/import')
+                def import_cover(req:dict):
+                    require(isinstance(req.get('source'),str),'请选择翻唱工程包')
+                    return cover_bundle.run(cover_bundle.unpack,source_path(req['source']),tts.uid)
+
+                @app.post('/api/cover/cache')
+                def cover_cache(req:dict):
+                    with mutex:
+                        if 'clear' in req:
+                            require(not any(t.get('kind') in ('rvc','cover_run') for t in scheduler.live),
+                                    '请等待换声或试唱任务结束后清理')
+                        return cover_bundle.run(cover_bundle.cache,req)
+                import cover_run
+                app.include_router(cover_run.router)
+                import cover_source
+                app.include_router(cover_source.router)
+
+                @app.post('/api/cover/source')
+                def listen_cover_source(req:dict):
+                    return cover_source.register(req,probe_media)
+
+                @app.post('/api/cover/task-source')
+                def cover_task_source(req:dict):
+                    key = req.get('id')
+                    require(isinstance(key,str),'请选择翻唱任务')
+                    task = scheduler.lookup(key)
+                    require(task and task['kind']=='cover_run','翻唱任务不存在')
+                    job = task['request']
+                    split = job.get('split')
+                    if not split:
+                        return dict(song=job['song'])
+                    path = source_path(split['source'])
+                    return dict(source=str(path), track=split['track'], **probe_media(path))
+
+                @app.post('/api/cover/repair')
+                def start_cover_repair(req:dict):
+                    import cover_repair
+                    key = req.get('take')
+                    if req.get('draft') is not None:
+                        song_key,draft,report = req.get('song'),req['draft'],req.get('report')
+                    else:
+                        state = cover_run.info(key)
+                        require(state.get('finished') and state.get('take')==key and not state.get('trial'),
+                                '请选择已完成的整曲翻唱')
+                        song_key,draft,report = state['song'],state['draft'],state.get('vocalCheck')
+                    spec = cover_repair.prepare(song_key,key,draft,report,tts.uid())
+                    with mutex:
+                        require(env.transfer['state']!='running','请等待下载完成')
+                        return dict(accepted=enqueue([spec]),runId=spec['runId'])
+
+                @app.post('/api/cover/run')
+                def start_cover_run(req:dict):
+                    specs = cover_run.prepare_batch(req,probe_media,tts.uid)
+                    with mutex:
+                        require(env.transfer['state']!='running', '请等待下载完成')
+                        return dict(accepted=enqueue(specs), runId=specs[0]['runId'])
+
+                @app.post('/api/cover/projects/{key}/relink')
+                def relink_cover(key:str,req:dict):
+                    require(isinstance(req.get('source'),str),'请选择原曲')
+                    path = source_path(req['source'])
+                    asset = req.get('stem') or req.get('take')
+                    probe = None if asset else probe_media(path)
+                    with mutex:
+                        require(not any(t.get('songKey')==key for t in scheduler.live),'请先结束该歌曲的任务')
+                    if asset:
+                        return cover_projects.restore_audio(key,path,req)
+                    return cover_projects.relink(key,path,probe)
+
+                @app.post('/api/cover/projects/{key}/discard')
+                def discard_cover_take(key:str, req:dict):
+                    with mutex:
+                        return cover_projects.discard(key, req, scheduler.live)
+
+                @app.post('/api/lyrics/recognize')
+                def recognize_lyrics(req:dict):
+                    with mutex:
+                        require(env.transfer['state']!='running', '请等待下载完成')
+                        return dict(accepted=enqueue([song_lyrics.prepare(req)]))
+
+                @app.post('/api/songs/separate')
+                def song_separate(req:dict):
+                    require(isinstance(req.get('source'),str),'请选择音视频文件')
+                    path = source_path(req['source'])
+                    probe = probe_media(path)
+                    with mutex:
+                        require(env.transfer['state']!='running', '请等待下载完成')
+                        return dict(accepted=enqueue([song.prepare(dict(req,source=str(path)),len(probe['tracks']))]))
+
+                import rvc_training
+
+                @app.get('/api/rvc/train')
+                def rvc_train_info():
+                    files = cover_env.rvc_files(cover_env.settings()['paths'])
+                    stats = env.gpu_stats()
+                    return dict(available=rvc_training.available(files),gpu=stats,
+                                batch=rvc_training.recommended_batch(stats))
+
+                @app.get('/api/rvc/train/{key}/metrics')
+                def rvc_train_metrics(key:str):
+                    return rvc_training.training_metrics(key)
+
+                @app.post('/api/rvc/train/inspect')
+                def rvc_train_inspect(req:dict):
+                    return rvc_training.inspect_dataset(req)
+
+                @app.post('/api/rvc/train')
+                def rvc_train(req:dict):
+                    with mutex:
+                        require(env.transfer['state']!='running', '请等待下载完成')
+                        return dict(accepted=enqueue([rvc_training.prepare(req,tts.uid())]))
+
+                @app.post('/api/cover/projects/{key}/singers')
+                def detect_singers(key:str,req:dict):
+                    import singers
+                    return singers.detect(key,req)
+
+                @app.post('/api/rvc/convert')
+                def rvc_convert(req:dict):
+                    if req.get('engine')=='singers':
+                        import singers
+                        spec = singers.prepare(req)
+                        with mutex:
+                            require(env.transfer['state']!='running', '请等待下载完成')
+                            return dict(accepted=enqueue([spec]))
+                    with mutex:
+                        require(env.transfer['state']!='running', '请等待下载完成')
+                        if req.get('engine')=='seed':
+                            import seed_vc
+                            return dict(accepted=enqueue([seed_vc.manual(req)]))
+                        return dict(accepted=enqueue([rvc.prepare(req)]))
             from mcp_service import Service
             @app.post('/api/about/{item}')
             def about_link(item:str):
@@ -355,10 +547,14 @@ if preview_version in ('060','061','062','063','064','065','066','067'):
                     'query': 'https://github.com/TanStack/query',
                     'zustand': 'https://github.com/pmndrs/zustand',
                     'bandit': 'https://github.com/kwatcharasupat/bandit-v2',
+                    'ba-style': 'https://github.com/Tommhy0/ba-frontend-style',
                 }
                 links = {
                     'home': repo, 'issues': repo+'/issues', 'license': repo+'/blob/HEAD/LICENSE',
                     'group': 'https://qm.qq.com/q/dT3BRzkmD6',
+                    'pymss': 'https://github.com/pymss-project/pymss',
+                    'seed': 'https://github.com/Plachtaa/seed-vc',
+                    'rvc': 'https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI',
                     **projects,
                     **{key+'-license': url+'/blob/main/LICENSE' for key, url in projects.items()},
                 }
@@ -496,12 +692,15 @@ if preview_version in ('042','043','044','045','050','051','052','053','054','05
             raise HTTPException(400,str(exc))
 
 
-def launch(job,action):
+def launch(job,action,retry=None):
     if scheduler:
         from desktop_tasks import project_spec
-        enqueue([project_spec(job,action)])
+        spec = project_spec(job,action)
+        if retry:
+            spec.update(request=retry, label='本句转写', text=spec['text']+' · #'+str(retry['clip']))
+        enqueue([spec])
         return
-    child=start_worker(job,action)
+    child=start_worker(job,action,retry=retry)
     def monitor():
         global active,proc
         child.wait()
@@ -513,11 +712,16 @@ def launch(job,action):
     threading.Thread(target=monitor,daemon=True).start()
 
 
-def start_worker(job,action,attempt=None):
+def start_worker(job,action,attempt=None,retry=None):
     global active,proc,last_project
     require(not tts.running(),'请先等待语音生成完成')
     require(active is None,'已有处理任务，请先等待完成或停止')
     config=load(job/'request.json')
+    extra = []
+    if retry:
+        require(action == 'fill' and retry['language'] in dialogue.LANGUAGES, '无效的转写参数')
+        config.update(asr=True,japanese=False)
+        extra = [str(retry['clip']), retry['language']]
     try:environment=env.worker_env(config,action)
     except ValueError as e:raise HTTPException(400,str(e))
     if attempt:
@@ -531,7 +735,7 @@ def start_worker(job,action,attempt=None):
     save(job/'status.json',dict(state='running',percent=0,action=action,msg='正在启动独立进程'))
     try:
         with (job/'worker.log').open('ab') as log:
-            child=proc=subprocess.Popen([sys.executable,'-u','-X','utf8',str(ROOT/'backend/worker.py'),str(job),action],
+            child=proc=subprocess.Popen([sys.executable,'-u','-X','utf8',str(ROOT/'backend/worker.py'),str(job),action,*extra],
                 env=environment,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,creationflags=flags)
     except Exception:
         active=None
@@ -556,8 +760,19 @@ def new_folder(cfg):
     save(job/'status.json',dict(state='draft',msg='等待处理',percent=0))
     return job
 
+def dialogue_options(cfg):
+    cfg.pop('_retryClip', None)
+    # 'japanese' is the original switch for using the subtitle text verbatim.
+    legacy = cfg.get('japanese', False)
+    cfg['japanese'] = cfg.pop('useSubtitles', legacy)
+    require(type(cfg['japanese']) is bool, '字幕选项无效')
+    code = cfg.setdefault('asrLanguage', 'ja' if legacy else pref.general()['asrLanguage'])
+    require(isinstance(code, str) and code in dialogue.LANGUAGES, '请选择有效的转写语言')
+
+
 @app.post('/api/drafts')
 def draft(cfg:dict):
+    dialogue_options(cfg)
     path=source_path(cfg['source'])
     meta=probe_media(path)
     cfg.update(source=str(path),name=cfg.get('name') or path.stem)
@@ -566,6 +781,7 @@ def draft(cfg:dict):
 
 @app.post('/api/projects')
 def create(cfg:dict):
+    dialogue_options(cfg)
     path=source_path(cfg['source'])
     meta=probe_media(path)
     cfg['source']=str(path)
@@ -582,7 +798,7 @@ def create(cfg:dict):
             require(sub.suffix.lower() in ['.ass','.srt','.ssa'],'仅支持 ASS、SSA 或 SRT 字幕')
             from analysis import read_subs
             require(read_subs(sub,cfg['style']),'字幕中没有匹配的台词，请清空样式筛选或检查字幕')
-        require(not cfg['japanese'] or cfg['sub'],'使用日文字幕时请选择字幕文件')
+        require(not cfg['japanese'] or cfg['sub'],'使用字幕原文时请选择字幕文件')
         if cfg['refs']: require(Path(cfg['refs']).is_dir(),'找不到角色参考库')
     with mutex:
         if not scheduler:
@@ -599,7 +815,8 @@ def create(cfg:dict):
 
 def review_rows(job,rows):
     cfg=load(job/'request.json')
-    return [dict(r,asrBlock=asr_block(r,cfg) if not r['text'] else '') for r in classify(rows)]
+    return [dict(r, language=dialogue.language(r,cfg), retryBlock=asr_block(r,cfg,retry=True),
+                 asrBlock=asr_block(r,cfg) if not r['text'] else '') for r in classify(rows)]
 
 @app.get('/api/projects/{uid}')
 def detail(uid:str):
@@ -678,9 +895,24 @@ def edit(uid:str,data:dict):
         role,text=data['role'].strip(),data['text'].strip()
         require(not re.search(r'[\r\n|]',role+text),'角色和台词不能含竖线或换行')
         require(data['decision'] in ['accept','review','skip'],'分组错误')
+        code = data.get('language', dialogue.language(r,load(job/'request.json')))
+        require(isinstance(code,str) and (code=='und' or code in dialogue.LANGUAGES and code!='auto'), '片段语言无效')
+        if code != r.get('language') or changed:
+            r.pop('languageConfidence', None)
+        r['language'] = code
+        if data.get('adoptSuggestion'):
+            suggestion = r.get('asrSuggestion')
+            require(suggestion and not changed and suggestion['text']==text and suggestion['language']==code,
+                    '候选结果已变更，请重新打开片段')
+            r.update(asr=suggestion['asr'], languageConfidence=suggestion['languageConfidence'])
+            r.pop('asrSuggestion')
+        if data.get('dismissSuggestion'):
+            r.pop('asrSuggestion', None)
         if changed:
+            r.pop('asrSuggestion', None)
             if text==r['text'] and r.get('asr') and not r.get('edited'):
                 text=''
+                r['language'] = 'und'
             r.update(stale=True,votes=[],asr=None,edited=bool(text),speech=0,edges=[0,0])
         if text!=r['text']: r['edited']=bool(text)
         r.update(start=start,end=end,role=role,text=text,note=data['note'].strip(),manual=bool(role),
@@ -688,11 +920,27 @@ def edit(uid:str,data:dict):
         if r['reference']: require(role and not r['overlap'] and r['decision']!='skip','参考句需标注单个角色且不能排除')
         rows.sort(key=lambda x:x['start'])
         classify(rows)
-        if r['decision']=='accept': require(r['group']=='训练候选','确认前请补全角色和日文，解除重叠或重新分析切点')
+        if r['decision']=='accept': require(r['group']=='训练候选','确认前请补全角色和原文，解除重叠或重新分析切点')
         save(job/'rows.json',rows)
         with (job/'edits.jsonl').open('a',encoding='utf-8') as fp:
             print(json.dumps(dict(time=time.time(),before=before,after=r),ensure_ascii=False),file=fp)
         return dict(rows=review_rows(job,rows),id=r['id'])
+
+@app.post('/api/projects/{uid}/clips/{clip_id}/transcribe')
+def transcribe_clip(uid:str, clip_id:int, data:dict):
+    code = data.get('language', 'auto')
+    require(isinstance(code,str) and code in dialogue.LANGUAGES, '请选择有效的转写语言')
+    with mutex:
+        job = project(uid)
+        require((job/'x.npy').is_file(), '缺少分析音轨，请重新提取')
+        row = next((r for r in load(job/'rows.json',[]) if r['id']==clip_id), None)
+        require(row is not None, '未找到片段')
+        reason = asr_block(row,load(job/'request.json'),retry=True)
+        require(not reason, reason)
+        require(env.resolve_model('asr') is not None, '请先在环境配置中安装 Whisper small')
+        launch(job,'fill',dict(clip=clip_id,language=code))
+        return status(job)
+
 
 @app.post('/api/projects/{uid}/clips/{clip_id}/{operation}')
 def clip_action(uid:str,clip_id:int,operation:str):
@@ -705,7 +953,8 @@ def clip_action(uid:str,clip_id:int,operation:str):
         try:
             if operation=='voice':
                 require(not row.get('overlap') and row['group']!='不导出','请选择可导出的单人片段')
-                return tts.create_voice(dict(name=row.get('role') or '片段 '+str(clip_id)),
+                return tts.create_voice(dict(name=row.get('role') or '片段 '+str(clip_id),
+                                             referenceText=row['text'], referenceLanguage=dialogue.language(row,load(job/'request.json'))),
                                         (job/'vox.wav',row['start'],row['end']-row['start']))
             if operation=='export':
                 path=export_clip(job,load(job/'request.json'),row)

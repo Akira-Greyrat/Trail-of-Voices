@@ -138,18 +138,21 @@
   flex-wrap: wrap;
 }
 .shelfBar > div {
+  max-width: 100%;
   flex-wrap: wrap;
 }
 .readingHub .shelfBar h2 {
   margin: 0;
 }
-.shelfBar select,
-.readExtras select {
-  width: auto;
-  max-width: 155px;
-  font-size: 13px;
-  height: 32px;
-  padding: 0 8px;
+.shelfBar .choice {
+  flex: none;
+  width: 124px;
+}
+.shelfBar .choice:last-child {
+  width: 108px;
+}
+.readExtras .choice {
+  flex: 0 1 190px;
 }
 .rShelf .shelfItem {
   position: relative;

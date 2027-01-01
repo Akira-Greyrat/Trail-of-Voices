@@ -13,6 +13,30 @@ WEIGHT = 'adapter_model.safetensors'
 FILES = (WEIGHT, 'adapter_config.json', 'voice.json', 'irodori_lora_metadata.json',
          'config.json', 'base_model.json')
 MANIFEST = 'trail-voice.json'
+EMBEDDING = 'voice.speaker.safetensors'
+
+
+def validate_embedding(path):
+    """Check the V5 tensor header and payload without loading Torch."""
+    import struct
+    with path.open('rb') as f:
+        size = int.from_bytes(f.read(8),'little')
+        require(0 < size <= 65536, '说话人嵌入文件头无效')
+        header = json.loads(f.read(size))
+        require(isinstance(header,dict) and set(header)-{'__metadata__'} == {'speaker_embedding'},
+                '请选择 V5 说话人嵌入权重')
+        tensor = header['speaker_embedding']
+        require(isinstance(tensor,dict), '说话人嵌入格式无效')
+        shape = tensor.get('shape')
+        require(isinstance(shape,list) and len(shape)==2 and type(shape[0]) is int and
+                0 < shape[0] <= 256 and shape[1]==768 and tensor.get('dtype')=='F32',
+                '需要 V5 Small 的 768 维 FP32 说话人嵌入')
+        length = shape[0]*768*4
+        require(tensor.get('data_offsets')==[0,length] and path.stat().st_size==8+size+length,
+                '说话人嵌入文件不完整')
+        data = f.read(length)
+        require(all(bits & 0x7f800000 != 0x7f800000 for bits, in struct.iter_unpack('<I',data))
+                and any(data), '说话人嵌入包含无效数值')
 
 
 def require(ok, detail):
@@ -40,6 +64,8 @@ def validate_weights(folder):
 
 
 def voice_files(item):
+    if item['kind']=='embedding':
+        return [EMBEDDING]
     return [sample_file(i) for i in range(1+len(item.get('extraSamples', [])))] + [
         'adapter/'+name for name in FILES]
 
@@ -61,6 +87,13 @@ def package(source):
     require(source.is_absolute() and source.exists(), '找不到音色来源')
     archive = None
     try:
+        if source.is_file() and source.name.lower().endswith('.speaker.safetensors'):
+            validate_embedding(source)
+            bundle = Bundle(source.parent, {source.name}, None)
+            bundle.meta = dict(kind='embedding',name=source.name[:-len('.speaker.safetensors')])
+            bundle.embedding = source.name
+            yield bundle
+            return
         if source.is_file():
             archive = zipfile.ZipFile(source)
             files = archive.namelist()
@@ -93,7 +126,8 @@ class Bundle:
         self.source, self.entries, self.archive = source, entries, archive
         self.meta = self.read(MANIFEST)
         if self.meta:
-            require(self.meta.get('format') == 1 and self.meta.get('kind') in ('audio','lora'), '不支持的备份格式')
+            require(self.meta.get('format') == 1 and self.meta.get('kind') in ('audio','lora','embedding'), '不支持的备份格式')
+        self.embedding = EMBEDDING
 
     def size(self, path):
         return self.archive.getinfo(path).file_size if self.archive else (self.source/path).stat().st_size
@@ -119,6 +153,11 @@ class Bundle:
 
     def inspect(self):
         m = self.meta
+        if m.get('kind')=='embedding':
+            require(self.embedding in self.entries, '缺少说话人嵌入权重')
+            return dict(kind='embedding', base='v5-small', choices=[], referenceText='',
+                        name=str(m.get('name',''))[:90], note=str(m.get('note',''))[:300],
+                        tags=labels(m.get('tags',[])), groups=labels(m.get('groups',[])))
         audio = m.get('kind') == 'audio'
         folders = sorted([p[:-len(WEIGHT)] for p in self.entries if p.split('/')[-1] == WEIGHT])
         require(audio or folders, '没有找到 adapter_model.safetensors，请选择 LoRA ZIP、目录或音色备份')
@@ -189,6 +228,10 @@ class Bundle:
 
     def extract(self, folder, req, convert):
         info = self.inspect()
+        if info['kind']=='embedding':
+            self.copy(self.embedding, folder/EMBEDDING)
+            validate_embedding(folder/EMBEDDING)
+            return info
         if info['kind']=='audio':
             self.copy('sample.wav', folder/'reference.wav')
             return info

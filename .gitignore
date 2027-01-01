@@ -20,6 +20,7 @@ __pycache__/
 *.dll
 *.pyd
 *.zip
+/RVC*.7z
 *.part
 *.whl
 # Model weights and media

@@ -21,8 +21,20 @@ export function LossChart({ path, live = false }: { path: string; live?: boolean
     refetchInterval: live ? 2000 : false,
     refetchOnMount: 'always',
   })
-  const [cursor, select] = useState<number>()
   if (error) return <ErrorView error={error} />
+  return <LossPlot points={points} />
+}
+
+export function LossPlot({
+  points,
+  title = '训练损失',
+  unit = '步',
+}: {
+  points: Point[]
+  title?: string
+  unit?: string
+}) {
+  const [cursor, select] = useState<number>()
   if (!points.length) return null
   const values = points.map((p) => p[1])
   const low = Math.min(...values),
@@ -36,23 +48,23 @@ export function LossChart({ path, live = false }: { path: string; live?: boolean
   return (
     <div className="lossChart">
       <div className="line">
-        <b>训练损失</b>
+        <b>{title}</b>
         <small>
           最低 {low} · 最高 {high}
         </small>
         <strong>
-          第 {step} 步 · {loss}
+          第 {step} {unit} · {loss}
         </strong>
       </div>
       <div
         className="lossPlot"
         role="slider"
         tabIndex={0}
-        aria-label="查看各步损失"
+        aria-label={'查看各' + unit + '损失'}
         aria-valuemin={first}
         aria-valuemax={end}
         aria-valuenow={step}
-        aria-valuetext={'第 ' + step + ' 步，损失 ' + loss}
+        aria-valuetext={'第 ' + step + ' ' + unit + '，损失 ' + loss}
         onPointerMove={(e) => {
           const box = e.currentTarget.getBoundingClientRect()
           const target = ((e.clientX - box.left) / box.width) * (end - first) + first

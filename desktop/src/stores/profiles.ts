@@ -1,7 +1,23 @@
+import { generationLanguage } from '../services/dialogue'
 import { create } from 'zustand'
-import type { Profile, Sample, Speech, Take, Version } from '../services/types'
+import type {
+  MultilingualModel,
+  GenerationProfile as Profile,
+  Sample,
+  Speech,
+  Take,
+  Version,
+} from '../services/types'
 import { api } from '../services/api'
-import { family, matches, primaryModels, voiceModel } from '../services/models'
+import {
+  family,
+  matches,
+  primaryModels,
+  voiceModel,
+  isMultilingual,
+  preferredModel,
+  available,
+} from '../services/models'
 import { report } from './workspace'
 
 export function defaults(ver: Version): Sample {
@@ -19,7 +35,8 @@ export function defaults(ver: Version): Sample {
 }
 type State = {
   primary?: string
-  version?: Version
+  version?: Version | MultilingualModel
+  lastVoice?: Partial<Record<Version | MultilingualModel, string>>
   voice: string
   profiles: Partial<Record<string, Profile>>
   text: string
@@ -70,6 +87,40 @@ export function selectVoice(v: Speech, id?: string, model?: string) {
   void flush()
   const s = editor.getState()
   const keep = s.primary === v.model
+  const preferQwen =
+    v.qwen?.active || (!v.ready && v.qwen?.ready && !Object.keys(v.linkedModels || {}).length)
+  const variant =
+    model ??
+    (isMultilingual(s.version) ? s.version : !s.version && preferQwen ? preferredModel(v) : undefined)
+  if (isMultilingual(variant)) {
+    const stored = v.profiles[variant]
+    const sources = v.voices.filter((x) => x.defaultSample != null)
+    const target = id ?? s.lastVoice?.[variant] ?? stored?.selected ?? sources[0]?.id
+    const source = sources.find((x) => x.id === target)
+    const voice = source?.id || ''
+    const key = variant + '/' + voice
+    const profile: Profile = {
+      ...defaults('v5'),
+      references: [],
+      voiceCaption: '',
+      style: '',
+      describe: false,
+      language: generationLanguage(variant, source?.referenceLanguage),
+      temperature: variant === 'cosyvoice3' ? undefined : 0.9,
+      refText: '',
+      ...(s.profiles[key] ?? stored?.[voice || 'base']),
+      model: variant,
+    }
+    editor.setState({
+      primary: v.model,
+      version: variant,
+      voice,
+      lastVoice: { ...s.lastVoice, [variant]: voice },
+      profiles: { ...s.profiles, [key]: profile },
+    })
+    if (id !== undefined || model) persist()
+    return
+  }
   const target = id ?? (keep ? s.voice : v.profiles[v.version]?.selected)
   const found = v.voices.find((x) => x.id === target),
     voice = found?.id || ''
@@ -91,13 +142,37 @@ export function selectVoice(v: Speech, id?: string, model?: string) {
     profile.model = selected
   profile.model = voiceModel(v, found, profile.model)
   if (ver !== 'v5' || found?.kind === 'lora') profile.describe = false
-  editor.setState({ primary: v.model, version: ver, voice, profiles: { ...s.profiles, [key]: profile } })
+  if (found?.kind === 'embedding') {
+    profile.describe = false
+    profile.references = []
+  }
+  editor.setState({
+    primary: v.model,
+    version: ver,
+    voice,
+    lastVoice: { ...s.lastVoice, [ver]: voice },
+    profiles: { ...s.profiles, [key]: profile },
+  })
   if (id !== undefined) persist()
 }
 export function changeModel(v: Speech, model: string) {
   const s = editor.getState()
+  if (isMultilingual(model)) {
+    const source = v.voices.find((x) => x.id === s.voice && x.defaultSample != null)
+    selectVoice(v, s.lastVoice?.[model] ?? v.profiles[model]?.selected ?? source?.id, model)
+    return
+  }
+  if (isMultilingual(s.version)) {
+    const ver = family(model)
+    const previous = s.lastVoice?.[ver] ?? v.profiles[ver]?.selected
+    const voice = v.voices.find(
+      (x) => x.id === previous && (x.kind === 'audio' || matches(x.base, model)),
+    )
+    selectVoice(v, voice?.id || '', model)
+    return
+  }
   const voice = v.voices.find((x) => x.id === s.voice)
-  if (voice?.kind === 'lora' && !matches(voice.base, model)) {
+  if (voice && voice.kind !== 'audio' && !matches(voice.base, model)) {
     selectVoice(v, '', model)
     return
   }
@@ -105,11 +180,30 @@ export function changeModel(v: Speech, model: string) {
   else update({ model })
 }
 export function reuse(v: Speech, t: Take) {
-  if (!v.paths[t.model] && !primaryModels(v).includes(t.model))
+  const model = t.model === 'qwen3-tts' ? (v.qwen?.default ?? 'qwen3-tts-0.6b') : t.model
+  if (
+    isMultilingual(model)
+      ? !available(v, model)
+      : !v.paths[t.model] && !primaryModels(v).includes(t.model)
+  )
     throw Error('请先配置生成此记录时使用的模型')
   const id = t.voice || t.profileVoice || ''
   if (id && !v.voices.some((x) => x.id === id)) throw Error('该记录的音色已移出音色库')
-  selectVoice(v, id, t.model)
+  if (isMultilingual(model) && id && v.voices.find((x) => x.id === id)?.defaultSample == null)
+    throw Error('该音色的参考录音已移除')
+  selectVoice(v, id, model)
+  if (isMultilingual(model)) {
+    update({
+      style: t.style || '',
+      language: t.language,
+      temperature: t.temperature,
+      seed: t.seed,
+      refText: t.refText,
+      references: t.references,
+    })
+    editor.setState({ text: t.text, batch: false })
+    return
+  }
   const sample = defaults(family(t.model))
   for (const k of Object.keys(sample) as (keyof Sample)[]) sample[k] = t[k] ?? sample[k]
   update({
@@ -118,6 +212,7 @@ export function reuse(v: Speech, t: Take) {
     voiceCaption: t.voiceCaption || '',
     model: t.model,
     references: t.references || [],
+    autoReference: t.autoReference ?? true,
     describe: !!t.voiceCaption,
   })
   editor.setState({ text: t.text, batch: false })

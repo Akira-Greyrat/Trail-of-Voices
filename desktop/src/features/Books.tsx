@@ -1,3 +1,4 @@
+import { SectionTitle } from '../components/SectionTitle'
 import { useScriptPages } from './useScriptPages'
 import { BookImages, ArtStrip, type Artwork, type Picture } from './BookImages'
 import { Pronunciation } from './Pronunciation'
@@ -360,7 +361,7 @@ function BookContent() {
   return (
     <>
       <header className="line">
-        <h1>有声书</h1>
+        <SectionTitle english="Audiobooks">有声书</SectionTitle>
         <Button icon="panel" className="plain" onClick={toggleDirectory}>
           书籍目录
         </Button>
@@ -1584,7 +1585,7 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
         />
       )}
       <header className="line chapterHead">
-        <h1>有声书</h1>
+        <SectionTitle english="Audiobooks">有声书</SectionTitle>
         <div className="bookTitle">
           <Icon name="book" />
           <input
@@ -1648,7 +1649,7 @@ function Editor({ at, path, saved, env }: { at: Selection; path: string; saved: 
           <div className="line bookActions">
             <div className="actions">
               {!canGenerate && (
-                <Button className="plain" onClick={() => go('home', { setupTab: 'speech' })}>
+                <Button className="plain" onClick={() => go('setup', { setupTab: 'books' })}>
                   配置环境 ›
                 </Button>
               )}

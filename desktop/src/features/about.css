@@ -24,7 +24,7 @@
   margin: 0;
   border-right: 1px solid var(--line);
 }
-.aboutBrand > svg {
+.aboutBrand > .appIcon {
   width: 76px;
   height: 76px;
 }
@@ -376,7 +376,7 @@ body .aboutGroup button.aboutNumber {
     border: 0;
     padding: 24px 28px 0;
   }
-  .aboutBrand > svg {
+  .aboutBrand > .appIcon {
     width: 42px;
     height: 42px;
   }

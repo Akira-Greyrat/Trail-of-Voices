@@ -87,7 +87,8 @@
 <label>字幕文件 <small>可选</small><div class="line"><input id="sub" placeholder="无字幕时使用 Silero VAD"><button data-pick="sub">选择</button></div></label>
 <label>角色参考库 <small>可选</small><div class="line"><input id="refs" placeholder="选择含角色子目录的文件夹"><button data-pick="refs">选择</button></div></label>
 </div>
-<div class="checks"><label><input type="checkbox" id="asr" checked>Whisper 日语转写</label><label><input type="checkbox" id="japanese">使用字幕作为日文原文</label></div>
+<div class="checks"><label><input type="checkbox" id="asr" checked>Whisper 对白转写</label><label><input type="checkbox" id="japanese">使用字幕作为原文</label></div>
+<label>原文语言<select id="asrLanguage"></select></label>
 </div>
 <details id="options"><summary>音轨与时间设置 <small id="optlabel">自动选择设备 · 整段处理</small></summary>
 <div class="grid three">

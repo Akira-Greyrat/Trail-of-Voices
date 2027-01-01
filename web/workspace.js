@@ -130,13 +130,13 @@ function dialog(title,content){
  if(!$('info').open)$('info').showModal()
 }
 function intro(){
- dialog('开始使用声の軌跡','<ol class="steps"><li><b>选择计算环境</b><p>有兼容的 NVIDIA 显卡可选 CUDA，其他电脑选 CPU。可先选择资源目录，再决定下载哪些文件。</p></li><li><b>准备模型</b><p>选择一个分离模型即可。HTDemucs 用于通用人声，FT 使用人声微调权重，Bandit v2 分离影视对白、音乐和音效。日语转写可选 Whisper small。已有资源可以从文件或目录导入。</p></li><li><b>分离提取</b><p>在左侧进入分离提取，选择原片与音轨。建议先试跑 30 秒，在右栏查看结果。</p></li></ol><div class="actions"><button class="primary" id="guideDone">知道了</button></div>')
+ dialog('开始使用声の軌跡','<ol class="steps"><li><b>选择计算环境</b><p>有兼容的 NVIDIA 显卡可选 CUDA，其他电脑选 CPU。可先选择资源目录，再决定下载哪些文件。</p></li><li><b>准备模型</b><p>选择一个分离模型即可。HTDemucs 用于通用人声，FT 使用人声微调权重，Bandit v2 分离影视对白、音乐和音效。多语种转写可选 Whisper small。已有资源可以从文件或目录导入。</p></li><li><b>分离提取</b><p>在左侧进入分离提取，选择原片与音轨。建议先试跑 30 秒，在右栏查看结果。</p></li></ol><div class="actions"><button class="primary" id="guideDone">知道了</button></div>')
  $('guideDone').onclick=()=>$('info').close()
 }
 const size=n=>n>1e9?(n/1e9).toFixed(2)+' GB':Math.ceil(n/1e6)+' MB'
 const separators=['ht','ft','bandit']
 const names={cpu:'PyTorch · CPU',cu128:'PyTorch · NVIDIA CUDA 12.8',ht:'HTDemucs',ft:'HTDemucs FT',bandit:'Bandit v2',asr:'Whisper small'}
-const note={cpu:'无需独立显卡，适合通用电脑。',cu128:'适用于驱动兼容的 NVIDIA 显卡。',ht:'从混音中提取人声。',ft:'使用人声微调权重，输出单独的人声轨。',bandit:'多语言影视模型，分别输出对白、音乐和音效。',asr:'将对白转写为日文，已有日文字幕可跳过。'}
+const note={cpu:'无需独立显卡，适合通用电脑。',cu128:'适用于驱动兼容的 NVIDIA 显卡。',ht:'从混音中提取人声。',ft:'使用人声微调权重，输出单独的人声轨。',bandit:'多语言影视模型，分别输出对白、音乐和音效。',asr:'按句检测语言，也可指定原文语言。已有原文字幕可跳过。'}
 function badge(state){return '<span class="badge '+state+'">'+(state==='off'?'':icon(state==='ok'?'check':'warn'))+'</span>'}
 function row(label,desc,state='ok',side=''){
  return '<div class="checkrow">'+badge(state)+'<div class="description"><b>'+esc(label)+'</b><p>'+esc(desc)+'</p></div>'+side+'</div>'
@@ -188,7 +188,7 @@ function renderDashboard(){
  const offline='<button id="import">'+icon('folder')+'从本地导入</button>'
  const buttons=offline+(ready?'<button id="go" class="primary">分离提取 '+icon('next')+'</button>':'')+(total?'<button id="all" class="primary">'+icon('download')+'下载约 '+size(total)+'</button>':'')
  const header='<header><h1>开始使用</h1><button id="guide" class="plain">'+icon('guide')+'使用引导</button></header>'
- const banner='<section class="banner box">'+badge(ready?'ok':'warn')+'<div class="description"><b>'+(ready?'人声分离已就绪':missing.length?'还差 '+missing.length+' 项':'请检查媒体组件')+'</b><p>'+(total?(ready?'可选的日语转写模型':'所选环境和模型')+'还需下载约 '+size(total)+'，可用空间 '+size(v.free)+'。':'可以选择音频或视频，开始提取人声。')+'</p></div><div class="actions">'+buttons+'</div></section>'
+ const banner='<section class="banner box">'+badge(ready?'ok':'warn')+'<div class="description"><b>'+(ready?'人声分离已就绪':missing.length?'还差 '+missing.length+' 项':'请检查媒体组件')+'</b><p>'+(total?(ready?'可选的多语种转写模型':'所选环境和模型')+'还需下载约 '+size(total)+'，可用空间 '+size(v.free)+'。':'可以选择音频或视频，开始提取人声。')+'</p></div><div class="actions">'+buttons+'</div></section>'
  const choosePath='<div class="pathline"><div><b>资源目录</b><p>'+esc(v.folder)+'</p></div><div class="pathbuttons">'+folderButton('resources')+'<button id="path">'+icon('folder')+'选择目录</button></div></div>'
  const bundled=Object.values(v.bundled).every(Boolean)
  const check='<section class="box"><div class="sectionhead"><b>检查电脑</b><button id="recheck">'+icon('refresh')+'重新检测</button></div>'+
@@ -196,7 +196,7 @@ function renderDashboard(){
  row('磁盘空间','当前资源目录所在磁盘可用 '+size(v.free)+'。',v.free>total+3e9?'ok':'warn')+
  row('基础环境',v.media?'Python 3.10、FFmpeg 和 FFprobe 已就绪。':'请重新解压软件中的 runtime 文件夹。',v.media?'ok':'warn',folderButton('runtime'))+
  row('语音检测与声纹',bundled?'Silero VAD、ERes2Net 和 CAM++ 已就绪。':'请从完整软件包恢复 models 目录。',bundled?'ok':'warn',folderButton('models'))+choosePath+'</section>'
- const components='<section class="box"><div class="sectionhead"><b>计算环境与模型</b></div><p class="category">计算环境 · 选择一项</p>'+asset('cu128')+asset('cpu')+'<p class="category">人声分离 · 选择一个默认模型</p>'+separators.map(asset).join('')+'<p class="category">可选 · 日语转写</p>'+asset('asr')+'<p class="footnote">仅在点击下载并确认后联网。导入或下载的权重和安装包会校验 SHA-256。</p></section>'
+ const components='<section class="box"><div class="sectionhead"><b>计算环境与模型</b></div><p class="category">计算环境 · 选择一项</p>'+asset('cu128')+asset('cpu')+'<p class="category">人声分离 · 选择一个默认模型</p>'+separators.map(asset).join('')+'<p class="category">可选 · 多语种转写</p>'+asset('asr')+'<p class="footnote">仅在点击下载并确认后联网。导入或下载的权重和安装包会校验 SHA-256。</p></section>'
  const welcome=!ready?'<div class="firstSteps"><b>首次使用</b><span>1　选择计算环境</span>'+icon('next')+'<span>2　指定目录，下载或导入模型</span>'+icon('next')+'<span>3　进入分离提取</span></div>':''
  main.innerHTML=header+environmentTabs()+welcome+banner+'<div id="progressBox" hidden></div><div class="columns">'+check+components+'</div>'
  for(const b of main.querySelectorAll('[data-location]'))b.onclick=()=>api('locations/'+b.dataset.location,{})

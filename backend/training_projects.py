@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse
 
 from common import DATA, FF, SR, classify, load, save
 from tts import uid
+from dialogue import language
 
 ROOT = DATA/'training'
 FORMATS = {'.wav', '.flac', '.mp3', '.aac', '.m4a', '.ogg', '.opus', '.wma'}
@@ -48,13 +49,31 @@ def summary(record):
 
 def projects():
     items = []
+    # Detaching RVC or a damaged library must not block Irodori projects.
+    try:
+        models = load(DATA/'rvc-library.json', {})
+        linked = {v['training']['dataset'] for v in models.values()
+                  if isinstance(v, dict) and isinstance(v.get('training'), dict)
+                  and isinstance(v['training'].get('dataset'), str)}
+    except (AttributeError, OSError, ValueError):
+        linked = set()
     for path in ROOT.glob('*/project.json'):
         if not re.fullmatch(r'[0-9]{8}_[0-9]{6}_[0-9]{6}', path.parent.name):
             continue
         try:
             record = load(path)
             if record['id'] == path.parent.name:
-                items.append(summary(record))
+                methods = set()
+                for status in (path.parent/'runs').glob('*/status.json'):
+                    try:
+                        run = load(status, {})
+                        if run.get('state') == 'done':
+                            methods.add('说话人嵌入' if run.get('params', {}).get('method') == 'embedding' else 'LoRA')
+                    except (OSError, ValueError, TypeError, AttributeError):
+                        continue
+                if record['id'] in linked:
+                    methods.add('RVC')
+                items.append(dict(summary(record), methods=sorted(methods)))
         except (KeyError, ValueError, TypeError, OSError):
             continue
     return sorted(items, key=lambda x: x['updated'], reverse=True)
@@ -91,19 +110,24 @@ def local_files(source):
     return files
 
 
-def convert(source, target):
+def convert(source, target, audio_only=False):
     result = subprocess.run([*FF, '-protocol_whitelist','file,pipe','-i',str(source),
         '-map','0:a:0','-vn','-ac','1','-ar',str(SR),'-c:a','pcm_s16le',str(target)],
         creationflags=subprocess.CREATE_NO_WINDOW, stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=180)
     require(not result.returncode, '无法解码录音 · '+source.name)
     text = source.with_suffix('.txt')
-    if not text.is_file():
-        return ''
-    require(text.stat().st_size <= 1024*1024, '配套文本过大 · '+text.name)
     try:
+        if not text.is_file():
+            return ''
+        if text.stat().st_size > 1024*1024:
+            if audio_only:
+                return ''
+            raise HTTPException(400, '配套文本过大 · '+text.name)
         return text.read_text('utf-8-sig').strip()
-    except UnicodeError:
+    except (UnicodeError, OSError):
+        if audio_only:
+            return ''
         raise HTTPException(400, '请将配套文本保存为 UTF-8 · '+text.name)
 
 
@@ -122,6 +146,8 @@ def import_source(record, source, stage, resolve, status):
             current = known[key]
             if item['text'] and not current['text']:
                 current['text'] = item['text']
+                if 'language' in item:
+                    current['language'] = item['language']
                 current['revision'] = current.get('revision', 0)+1
                 filled += 1
             elif item['text'] and item['text'] != current['text']:
@@ -136,9 +162,10 @@ def import_source(record, source, stage, resolve, status):
     temp = stage/'input.wav'
     require(isinstance(source,dict), '请指定素材来源')
     kind = source.get('kind')
+    audio_only = source.get('audioOnly') is True
     if kind in ('files','folder'):
         for path in local_files(source):
-            include(kind='local', label=path.name, text=convert(path, temp))
+            include(kind='local', label=path.name, text=convert(path, temp, audio_only))
     elif kind == 'project':
         import numpy as np
         from package import render, write_clip
@@ -152,9 +179,12 @@ def import_source(record, source, stage, resolve, status):
             return [(p.stat().st_mtime_ns, p.stat().st_size) for p in files]
         before = fingerprint()
         cfg = load(job/'request.json')
-        selected = [r for r in classify(load(job/'rows.json')) if r['group']=='训练候选'
-                    and r['role'].strip()==record['role'] and r['text'].strip()]
-        require(selected, '该角色没有已确认的训练候选，请先保存校对结果')
+        selected = [r for r in classify(load(job/'rows.json'))
+                    if (audio_only or language(r,cfg)=='ja') and r['role'].strip()==record['role'] and
+                    ((r['group']=='训练候选' and r['text'].strip()) or
+                     (audio_only and r['decision']=='accept' and not r['overlap']
+                      and not r['collision'] and not r.get('stale')))]
+        require(selected, '该角色没有已确认的训练候选，请先保存校对结果' if audio_only else 'Irodori 仅支持已确认的日语训练候选，请检查原文语言')
         samples = np.load(job/'vox.npy', mmap_mode='r')
         for row in selected:
             start, end = (round(row[k]*SR) for k in ('start','end'))
@@ -163,7 +193,7 @@ def import_source(record, source, stage, resolve, status):
             require(pcm is not None, f"片段 #{row['id']} 为静音，请检查切点")
             write_clip(temp, pcm)
             include(kind='project', label=f"{cfg['name']} · #{row['id']}", text=row['text'].strip(),
-                    project=key, row=row['id'], start=cfg['start']+row['start'], end=cfg['start']+row['end'])
+                    language=language(row,cfg), project=key, row=row['id'], start=cfg['start']+row['start'], end=cfg['start']+row['end'])
         require(before == fingerprint(), '分离项目已更改，请重新导入')
     else:
         raise HTTPException(400,'无效的素材来源')

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import type { Line } from './bookScript'
 import { EbookImage } from './EbookImport'
 import { Sheet } from './VoiceForm'
-import { Button, Icon } from '../components/ui'
+import { Button, Choice, Icon } from '../components/ui'
 import { api } from '../services/api'
 
 export type Picture = { after: string; image: string }
@@ -70,11 +70,10 @@ export function BookImages({
   const ord = new Map(lines.map((x, i) => [x.id, i + 1]))
   const number = (id: string) => ord.get(id) || 0
   const ordered = pictures.map((p, i) => ({ ...p, i })).sort((a, b) => number(a.after) - number(b.after))
-  const options = [{ id: '', text: '章首' }, ...lines].map((x, i) => (
-    <option key={x.id} value={x.id}>
-      {i ? '第 ' + i + ' 句后 · ' + x.text.slice(0, 25) : '章首'}
-    </option>
-  ))
+  const options: [string, string][] = [
+    ['', '章首'],
+    ...lines.map((x, i): [string, string] => [x.id, '第 ' + (i + 1) + ' 句后 · ' + x.text.slice(0, 25)]),
+  ]
   async function pick(files: File[], isCover = false) {
     if (!files.length || busy) return
     wait(true)
@@ -159,14 +158,7 @@ export function BookImages({
         </div>
         <b>本章插图 · {pictures.length} 张</b>
         <div className="artInsert">
-          <select
-            aria-label="插入位置"
-            disabled={busy}
-            value={after}
-            onChange={(e) => anchor(e.target.value)}
-          >
-            {options}
-          </select>
+          <Choice label="插入位置" disabled={busy} value={after} onChange={anchor} options={options} />
           <input
             type="file"
             hidden
@@ -199,18 +191,13 @@ export function BookImages({
             <div>
               <label>
                 图片位置
-                <select
-                  aria-label="图片位置"
+                <Choice
+                  label="图片位置"
                   value={current.after}
                   disabled={busy}
-                  onChange={(e) =>
-                    set(
-                      pictures.map((pic, i) => (i === target ? { ...pic, after: e.target.value } : pic)),
-                    )
-                  }
-                >
-                  {options}
-                </select>
+                  options={options}
+                  onChange={(after) => set(pictures.map((pic, i) => i === target ? { ...pic, after } : pic))}
+                />
               </label>
               <div className="actions">
                 {same.length > 1 && (

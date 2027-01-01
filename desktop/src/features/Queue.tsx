@@ -1,3 +1,4 @@
+import { isMultilingual, multilingualNames } from '../services/models'
 import { ask } from '../components/Decision'
 import { useLive } from '../services/events'
 import { useEffect, useRef } from 'react'
@@ -67,7 +68,7 @@ function Row({
           {item.bookId ? '有声书 · ' + item.batchName + ' · ' : ''}
           {item.lineNo ? '第 ' + item.lineNo + ' / ' + item.batchSize + ' 句' : item.label} ·{' '}
           {item.kind === 'tts'
-            ? item.voiceName + ' · ' + item.model + ' · ' + item.steps + ' 步'
+            ? item.voiceName + ' · ' + (isMultilingual(item.model) ? multilingualNames[item.model] : item.model === 'qwen3-tts' ? 'Qwen3-TTS' : item.model + ' · ' + item.steps + ' 步')
             : item.kind === 'preload'
               ? modelName(item.model)
               : item.model}
@@ -120,7 +121,19 @@ function Row({
             disabled={item.cancelling}
             title={
               active
-                ? item.kind === 'tts'
+                ? item.kind === 'training_lora' && item.model?.includes('说话人嵌入')
+                  ? '中断后保留嵌入权重，继续时会从头训练'
+                : item.kind === 'rvc_train'
+                  ? '保留已提取的特征和训练检查点'
+                : item.kind === 'song'
+                  ? '继续时从头分离当前歌曲'
+                : item.kind === 'cover_run'
+                  ? '保留已完成步骤，继续时重新执行中断的步骤'
+                : item.kind === 'lyrics'
+                  ? '继续时重新识别本曲歌词'
+                : item.kind === 'rvc'
+                  ? '继续时重新转换当前音频'
+                : item.kind === 'tts'
                   ? '继续时重新生成当前句'
                   : item.kind === 'preload'
                     ? '继续时重新加载模型'
@@ -173,13 +186,47 @@ export function Queue() {
     refetchIntervalInBackground: true,
   })
   const lastCheck = q?.recent?.find((t) => t.kind === 'training_check')
+  const finished = q?.completions?.done
+  const countBadge = useRef<HTMLElement>(null)
+  const previousCount = useRef(finished)
+  useEffect(() => {
+    const previous = previousCount.current
+    previousCount.current = finished
+    const badge = countBadge.current
+    if (badge && previous !== undefined && finished !== undefined && finished > previous &&
+        document.documentElement.matches('.azureMotion, .ef:not(.reduced)')) {
+      badge.classList.add('taskComplete')
+      const timer = window.setTimeout(() => badge.classList.remove('taskComplete'), 700)
+      return () => {
+        window.clearTimeout(timer)
+        badge.classList.remove('taskComplete')
+      }
+    }
+  }, [finished])
+  const lastRvc = q?.recent?.find((t) => t.kind === 'rvc' || t.kind === 'rvc_train')
+  const lastSong = q?.recent?.find((t) => t.kind === 'song')
+  const lastLyrics = q?.recent?.find((t) => t.kind === 'lyrics')
+  const lastCover = q?.recent?.find((t) => t.kind === 'cover_run')
+  useEffect(() => {
+    if (lastCover?.runId) void invalidate('cover/projects','songs/info','rvc/info','cover/runs',
+      'lyrics/'+lastCover.songKey,'cover/runs/'+lastCover.runId)
+  },[lastCover?.id,lastCover?.updated])
+  useEffect(() => {
+    if (lastLyrics?.songKey) void invalidate('lyrics/' + lastLyrics.songKey)
+  }, [lastLyrics?.id, lastLyrics?.updated])
+  useEffect(() => {
+    if (lastSong) void invalidate('songs/info')
+  }, [lastSong?.id, lastSong?.updated])
+  useEffect(() => {
+    if (lastRvc) void invalidate('rvc/info', ...(lastRvc.kind === 'rvc_train' ? ['training/projects'] : []))
+  }, [lastRvc?.id, lastRvc?.updated])
   useEffect(() => {
     if (lastCheck) void invalidate('training/environment')
   }, [lastCheck?.id, lastCheck?.state, lastCheck?.updated])
   const lastTraining = q?.recent?.find((t) => t.kind === 'training_lora')
   useEffect(() => {
     if (lastTraining?.trainingId)
-      void invalidate('training/environment', 'training/projects/' + lastTraining.trainingId + '/runs')
+      void invalidate('training/environment', 'training/projects', 'training/projects/' + lastTraining.trainingId + '/runs')
   }, [lastTraining?.id, lastTraining?.updated])
   const lastDraft = q?.recent?.find((t) => t.kind === 'training_asr')
   useEffect(() => {
@@ -215,7 +262,7 @@ export function Queue() {
       <Pop.Trigger id="queueChip" className={busy ? 'busy' : ''}>
         <Icon name="menu" />
         {q?.fault ? '队列异常' : q?.held ? '队列已暂停' : '任务队列'}
-        <b id="queueCount">{count}</b>
+        <b id="queueCount" ref={countBadge}>{count}</b>
         {busy && (
           <span id="queueMeter" className={q.percent == null ? 'loading' : ''}>
             <i style={{ width: (q.percent ?? 0) + '%' }} />
@@ -307,13 +354,13 @@ export function Downloads() {
   useEffect(() => {
     if (active.current && !running) {
       if (data?.installedVersion) workspace.setState({ setupVersion: data.installedVersion })
-      invalidate('info', 'tts/info', 'training/environment', 'tts/tags')
+      invalidate('info', 'tts/info', 'training/environment', 'tts/tags', 'cover/info', 'rvc/info', 'songs/info')
     }
     active.current = running
   }, [running, data?.installedVersion])
   if (!running) return null
   return (
-    <Button id="downloadState" onClick={() => go('home', { setupTab: data.scope === 'tts' ? 'speech' : 'separation' })}>
+    <Button id="downloadState" onClick={() => go('setup', { setupTab: data.scope === 'tts' ? 'speech' : data.scope === 'cover' ? 'cover' : 'separation' })}>
       {data.importing ? '导入中' : '下载中'} · {data.total ? Math.round((100 * data.done) / data.total) + '%' : '配置中'}
     </Button>
   )

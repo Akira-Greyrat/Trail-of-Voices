@@ -57,7 +57,7 @@ def phone_coverage(rows, cache=None, hits=None):
         return None, '暂无可训练的日语台词。'
     exe = local_python()
     if not exe:
-        return None, '未找到本地日语词典。可在首页关联带 Open JTalk 词典的 Irodori 环境。'
+        return None, '未找到本地日语词典。可在「环境配置」关联带 Open JTalk 词典的 Irodori 环境。'
     matches = defaultdict(list)
     try:
         language_key = file_key(dictionary_version(exe)) if cache else ''

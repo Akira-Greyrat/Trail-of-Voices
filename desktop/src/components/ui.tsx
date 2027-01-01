@@ -2,10 +2,19 @@ import * as Select from '@radix-ui/react-select'
 import * as Switch from '@radix-ui/react-switch'
 import * as Progress from '@radix-ui/react-progress'
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { report } from '../stores/workspace'
+import { appIcons } from '../services/appIcons'
 const drawings = {
-  branch: 'M6 8v8m0 0c0-6 12-2 12-8M9 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0Zm12 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM9 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
+  tag: 'M3 4a1 1 0 0 1 1-1h8l9 9a2 2 0 0 1 0 3l-6 6a2 2 0 0 1-3 0l-9-9ZM9 8a1 1 0 1 1-2 0 1 1 0 1 1 2 0Z',
+  undo: 'M9 5 3 11l6 6M3 11h11q7 0 7 8',
+  redo: 'm15 5 6 6-6 6m6-6H10q-7 0-7 8',
+  cut: 'M9 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM8 8l13 12M8 16 21 4',
+  magnet: 'M4 4h5v10a3 3 0 0 0 6 0V4h5v10a8 8 0 0 1-16 0ZM4 9h5m6 0h5',
+  fit: 'M3 4v16M21 4v16M6 12h12m-9-3-3 3 3 3m6-6 3 3-3 3',
+  edit: 'M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4M13 21h8',
+  branch:
+    'M6 8v8m0 0c0-6 12-2 12-8M9 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0Zm12 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM9 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
   cards: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   rows: 'M3 5h2m4 0h12M3 12h2m4 0h12M3 19h2m4 0h12',
   about: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 11v6m0-10v.5',
@@ -21,21 +30,25 @@ const drawings = {
   tone: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM8 9v1m8-1v1m-8 4q4 5 8 0',
   play: 'M6 4v16l13-8Z',
   pause: 'M7 5v14M17 5v14',
+  stop: 'M5 5h14v14H5z',
   speak: 'M3 10v4m4-8v12m4-15v18m4-12v6m3-8 5 5-5 5Z',
+  globe: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 12h20M12 2c-6 5-6 15 0 20 6-5 6-15 0-20Z',
   library: 'M3 4h4v16H3zM10 4h3v16h-3zM16 5l3-1 4 15-3 1Z',
   training: 'M2 8.5 12 4l10 4.5L12 13 2 8.5Zm4 2v5q6 5 12 0v-5M22 9v7',
   mic: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0M12 18v4m-3 0h6',
   scan: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
   copy: 'M9 3h10q2 0 2 2v11M5 7h9q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V9q0-2 2-2Z',
   panel: 'M4 3.5h16q2 0 2 2v13q0 2-2 2H4q-2 0-2-2v-13q0-2 2-2ZM15.5 4v16',
-  keyboard: 'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15.5h8',
+  keyboard:
+    'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15.5h8',
   menu: 'M3 5.5h18M3 12h11M3 18.5h18',
   min: 'M4 12h16',
-  max: 'M4 4h16v16H4Z',
+  max: 'M8 5h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3Z',
   close: 'M5 5l14 14M19 5 5 19',
   home: 'M3 10.5Q3 9 4 8.2L10.5 3q1.5-1.2 3 0L20 8.2q1 .8 1 2.3V19q0 2-2 2H5q-2 0-2-2ZM9 14v2m3-5v7m3-5v3',
   separate: 'M2 10v4M5.6 6v12M9.2 9v6M12.5 12h1.2c3.2 0 1.8-6 5-6H22m-9.5 6h1.2c3.2 0 1.8 6 5 6H22',
   guide: 'M3 5q5-2 9 1 4-3 9-1v14q-5-2-9 1-4-3-9-1ZM12 6v14M6 9h3m6 0h3',
+  environment: 'M4 4h16v7H4zM4 14h16v6H4zM7 7.5h.5M7 17h.5M15 7.5h2M15 17h2',
   settings:
     'M3 7h4m5 0h9M3 17h9m5 0h4M12 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0m5 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
   project: 'M2 6q0-2 2-2h5l2.5 3H20q2 0 2 2v9q0 2-2 2H4q-2 0-2-2ZM8 13v2m4-5v7m4-5v3',
@@ -53,16 +66,8 @@ const drawings = {
   sound: 'M3 10v4m4-8v12m5-16v20m5-16v12m4-8v4',
 }
 export type Glyph = keyof typeof drawings
-export function Logo() {
-  return (
-    <svg width="24" height="24" viewBox="0 0 256 256" aria-hidden="true">
-      <rect width="256" height="256" rx="58" fill="#142e2b" />
-      <g strokeWidth="16" strokeLinecap="round">
-        <path stroke="#83e8bd" d="M50 115v26M76 92v72M102 59v138M128 87v82M154 106v44M206 109v38" />
-        <path stroke="#ffc579" d="M180 78v100" />
-      </g>
-    </svg>
-  )
+export function Logo({ icon }: { icon: keyof typeof appIcons }) {
+  return <img className="appIcon" data-icon={icon} src={appIcons[icon]} width="24" height="24" alt="" draggable={false} />
 }
 export function Icon({ name }: { name: Glyph }) {
   return (
@@ -126,12 +131,17 @@ export function Choice<T extends Primitive>({
 }: {
   value: T
   label: string
-  options: [T, string][]
+  options: [value: T, text: string, disabled?: boolean][]
   onChange: (v: T) => void
   disabled?: boolean
   id?: string
 }) {
   const current = options.findIndex((o) => o[0] === value)
+  // A modal dialog makes portals mounted outside it inert.
+  const [dialog, setDialog] = useState<HTMLDialogElement | null>(null)
+  const trigger = useCallback((el: HTMLButtonElement | null) => {
+    if (el) setDialog(el.closest('dialog'))
+  }, [])
   return (
     <span className="choice">
       <Select.Root
@@ -139,7 +149,7 @@ export function Choice<T extends Primitive>({
         onValueChange={(i) => onChange(options[+i][0])}
         disabled={disabled || !options.length}
       >
-        <Select.Trigger id={id} aria-label={label} className="rxTrigger" title={options[current]?.[1]}>
+        <Select.Trigger ref={trigger} id={id} aria-label={label} className="rxTrigger" title={options[current]?.[1]}>
           <span className="rxText">
             <Select.Value placeholder="请选择" />
           </span>
@@ -147,11 +157,11 @@ export function Choice<T extends Primitive>({
             <Icon name="next" />
           </Select.Icon>
         </Select.Trigger>
-        <Select.Portal>
+        <Select.Portal container={dialog}>
           <Select.Content position="popper" collisionPadding={8} sideOffset={4} className="rxMenu">
             <Select.Viewport className="rxViewport">
-              {options.map(([, text], i) => (
-                <Select.Item className="rxOption" key={i} value={String(i)}>
+              {options.map(([, text, unavailable], i) => (
+                <Select.Item className="rxOption" key={i} value={String(i)} disabled={unavailable}>
                   <Select.ItemText>{text}</Select.ItemText>
                   <Select.ItemIndicator className="rxTick">
                     <Icon name="check" />
@@ -229,7 +239,7 @@ export function Meter({ value, label }: { value?: number; label: string }) {
   return (
     <div className="meterLine">
       <Progress.Root aria-label={label} value={pct ?? null} className="meter">
-        <Progress.Indicator style={{ width: pct == null ? '25%' : pct + '%' }} />
+        <Progress.Indicator style={{ width: pct == null ? undefined : pct + '%' }} />
       </Progress.Root>
       {pct != null && <small>{Math.round(pct)}%</small>}
     </div>

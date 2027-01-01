@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { create } from 'zustand'
 import { LoRATraining } from './LoRATraining'
 import { TrainingAnalysis } from './TrainingAnalysis'
+import { RvcTraining, RvcRecordings, useInspection } from './RvcTraining'
 import { TrainingReview } from './TrainingReview'
 import { clock } from '../components/AudioPlayer'
 import { Button, Choice, ErrorView, Icon } from '../components/ui'
@@ -15,6 +16,7 @@ type Summary = {
   name: string
   role: string
   count: number
+  methods?: string[]
   missing: number
   seconds: number
 }
@@ -154,7 +156,12 @@ export function TrainingTree() {
             <span>
               <b>{item.name}</b>
               <small>
-                {item.role} · {item.count} 条
+                {item.role} · {item.count} 条{' '}
+                {item.methods?.map((m) => (
+                  <span className="trainTag" key={m}>
+                    {m}
+                  </span>
+                ))}
               </small>
               <small>
                 {when(item.id)} · {clock(item.seconds)}
@@ -179,7 +186,7 @@ async function storeProject(project: Dataset) {
   await invalidate(base)
 }
 
-function ImportForm({ existing }: { existing?: Dataset }) {
+function ImportForm({ existing, rvc }: { existing?: Dataset; rvc: boolean }) {
   const { draft: d, busy } = useTraining()
   const patch = (values: Partial<Draft>) =>
     useTraining.setState({ draft: { ...useTraining.getState().draft, ...values } })
@@ -196,7 +203,13 @@ function ImportForm({ existing }: { existing?: Dataset }) {
     enabled: fromProject && valid,
     staleTime: 0,
   })
-  const rows = valid ? details.data?.rows.filter((r) => r.group === '训练候选') || [] : []
+  const rows = valid
+    ? details.data?.rows.filter(
+        (r) =>
+          (r.group === '训练候选' && (rvc || (r.language ?? 'ja') === 'ja')) ||
+          (rvc && r.role.trim() && r.decision === 'accept' && !r.overlap && !r.collision && !r.stale),
+      ) || []
+    : []
   const roles = [...new Set(rows.map((r) => r.role.trim()))]
   const role = existing?.role || d.role.trim()
   const selected = rows.filter((r) => r.role.trim() === role)
@@ -229,7 +242,7 @@ function ImportForm({ existing }: { existing?: Dataset }) {
       const result = await api<Result>(existing ? base + '/' + existing.id + '/import' : base, {
         name: d.name.trim(),
         role,
-        source,
+        source: rvc && source ? { ...source, audioOnly: true } : source,
       })
       await storeProject(result.project)
       useTraining.setState({ selected: result.project.id, draft: draft(), result })
@@ -312,6 +325,7 @@ function ImportForm({ existing }: { existing?: Dataset }) {
             </label>
           </div>
           <p>
+            {!rvc && valid && <small>仅导入日语训练候选。其他语言的录音可在审听页用于多语种生成。</small>}
             {(error || details.error)?.message ||
               (!available.length
                 ? '暂无已完成的切句项目。请先在分离提取中确认并保存训练候选。'
@@ -322,7 +336,7 @@ function ImportForm({ existing }: { existing?: Dataset }) {
                     : selected.length
                       ? '将导入 ' +
                         selected.length +
-                        ' 条已确认台词 · ' +
+                        (rvc ? ' 条已确认录音 · ' : ' 条已确认台词 · ') +
                         clock(selected.reduce((sum, x) => sum + x.end - x.start, 0)) +
                         '，使用已保存的人声切点。'
                       : existing
@@ -364,7 +378,11 @@ function ImportForm({ existing }: { existing?: Dataset }) {
               </Button>
             </div>
           </div>
-          <p>自动读取同名 UTF-8 文本（.txt），没有文本的录音标为待补台词。</p>
+          <p>
+            {rvc
+              ? '仅需目标角色的单人干声，无需台词。已有项目可直接从右侧选择。'
+              : '自动读取同名 UTF-8 文本（.txt），没有文本的录音标为待补台词。'}
+          </p>
         </>
       )}
       <div className="line trainingSubmit">
@@ -383,15 +401,24 @@ function ImportForm({ existing }: { existing?: Dataset }) {
   )
 }
 
-function ProjectDetail({ project }: { project: Dataset }) {
+function ProjectDetail({
+  project,
+  rvc,
+  inspection,
+}: {
+  project: Dataset
+  rvc: boolean
+  inspection: ReturnType<typeof useInspection>
+}) {
   const { busy, result } = useTraining()
   const [name, setName] = useState(project.name)
   const dirty = workspace((s) => s.dirty)
   const [adding, setAdding] = useState(false)
   const [reportRows, inspect] = useState<{ label: string; ids: string[] }>()
   const { clips } = project
-  const ready = clips.filter((c) => c.state === 'ready')
-  const missing = clips.filter((c) => c.state === 'missing').length
+  const japanese = clips.filter((c) => !c.language || c.language === 'ja')
+  const ready = japanese.filter((c) => c.state === 'ready')
+  const missing = japanese.filter((c) => c.state === 'missing').length
   async function rename() {
     const value = name.trim()
     if (!value || value === project.name) return setName(project.name)
@@ -443,30 +470,52 @@ function ProjectDetail({ project }: { project: Dataset }) {
           </span>
           <span>{clips.length} 条录音</span>
           <span>总时长 {clock(clips.reduce((n, c) => n + c.seconds, 0))}</span>
-          <span>待补台词 {missing}</span>
-          {project.quality.pending > 0 && (
-            <button
-              className="qualityJump"
-              onClick={() => document.getElementById('paceFilter')?.click()}
-            >
-              疑似错配 {project.quality.pending} 条 ›
-            </button>
+          {rvc ? (
+            <strong title="按 RVC 勾选和裁剪后的录音统计">
+              {inspection.scan.isFetching ? (
+                '正在检查录音…'
+              ) : (
+                <>
+                  有效时长 {clock(inspection.chosen.reduce((n, c) => n + c.seconds, 0))} ·{' '}
+                  {inspection.chosen.length} 条
+                </>
+              )}
+            </strong>
+          ) : (
+            <>
+              <span>待补台词 {missing}</span>
+              {japanese.length < clips.length && <small>已跳过 {clips.length - japanese.length} 条非日语或未标注录音</small>}
+              {project.quality.pending > 0 && (
+                <button
+                  className="qualityJump"
+                  onClick={() => document.getElementById('paceFilter')?.click()}
+                >
+                  疑似错配 {project.quality.pending} 条 ›
+                </button>
+              )}
+              <strong title="只统计已配台词且通过检查或已复核的选区">
+                有效时长 {clock(ready.reduce((n, c) => n + c.length, 0))} · {ready.length} 条
+              </strong>
+            </>
           )}
-          <strong title="只统计已配台词且通过检查或已复核的选区">
-            有效时长 {clock(ready.reduce((n, c) => n + c.length, 0))} · {ready.length} 条
-          </strong>
         </div>
         {result?.added != null && (
           <p className="importResult" role="status">
             新增 {result.added} 条 · 重复 {result.duplicates} 条
-            {result.filled ? ' · 补齐台词 ' + result.filled + ' 条' : ''}
-            {result.conflicts ? ' · ' + result.conflicts + ' 条台词不同，已保留原文' : ''}
+            {!rvc && result.filled ? ' · 补齐台词 ' + result.filled + ' 条' : ''}
+            {!rvc && result.conflicts ? ' · ' + result.conflicts + ' 条台词不同，已保留原文' : ''}
           </p>
         )}
       </section>
-      {(!clips.length || adding) && <ImportForm existing={project} />}
-      {!!clips.length && <LoRATraining project={project} busy={busy} inspect={inspect} />}
-      {!!clips.length && (
+      {(!clips.length || adding) && <ImportForm existing={project} rvc={rvc} />}
+      {!!clips.length && rvc && (
+        <>
+          <RvcTraining project={project} inspection={inspection} store={storeProject} busy={busy} />
+          <RvcRecordings project={project} inspection={inspection} store={storeProject} busy={busy} />
+        </>
+      )}
+      {!!clips.length && !rvc && <LoRATraining project={project} busy={busy} inspect={inspect} />}
+      {!!clips.length && !rvc && (
         <TrainingReview
           project={project}
           busy={busy}
@@ -478,12 +527,13 @@ function ProjectDetail({ project }: { project: Dataset }) {
     </>
   )
 }
-export function TrainingProjects() {
+export function TrainingProjects({ rvc }: { rvc: boolean }) {
   const analytics = workspace((s) => s.trainingTab === 'analysis')
   const busy = useTraining((s) => s.busy)
   const { data: list, error } = useQuery(catalog)
   const id = useTraining((s) => s.selected) ?? list?.[0]?.id ?? ''
   const detail = useQuery({ ...dataset(id), enabled: !!id })
+  const inspection = useInspection(rvc && id ? detail.data : undefined)
   if (error || detail.error) return <ErrorView error={error || detail.error!} />
   if (!list || (id && !detail.data)) return <p>正在读取训练项目…</p>
   if (analytics) {
@@ -491,7 +541,18 @@ export function TrainingProjects() {
     return (
       <div className="trainingProjects">
         {selected?.clips.length ? (
-          <TrainingAnalysis key={id} project={selected} busy={busy} store={storeProject} />
+          rvc ? (
+            <RvcRecordings
+              analysis
+              key={id}
+              inspection={inspection}
+              project={selected}
+              busy={busy}
+              store={storeProject}
+            />
+          ) : (
+            <TrainingAnalysis key={id} project={selected} busy={busy} store={storeProject} />
+          )
         ) : (
           <section className="box sectionhead">
             <b>
@@ -507,7 +568,11 @@ export function TrainingProjects() {
   }
   return (
     <div className="trainingProjects">
-      {id && detail.data ? <ProjectDetail key={id} project={detail.data} /> : <ImportForm />}
+      {id && detail.data ? (
+        <ProjectDetail key={id} rvc={rvc} inspection={inspection} project={detail.data} />
+      ) : (
+        <ImportForm rvc={rvc} />
+      )}
     </div>
   )
 }

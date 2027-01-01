@@ -9,8 +9,16 @@ EXE = '声の軌跡 0.7.1.exe'
 OUT = ROOT / '发行包-0.7.1/Trail-of-Voices-0.7.1-Windows-x64-Portable.zip'
 PREFIX = '声の軌跡/'
 REQUIRED = [
-    'backend/speech_packs.py', 'backend/speech_packs.json',
+    'backend/cover_repair.py', 'backend/mcp_cover.py', 'backend/mix_timeline.py',
+    'backend/rvc.py', 'backend/rvc_worker.py', 'backend/rvc_training.py', 'backend/cover_quality.py', 'backend/rvc_package.py',
+    'backend/song.py', 'backend/song_worker.py', 'backend/song_mix.py',
+    'backend/song_lyrics.py', 'backend/song_lyrics_worker.py', 'backend/cover_projects.py','backend/singers.py',
+    'backend/cover_bundle.py',
+    'backend/cover_run.py', 'backend/cover_source.py', 'backend/trial_segments.py', 'backend/seed_worker.py', 'backend/seed_vc.py',
+    'backend/qwen_tts.py', 'backend/audio_cpp_install.py',
+    'backend/speech_packs.py', 'backend/speech_packs.json', 'backend/cover_env.py', 'backend/cover_download.py', 'backend/generation_quality.py',
     'backend/github_favorites.py', 'backend/github_images.py', 'backend/github_languages.py',
+    'backend/dialogue.py', 'backend/dialogue_languages.json',
     'backend/linguist.json', 'README.md', 'LICENSE', 'docs/images/cover.png',
     'backend/book_packages.py', 'backend/illustrations.py', 'backend/listening.py', 'AGENTS.md',
     EXE, 'backend/ebooks.py', 'backend/ebook_formats.py', 'backend/mcp_bridge.py', 'backend/mcp_workflow.py', 'backend/mcp_books.py', 'backend/mcp_service.py', 'backend/data_management.py', 'AI提示词.md', 'desktop/dist-071/index.html', 'desktop/dist-071/.vite/license.md',

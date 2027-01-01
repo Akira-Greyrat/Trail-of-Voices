@@ -130,6 +130,7 @@ async function run(browser) {
         fs.copyFileSync(wav, path.join(data, 'voices', id, 'sample-' + i + '.wav'))
       await p.reload()
       p.setDefaultTimeout(8500)
+      await p.click('#setup')
       await button('生成与训练').click()
       await button('V4 环境').waitFor()
       assert.equal(await p.getByText(/已关联其他/).count(), 0)
@@ -152,7 +153,7 @@ async function run(browser) {
       assert.equal(await button('一步试训练').isEnabled(), true)
       assert.deepEqual(prefs(), { ...before, trainingVersion: 'v4.1' })
       await shot('Training4')
-      await p.click('#home')
+      await p.click('#setup')
       await button('V5 环境').click()
       await p.getByText('Irodori-TTS v5 Small', { exact: true }).waitFor()
       assert.deepEqual(prefs(), { ...before, trainingVersion: 'v4.1' })
@@ -343,6 +344,7 @@ async function run(browser) {
       assert.deepEqual(errors, [])
       return
     }
+    await p.click('#setup')
     await button('生成与训练').click()
     await button('查看训练环境').click()
     await button('一步试训练').waitFor()
@@ -375,6 +377,37 @@ async function run(browser) {
     await p.waitForTimeout(400)
     assert.match(await p.locator('.trainFacts').textContent(), /待补台词 1/)
     await shot('Project')
+    await p.locator('.trainEngine').getByText('RVC').click()
+    const check = p.locator('.rvcRecordings input[type=checkbox]').first()
+    await p.getByText('重复片段',{exact:false}).first().waitFor()
+    assert.equal(await check.isChecked(),false)
+    await button('全选可用').click()
+    await p.waitForSelector('.rvcRecordings input:checked')
+    assert.doesNotMatch(await p.locator('.trainFacts').innerText(), /待补台词/)
+    assert.match(await p.locator('.trainFacts').innerText(), /有效时长 0:03.*1 条/)
+    await p.locator('.rvcTrain').getByText(/开始训练|配置环境/).first().waitFor()
+    await shot('RvcProject')
+    if (await button('开始训练').isVisible()) {
+      await button('训练设置').click()
+      await p.getByLabel('音色名称',{exact:true}).fill('春 · RVC')
+      await shot('RvcSettings')
+      await button('收起设置').click()
+    }
+    await check.uncheck()
+    await button('数据分析').click()
+    await button('返回训练项目').waitFor()
+    assert.equal(await check.isChecked(),false)
+    await button('全选可用').click()
+    await p.click('.rvcRecordings button')
+    await p.waitForSelector('.trainingListen .player')
+    assert.equal(await p.locator('.trainingListen textarea').count(),0)
+    await shot('RvcAnalysis')
+    await button('返回训练项目').click()
+    if (await button('开始训练').isVisible()) {
+      await p.locator('.rvcTrain').getByText(/春 · RVC/).waitFor()
+    }
+    await p.locator('.trainEngine').getByText('Irodori-TTS').click()
+    await p.click('.recordingRow')
     await button('训练设置').click()
     assert(await button('开始训练').isDisabled())
     await button('收起设置').click()
@@ -616,8 +649,30 @@ async function run(browser) {
       await p.waitForSelector('.trainingReport .passed')
       assert(!fs.readdirSync(data).some((file) => file.startsWith('training-check-')))
     }
+    // Exercise a published RVC model without queuing a GPU training run.
+    const [dataset] = fs.readdirSync(path.join(data,'training')).filter(id=>/^\d{8}_/.test(id))
+    const model = path.join(data,'shared.pth')
+    fs.writeFileSync(model, 'fixture')
+    fs.writeFileSync(path.join(data,'rvc-library.json'), JSON.stringify({
+      [model.toLowerCase()]:{name:'共享工程试音',model,index:'',training:{version:'v2',rate:40000,epoch:30,dataset}}
+    }))
+    await p.reload()
+    await p.click('#cover')
+    for (const [method,target] of [['自动翻唱','选择歌曲'],['手动翻唱','歌曲分轨']]) {
+      await button(method).click()
+      await button('训练新音色').click()
+      await button('下一步 · 训练音色').click()
+      await button('前往训练').click()
+      await p.locator('.trainingEntry').filter({hasText:'RVC'}).first().click()
+      await p.locator('.rvcTrain').getByText(/共享工程试音/).first().waitFor()
+      await button('用于翻唱').click()
+      await p.locator('.flowSteps [aria-current=step][aria-label="'+target+'"]').waitFor()
+      await button('上一步').click()
+      await p.getByRole('combobox',{name:'已有音色'}).filter({hasText:'共享工程试音'}).waitFor()
+      await button('上一步').click()
+    }
     assert.deepEqual(errors, [])
-    console.log('PASS training projects + environment')
+    console.log('PASS shared training projects, environment, automatic and manual RVC handoffs')
   } catch (error) {
     await shot('Failure')
     throw error

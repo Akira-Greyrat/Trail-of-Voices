@@ -1,5 +1,6 @@
 import gc, hashlib, os, random, subprocess, sys, traceback, wave, time
 import numpy as np
+import dialogue
 from checkpoints import Checkpoints
 from common import ASR, SR, FF, save, load, wav, classify, Path, asr_block
 
@@ -95,8 +96,14 @@ def extract():
     checkpoint.commit('extract',files)
 
 def transcribe(rows,x):
-    targets=[r for r in rows if not r['text'] and not asr_block(r,cfg)
-             and (action=='fill' or not r.get('asr'))]
+    retry = cfg.get('_retryClip')
+    if retry is not None:
+        targets = [r for r in rows if r['id'] == retry and not asr_block(r, cfg, retry=True)]
+        if not targets:
+            raise ValueError('片段已变更，请重新选择')
+    else:
+        targets=[r for r in rows if not r['text'] and not asr_block(r,cfg)
+                 and (action=='fill' or not r.get('asr'))]
     if not targets: return 0
     i=checkpoint.restore_batch(targets)
     if i:
@@ -104,21 +111,22 @@ def transcribe(rows,x):
         if i==len(targets):
             return sum(bool(r['text']) for r in targets)
     import torch,whisper
-    progress(82,'载入 Whisper small · 日语')
+    code = cfg.get('asrLanguage', 'ja')
+    label = dialogue.LANGUAGES[code]
+    progress(82,'载入 Whisper small · ' + label)
     if not ASR.exists() or hashlib.sha256(ASR.read_bytes()).hexdigest()!=whisper._MODELS['small'].split('/')[-2]:
         raise ValueError('请检查 Whisper small 权重')
     dev=device()
     model=whisper.load_model(str(ASR),device=dev)
-    opts=whisper.DecodingOptions(language='ja',without_timestamps=True,temperature=0,fp16=dev=='cuda',sample_len=100)
     batchsize=cfg.get('batch',6) if dev=='cuda' else min(2,cfg.get('batch',6))
     def decode(batch):
         audio=np.stack([whisper.pad_or_trim(np.pad(x[round(r['start']*16000):round(r['end']*16000)],2400)) for r in batch])
         mel=whisper.log_mel_spectrogram(torch.from_numpy(audio).to(dev))
-        return model.decode(mel.half() if dev=='cuda' else mel,opts)
+        return dialogue.decode(model, mel.half() if dev=='cuda' else mel, code, whisper, dev=='cuda')
     with torch.inference_mode():
         while i<len(targets):
             batch=targets[i:i+batchsize]
-            progress(83+16*i/len(targets),f'Whisper · 日文转写 {i+1} / {len(targets)}')
+            progress(83+16*i/len(targets),f'Whisper · {label}转写 {i+1} / {len(targets)}')
             try:
                 results=decode(batch)
             except torch.cuda.OutOfMemoryError:
@@ -131,9 +139,14 @@ def transcribe(rows,x):
                 progress(83+16*i/len(targets),f'显存不足，转写批量降至 {batchsize}')
                 continue
             i+=len(batch)
-            for r,t in zip(batch,results):
-                r['asr']=[t.text.strip(),round(t.avg_logprob,4),round(t.no_speech_prob,4)]
-                r['text']=r['asr'][0]
+            for r,(t,lang,confidence) in zip(batch,results):
+                result = [t.text.strip(),round(t.avg_logprob,4),round(t.no_speech_prob,4)]
+                if retry is not None:
+                    if not result[0]:
+                        raise ValueError('本次未识别到台词，已保留原文')
+                    r['asrSuggestion'] = dict(text=result[0], language=lang, languageConfidence=confidence, asr=result)
+                    return 1
+                r.update(asr=result, text=result[0], language=lang, languageConfidence=confidence)
             checkpoint.save_batch(targets,i)
     return sum(bool(r['text']) for r in targets)
 
@@ -142,7 +155,7 @@ def main():
         rows=load(job/'rows.json')
         count=transcribe(rows,np.load(job/'x.npy',mmap_mode='r'))
         save(job/'rows.json',classify(rows))
-        progress(100,f'已补转写 {count} 句，请复听核对','done')
+        progress(100, '已生成本句转写候选，请核对后采用' if '_retryClip' in cfg else f'已补转写 {count} 句，请复听核对','done')
         return
     if action=='export':
         from package import export
@@ -179,6 +192,8 @@ def main():
 
 if __name__=='__main__':
     try:
+        if action == 'fill' and len(sys.argv) == 5:
+            cfg.update(_retryClip=int(sys.argv[3]), asrLanguage=sys.argv[4])
         checkpoint=Checkpoints(job,cfg,action,os.getenv('VOICE_TASK_ID'))
         main()
         checkpoint.clear()

@@ -31,9 +31,9 @@ export function Definitions({
   custom?: boolean
 }) {
   const { data, isError } = lookup
-  if (isError) return <small role="alert">词库查询失败，请检查首页的词典配置。</small>
+  if (isError) return <small role="alert">词库查询失败，请检查「环境配置 → 词典」。</small>
   if (!data) return <small>正在查词…</small>
-  if (!data.installed) return <small>在「首页 → 词典」添加日中词库后可查中文释义。</small>
+  if (!data.installed) return <small>在「环境配置 → 词典」添加日中词库后可查中文释义。</small>
   if (!data.results.length)
     return <small>{custom ? '暂无中文释义' : '未查到词条，可缩短选词或尝试原形。'}</small>
   return (
@@ -82,12 +82,10 @@ function Trial({ digest }: { digest: string }) {
   )
 }
 
+export const dictionaryInfo = endpoint<Status>('dictionary')
+
 export function DictionaryHome() {
-  const { data, error, refetch } = useQuery({
-    ...endpoint<Status>('dictionary'),
-    staleTime: 0,
-    refetchInterval: (q) => (q.state.data?.job.running ? 500 : false),
-  })
+  const { data, error, refetch } = useQuery({ ...dictionaryInfo, staleTime: 0 })
   if (error) return <ErrorView error={error} />
   if (!data) return <p>正在检查本地词库…</p>
   const { active, job, cached } = data

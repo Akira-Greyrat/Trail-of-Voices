@@ -1,6 +1,70 @@
 export type PanelId = Page
+export type RvcParameters = { pitch: number; indexRate: number; protect: number; rms: number }
+export type RvcReference = {
+  id: string
+  revision: string
+  automatic: boolean
+  name: string
+  duration: number
+  pitch: { low: number; median: number; high: number }
+}
+export type RvcModel = { name: string; model: string; index: string; exists: boolean; indexOk: boolean; groups?: string[]; preset?: RvcParameters | null; reference?: RvcReference | null; epochs?: number[]; training?: {version:string;rate:number;epoch:number;dataset?:string} }
+export type EpochRanking = {
+  status: 'ok' | 'short' | 'weak' | 'similar' | 'failed'
+  epoch?: number | null
+  reference?: string | null
+  rows?: { epoch: number; coverage: number; issues: number; seconds: number; similarity: number | null }[]
+}
+export type RvcResult = {
+  singers?: Record<string, {name:string; pitch:number; model?:string; reference?:string} & VoiceControls>
+  repair?: {regions: {start:number; end:number; controls?:VoiceControls}[]}
+  vocalCheck?: {count:number;flags:{start:number;end:number;reason:string}[]} | null
+  ensembleTake?: string
+  harmonyRegions?: {start:number;end:number;name:string}[]
+  segments?: {start:number;end:number;group:number;review?:boolean;overlap?:boolean;
+    chorus?:{source:'lead'|'backing'; groups:number[];gain:number;start:number;end:number}
+  }[]
+  diffusion?: number
+  guidance?: number
+  engine?: 'seed'
+  reference?: string
+  model?: string
+  patch?: { take: string; start: number; end: number; offset: number }
+  protect?: number
+  rms?: number
+  correction?: number
+  taskId?: string
+  songKey?: string
+  stem?: string
+  id: string
+  name: string
+  source: string
+  duration: number
+  rate: number
+  pitch: number
+  indexRate: number
+}
+type VoiceControls = {
+  pitch?: number
+  indexRate?: number
+  rms?: number
+  protect?: number
+  correction?: number
+  diffusion?: number
+  guidance?: number
+}
+export type RvcData = {
+  auditions?: { id: string; taskId: string; source: string; model: string; duration: number; epochs?: number[] | null; ranking?: EpochRanking | null }[]
+  correction: number
+  voices: RvcModel[]
+  engine: string
+  missing: string[]
+  history: RvcResult[]
+}
+export type Workflow = 'irodori' | 'qwen' | 'rvc' | 'seed' | 'books'
 export type Page =
-  'home' | 'extract' | 'generate' | 'books' | 'reader' | 'training' | 'library' | 'github' | 'about' | 'sys'
+  'home' | 'setup' | 'extract' | 'cover' | 'generate' | 'books' | 'reader' | 'training' | 'library' | 'github' | 'about' | 'sys'
+export type MultilingualModel = 'qwen3-tts-0.6b' | 'qwen3-tts-1.7b' | 'index-tts-2.5' | 'cosyvoice3'
 export type Version = 'v4.1' | 'v5'
 export interface Status {
   taskId?: string
@@ -18,6 +82,15 @@ export interface Transfer extends Status {
 export interface General {
   ttsSource: 'official' | 'mirror'
   theme: string
+  skin: 'default' | 'azure' | 'endfield'
+  appIcon: 'auto' | General['skin']
+  endfieldTone: 'signal' | 'gold' | 'rhine'
+  endfieldClicks: boolean
+  azureClicks: boolean
+  endfieldOpening: boolean
+  azureOpening: boolean
+  azureCursor: boolean
+  azureMotion: boolean
   accent: string
   zoom: number
   font: string
@@ -32,6 +105,7 @@ export interface General {
   batch: number
   speech: number
   asr: boolean
+  asrLanguage: string
   clean: boolean
   logDetail: boolean
   style: string
@@ -46,6 +120,8 @@ interface Paths {
   transfer: Transfer
 }
 export interface Machine extends Paths {
+  capabilities: Record<'irodori' | 'rvc', boolean>
+  guidedWorkflows: Workflow[]
   sidebarWidth?: number
   bookWidth?: number
   voiceWidth?: number
@@ -78,21 +154,31 @@ export interface Profile extends Sample {
   voiceCaption: string
 }
 export interface Voice {
+  defaultSample?: number | null
   builtin?: boolean
   tags?: string[]
   groups?: string[]
   referenceText?: string
+  referenceLanguage?: string
   sampleRevision?: string
   sampleName?: string
   extraSamples?: { name: string; text: string; duration: number }[]
   id: string
-  kind: 'lora' | 'audio'
+  kind: 'lora' | 'audio' | 'embedding'
   name: string
   note: string
   base: string
   duration: number
 }
-export interface Take extends Profile {
+export interface GenerationProfile extends Profile {
+  autoReference?: boolean
+  language?: string
+  temperature?: number
+  refText?: string
+}
+export interface Take extends GenerationProfile {
+  defaultSample?: number | null
+  quality?: { unavailable?: boolean; issues: string[]; level?: number; pitch?: number }
   spokenText?: string
   frames?: number
   rate?: number
@@ -106,6 +192,9 @@ export interface Take extends Profile {
   synthesisSeconds?: number
 }
 export interface Item {
+  audition?: boolean
+  songKey?: string
+  stem?: string
   updated: number
   priority?: number
   batchSize?: number
@@ -117,7 +206,9 @@ export interface Item {
   kind: string
   label: string
   project?: string
+  datasetId?: string
   trainingId?: string
+  totalEpochs?: number
   step?: number
   savedStep?: number
   etaSeconds?: number
@@ -145,12 +236,29 @@ export interface Queue extends Status, Partial<Item> {
   lastDone: string | null
 }
 interface SpeechPaths extends Paths {
+  assetLinks?: Record<string, string>
   bundled?: boolean
   version: Version
   model: string
   ready: boolean
 }
 export interface Speech extends SpeechPaths {
+  qwen?: {
+    ready: boolean
+    active: MultilingualModel | ''
+    devices: string[]
+    fallbackFrom: string
+    runtimeVersion: string
+    runtimeDir: string
+    modelDir: string
+    cudaRuntimeMissing: boolean
+    default: MultilingualModel
+    binary: string
+    model: string
+    models: Partial<Record<MultilingualModel, {path: string; bytes: number}>>
+    device: string
+  }
+  embeddings?: Voice[]
   training: boolean
   voices: Voice[]
   voiceGroups?: string[]
@@ -158,12 +266,12 @@ export interface Speech extends SpeechPaths {
   environments?: Partial<Record<Version, SpeechPaths>>
   linkedModels?: Record<string, string>
   candidates: { path: string; version: Version }[]
-  profiles: Partial<Record<Version, Record<string, Partial<Profile>> & { selected?: string }>>
+  profiles: Partial<Record<Version | MultilingualModel, Record<string, Partial<GenerationProfile>> & { selected?: string }>>
   task: Queue
 }
 export interface Config extends Pick<
   General,
-  'device' | 'mode' | 'asr' | 'style' | 'shifts' | 'clean' | 'speech' | 'batch' | 'separator'
+  'device' | 'mode' | 'asr' | 'asrLanguage' | 'style' | 'shifts' | 'clean' | 'speech' | 'batch' | 'separator'
 > {
   source: string
   name: string
@@ -184,12 +292,18 @@ export interface Clip {
   text: string
   note: string
   decision: string
+  collision?: boolean
+  stale?: boolean
   group: string
   overlap: boolean
   reference: boolean
   sub: string
   asr?: string[]
   asrBlock?: string
+  retryBlock?: string
+  language?: string
+  languageConfidence?: number | null
+  asrSuggestion?: { text: string; language: string; languageConfidence?: number | null }
   votes?: { role: string; score: number; gap: number; ends: string[] }[]
   why: string[]
   speech?: number
